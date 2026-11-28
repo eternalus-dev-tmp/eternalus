@@ -130,13 +130,10 @@ export class Match implements LoopTarget {
     const { scenery, buildings } = presentation;
     this.roofs = new BuildingRoofs(buildings);
     const { hidden: hiddenRoofs } = this.roofs;
-    const sovereignView =
-      deps.sovereignArtwork === undefined
-        ? undefined
-        : new SovereignView(deps.sovereignArtwork, (point) => {
-            const building = findBuildingAt(buildings, point);
-            return building === undefined || hiddenRoofs.has(building.id);
-          });
+    const sovereignView = new SovereignView((point) => {
+      const building = findBuildingAt(buildings, point);
+      return building === undefined || hiddenRoofs.has(building.id);
+    });
     const views = createDefaultViewRegistry(
       (kind) => {
         logger.log(
@@ -325,9 +322,7 @@ export class Match implements LoopTarget {
       (this.current.tick + alpha) / this.deps.tickRate,
       this.camera.isPlayerFollowing,
     );
-    this.deps.sovereignArtwork?.beginFrame();
     scene.draw(renderer);
-    this.deps.sovereignArtwork?.endFrame();
     miniMap.draw(renderer, this.camera.screenWidth, this.camera.screenHeight);
   }
 
@@ -344,7 +339,6 @@ export class Match implements LoopTarget {
    * camera are injected, so their owner (`MatchHost`) destroys them.
    */
   public destroy(): void {
-    this.deps.sovereignArtwork?.destroy();
     this.legendSprites.destroy();
     this.loop.destroy();
     this.healthBars.destroy();

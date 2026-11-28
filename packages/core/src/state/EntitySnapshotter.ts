@@ -27,10 +27,12 @@ export class EntitySnapshotter {
    * @param checkpoints - How many checkpoints a full capture passes (`GameConfig.match.capturePoints`).
    * @param curves - The level curves a `Progression` levels along (the catalogue
    *   `ProgressionSystem` uses), to report the XP inside each level.
+   * @param isProtected - Whether a Sovereign is shielded now (`GameState.isSovereignProtected`).
    */
   public constructor(
     private readonly checkpoints: number,
     private readonly curves: Pick<ContentCatalogue<LevelCurveDefinition>, 'get'>,
+    private readonly isProtected: (entity: Entity) => boolean = () => false,
   ) {}
 
   /** The entity as plain, structured-clone-safe data. */
@@ -58,6 +60,7 @@ export class EntitySnapshotter {
         transform !== undefined && {
           combatHitbox: hitbox.polygonAt(transform.position, transform.facing),
         }),
+      ...(entity.family === 'sovereign' && { isProtected: this.isProtected(entity) }),
       team: entity.findComponent(TeamMembership)?.team ?? null,
       transform:
         transform === undefined

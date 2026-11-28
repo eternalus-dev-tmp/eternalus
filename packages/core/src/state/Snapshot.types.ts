@@ -34,6 +34,12 @@ export type EntitySnapshot = {
    * the unit. Left out for every unit that is only its disc.
    */
   readonly combatHitbox?: Polygon;
+  /**
+   * A King's shield (DEC-433): true while a living BuffTower of his team stands and hits on him
+   * do nothing (`GameState.isSovereignProtected`). Left out for every entity that is not a
+   * Sovereign.
+   */
+  readonly isProtected?: boolean;
   readonly id: EntityId;
   readonly kind: string;
   readonly family: string;

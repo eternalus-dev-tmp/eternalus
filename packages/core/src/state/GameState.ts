@@ -3,6 +3,8 @@ import { TeamMembership } from '../components/TeamMembership';
 import type { GameConfig } from '../config/GameConfig.types';
 import type { ContentCatalogue } from '../content/ContentCatalogue';
 import type { LevelCurveDefinition } from '../content/progression/progression.types';
+import type { Entity } from '../entities/Entity';
+import { isPlayableTeam } from '../teams/playableTeams';
 import type { PlayableTeam } from '../teams/teams.types';
 import { RingBuffer } from '../utils/RingBuffer';
 import { SeededRandom } from '../utils/SeededRandom';
@@ -57,6 +59,18 @@ export class GameState {
     });
     return count;
   }
+
+  /**
+   * Whether `entity` is a Sovereign that no hit can hurt now: its team still has a living
+   * BuffTower (DEC-73, DEC-433). `SovereignProtectionStep` and the snapshot's `isProtected` both
+   * read this one rule.
+   */
+  public isSovereignProtected(entity: Entity): boolean {
+    if (entity.family !== 'sovereign') return false;
+    const team = entity.findComponent(TeamMembership)?.team ?? null;
+    return isPlayableTeam(team) && this.livingBuffTowerCount(team) > 0;
+  }
+
   /** The only source of randomness in the match. */
   public readonly rng: SeededRandom;
   public readonly entities = new EntityStore();
@@ -239,7 +253,11 @@ export class GameState {
    */
   public snapshot(curves: Pick<ContentCatalogue<LevelCurveDefinition>, 'get'>): Snapshot {
     const entities: EntitySnapshot[] = [];
-    const snapshotter = new EntitySnapshotter(this.config.match.capturePoints.checkpoints, curves);
+    const snapshotter = new EntitySnapshotter(
+      this.config.match.capturePoints.checkpoints,
+      curves,
+      (entity) => this.isSovereignProtected(entity),
+    );
     this.entities.forEach((entity) => {
       entities.push(snapshotter.snapshotOf(entity));
     });

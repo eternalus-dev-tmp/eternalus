@@ -113,3 +113,64 @@ export const MINI_MAP_OUTLINE_COLORS: Readonly<Record<Team, string>> = {
 
 /** Mini map layer of Legends' markers: above the mobs' (layer 0), so a Legend stays on top. */
 export const MINI_MAP_LEGEND_LAYER = 1;
+
+/** Width of the King's drawing in world units, independent of the simulation collider (DEC-238). */
+// TUNE: owner 2026-11-20 (DEC-238): the King's size is provisional until final art lands
+export const SOVEREIGN_VISUAL_WIDTH = 7;
+
+/** Height of the King's drawing box as a multiple of its width. */
+export const SOVEREIGN_ASPECT = 1.12;
+
+/** How far down the drawing box the King's feet stand, as a share of the box height. */
+export const SOVEREIGN_FEET_SHARE = 0.88;
+
+/** How far the top of the King's drawing stands above his feet, in world units. */
+export const SOVEREIGN_VISUAL_TOP =
+  SOVEREIGN_VISUAL_WIDTH * SOVEREIGN_ASPECT * SOVEREIGN_FEET_SHARE;
+
+/** Width of the outline on each part of the King's drawing, in screen pixels. */
+export const SOVEREIGN_OUTLINE_WIDTH = 1;
+
+/**
+ * Colours of the King's parts. `metal` and `cloth` differ by team, so the team never shows by hue
+ * alone: the dark King's cape is purple, the light King's blue. The hex values are palette tokens
+ * of `styles/global.css` (canvas views cannot read CSS tokens): `metal` is `TEAM_COLORS`; `cloth`
+ * is `--team-light-accent` and `--team-dark-accent`; `trim` is `--team-light-primary` (gold, as the
+ * facing chevron, DEC-192); `dark` is the mob outline colour; `blade` is `NEUTRAL_ENTITY_COLOR`.
+ */
+export const SOVEREIGN_PALETTE: Readonly<
+  Record<
+    'light' | 'dark',
+    {
+      readonly metal: string;
+      readonly cloth: string;
+      readonly trim: string;
+      readonly dark: string;
+      readonly blade: string;
+    }
+  >
+> = {
+  light: {
+    metal: '#6db9bc',
+    cloth: '#3d6fd6',
+    trim: '#d9a93a',
+    dark: MOB_OUTLINE_COLOR,
+    blade: NEUTRAL_ENTITY_COLOR,
+  },
+  dark: {
+    metal: '#aa718f',
+    cloth: '#6b2fa0',
+    trim: '#d9a93a',
+    dark: MOB_OUTLINE_COLOR,
+    blade: NEUTRAL_ENTITY_COLOR,
+  },
+};
+
+/**
+ * Colour of the King's shield mark (DEC-433): `--team-neutral-primary`, the same for both teams.
+ * The mark is a ring and a shield shape, so it never relies on colour alone (13 §7).
+ */
+export const SOVEREIGN_SHIELD_COLOR = '#9fb0c6';
+
+/** Diameter of the ring of the King's shield mark, as a multiple of the drawing width. */
+export const SOVEREIGN_SHIELD_RING_SCALE = 1.3;

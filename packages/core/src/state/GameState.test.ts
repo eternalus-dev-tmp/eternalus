@@ -105,6 +105,24 @@ describe('GameState', () => {
     state.entities.remove(dark.id, 'dev-removed');
     expect(state.livingBuffTowerCount('dark')).toBe(0);
   });
+  it("snapshots a King's isProtected flag: true with a living BuffTower of his team, false without, absent on others", () => {
+    const state = new GameState(createDefaultGameConfig(), 1);
+    const king = spawned(new Placed('king', 'sovereign', 'light', 0, 0));
+    state.entities.add(king);
+    state.entities.add(spawned(new Soldier('soldier', 'soldier')));
+    const flagOf = (id: string): boolean | undefined =>
+      state.snapshot(CURVES).entities.find((entity) => entity.id === id)?.isProtected;
+    expect(flagOf('king')).toBe(false);
+    state.entities.add(spawned(new TestBuffTower('dark-tower', 'dark')));
+    expect(flagOf('king')).toBe(false);
+    const tower = spawned(new TestBuffTower('light-tower', 'light'));
+    state.entities.add(tower);
+    expect(flagOf('king')).toBe(true);
+    expect(state.isSovereignProtected(king)).toBe(true);
+    expect(flagOf('soldier')).toBeUndefined();
+    tower.getComponent(Health).applyDamage(100);
+    expect(flagOf('king')).toBe(false);
+  });
   it('starts at tick 0 in the countdown and counts ticks', () => {
     const state = new GameState(createDefaultGameConfig(), 1);
     expect(state.tick).toBe(0);

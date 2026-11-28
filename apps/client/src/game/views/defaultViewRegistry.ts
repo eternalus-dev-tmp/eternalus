@@ -6,6 +6,7 @@ import { DefaultEntityView } from './DefaultEntityView';
 import { LegendView } from './LegendView';
 import { MobView } from './MobView';
 import { MinionView } from './MinionView';
+import { SovereignView } from './SovereignView';
 import { StructureView } from './StructureView';
 import { ViewRegistry } from './ViewRegistry';
 
@@ -16,7 +17,8 @@ import { ViewRegistry } from './ViewRegistry';
  * @param onUnknownKind - Told once per kind drawn with the default view.
  * @param legend - The Legend family's view (the match passes its sprite view from
  *   `LegendSprites`); the ordinary `LegendView` when left out.
- * @param sovereign - The match's CSS Sovereign view, if it has a portrait surface.
+ * @param sovereign - The King's view (the match passes one that hides him behind a roof); the
+ *   ordinary `SovereignView` when left out.
  */
 export const createDefaultViewRegistry = (
   onUnknownKind?: (kind: string) => void,
@@ -25,7 +27,7 @@ export const createDefaultViewRegistry = (
 ): ViewRegistry => {
   const registry = new ViewRegistry(new DefaultEntityView(), onUnknownKind);
   registry.registerFamily('legend', new AirborneView(legend ?? new LegendView()));
-  if (sovereign !== undefined) registry.registerFamily('sovereign', sovereign);
+  registry.registerFamily('sovereign', sovereign ?? new SovereignView());
   registry.registerFamily('mob', new MobView());
   registry.registerKind('light-mob', new MinionView('light'));
   registry.registerKind('medium-mob', new MinionView('medium'));

@@ -414,10 +414,10 @@ Legend sprites (PR #170, `feat/character-sprites-phase3`, 2026-11-25):
   bots draw at 1x or at a lower frame rate. The `ponytail:` note in `LegendSprites.ts` marks the
   place.
 
-The Sovereign view projects a CSS portrait to its interpolated world position with the same
-camera transform as the canvas. The viewport clips the portrait and passes pointer input through
-to the canvas. The view uses the building roof state, and the match removes portraits when they
-are absent from the frame or when the match is torn down.
+`SovereignView` draws the King through the `Renderer` as filled shapes in his team's colours, like
+every other game object; nothing is drawn over the canvas (DEC-434). While a BuffTower of his team
+stands, the snapshot's `isProtected` is true and the view adds a shield mark (DEC-433). A closed
+building roof hides the King.
 
 HUD and character select (`feat/hud-and-character-select`, 2026-10-26; DEC-50):
 

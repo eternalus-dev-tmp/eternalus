@@ -18,9 +18,10 @@ import type { WorldRect } from './engine/render/Renderer.types';
 import { RecordingRenderer } from './engine/render/RecordingRenderer';
 import { Match } from './Match';
 import { FOLLOW_VIEW_HEIGHT, FOLLOW_VIEW_WIDTH } from './Match.constants';
-import type { IntentSource, MatchDeps } from './Match.types';
+import type { IntentSource } from './Match.types';
 import { HUD_PUBLISH_EVERY_TICKS } from './MatchBridge.constants';
 import { prepareMatchWorld } from './prepareMatchWorld';
+import { SOVEREIGN_PALETTE } from './views/entityViews.constants';
 
 const SCREEN = { width: 1280, height: 720 };
 /** The most ticks the walk-out test waits for the Legend to leave its Stronghold (60 s). */
@@ -39,7 +40,7 @@ class ScriptedIntent implements IntentSource {
  * A match on seed 1's world whose player is a Light Warrior; it spawns at the Light Stronghold,
  * inside the Stronghold's building, and walks out across seed 1's map.
  */
-const setUp = (sovereignArtwork?: MatchDeps['sovereignArtwork']) => {
+const setUp = () => {
   const config = createDefaultGameConfig();
   const world = prepareMatchWorld(config, 1);
   const player: PlayerChoice = { legend: 'warrior', team: 'light' };
@@ -52,7 +53,6 @@ const setUp = (sovereignArtwork?: MatchDeps['sovereignArtwork']) => {
   const renderer = new RecordingRenderer();
   const input = new ScriptedIntent();
   const match = new Match({
-    ...(sovereignArtwork === undefined ? {} : { sovereignArtwork }),
     simulation,
     world,
     tickRate: config.tickRate,
@@ -98,24 +98,34 @@ const setUp = (sovereignArtwork?: MatchDeps['sovereignArtwork']) => {
     };
   };
   const cathedral = world.map.features.find(({ kind }) => kind === 'cathedral')?.position;
-  return { match, simulation, input, roofsDrawn, footprintOf, playerPosition, toScreen, cathedral };
+  return {
+    match,
+    simulation,
+    input,
+    renderer,
+    roofsDrawn,
+    footprintOf,
+    playerPosition,
+    toScreen,
+    cathedral,
+  };
 };
 
 describe("Match roofs: the player's building opens (DEC-143)", () => {
-  it('draws the CSS King only in the Citadel whose roof is open', () => {
-    const draw = vi.fn<NonNullable<MatchDeps['sovereignArtwork']>['draw']>();
-    const destroy = vi.fn();
-    const { match } = setUp({ beginFrame: vi.fn(), draw, endFrame: vi.fn(), destroy });
+  it('draws the King through the renderer only in the Citadel whose roof is open', () => {
+    const { match, renderer } = setUp();
     match.tick();
     match.tick();
+    renderer.calls.length = 0;
     match.render(0);
     const kings = match.snapshot.entities.filter(({ family }) => family === 'sovereign');
     expect(kings).toHaveLength(2);
-    expect(draw.mock.calls.map(([id, isDark]) => ({ id, isDark }))).toEqual(
-      kings.filter(({ team }) => team === 'light').map(({ id }) => ({ id, isDark: false })),
-    );
-    match.destroy();
-    expect(destroy).toHaveBeenCalledOnce();
+    const capes = (team: 'light' | 'dark'): number =>
+      renderer.calls.filter(
+        (call) => call.op === 'fillPolygon' && call.args[1] === SOVEREIGN_PALETTE[team].cloth,
+      ).length;
+    expect(capes('light')).toBe(1);
+    expect(capes('dark')).toBe(0);
   });
   it('cuts away the roof of the building the Legend stands in, and only that one', () => {
     const { match, roofsDrawn } = setUp();

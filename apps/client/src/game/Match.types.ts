@@ -19,7 +19,6 @@ import type { FrameScheduler } from './engine/loop/FrameScheduler.types';
 import type { Renderer } from './engine/render/Renderer';
 import type { LegendSpriteSheet } from './legendSpriteSheets.types';
 import type { PlayerActions } from './PlayerActions';
-import type { SovereignArtwork } from './SovereignArtwork';
 
 /**
  * Where the player's intent comes from each tick (movement axes, aim, abilities). The input
@@ -91,10 +90,6 @@ type RemotePlayer = {
 
 /** Everything a `Match` is wired from (architecture 08 §7). */
 export type MatchDeps = {
-  readonly sovereignArtwork?: Pick<
-    SovereignArtwork,
-    'beginFrame' | 'draw' | 'endFrame' | 'destroy'
-  >;
   /**
    * The sprite sheets of the match's Legends by sub-class id, in a local match
    * (`matchLegendSheets`, called by the match factory; DEC-378 (2)). Each Legend's snapshot names
