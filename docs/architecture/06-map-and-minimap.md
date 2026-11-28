@@ -730,6 +730,16 @@ flags. The palace kitchen hearths (`MapPalaceRoomsBuilder`) carry no flag (`INBO
 2026-11-27: DEC-409 (2) keeps this: each hearth's stone block holds its fire, so the stone stops a
 shot before the fire can light it.
 
+### 2026-11-27 — Camp fires return on the new camp art (ranged-attacks fold, DEC-428, HC-Q139)
+
+The new camp art builders (`MapCampBuilder`, `NeutralCampBuilder`) build no fire and give every
+piece they build the `camp` object kind. `MapSceneryBuilder.campFire` builds the fire as its own
+`furniture` object (`<feature>-camp-fire`, the same id as before) at the centre of every camp. Its
+sizes live in `CAMP_FIRE_SIZES` and its shot flags, by camp kind, in `CAMP_FIRE_TRAITS` (both
+`content/maps/campScenery.ts`). A forest camp's fire keeps both flags (DEC-409 (1)). At a corner
+camp the stone altar stands at that centre, so the fire sits on the altar: the altar stops arrows,
+and the fire has no `canLightShots`, so it lights no arrow (DEC-428).
+
 ## Related
 
 - [03 Game model](./03-game-model.md)

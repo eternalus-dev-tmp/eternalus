@@ -25,8 +25,10 @@ import type { Vec2 } from './utils/geometry.types';
 
 /*
  * Arrows across the real camp fires of the seed 1 match, as `Simulation` builds them: the fire's
- * body (`WorldObjectStore`), the forest camp's home at the fire's centre (`spawnStructures`) and
- * the fire's stones in the match's collision rule (HC-Q105, DEC-386, HC-Q115).
+ * body (`WorldObjectStore`), the camp's home at the fire's centre (`spawnStructures`) and the
+ * fire's stones in the match's collision rule (HC-Q105, DEC-386, HC-Q115). A corner camp's fire
+ * sits on its stone altar: the altar stops arrows, and the fire lights none (HC-Q139 A, DEC-428).
+ * At a corner camp these tests check that the arrow stops, unlit; not which body stops it.
  */
 
 const CONFIG = createDefaultGameConfig();
@@ -38,7 +40,7 @@ const ATTACK: RangedAttack = {
   interval: 27,
   projectile: { projectileId: 'arrow', falloff: null },
 };
-/** A forest camp, with its camp structure, and a corner camp, which has none. */
+/** A forest camp and a corner camp. Each has its camp structure at its fire's centre. */
 const FOREST_CAMP = 'west-camp-corridor-0-0';
 const CORNER_CAMP = 'west-corner-camp-0';
 
@@ -62,7 +64,7 @@ const match = () => {
     createDefaultProjectileImpacts(new DamagePipeline(), null, areas),
     areas,
   );
-  /** The camp's centre, its fire's body and its camp structure (none at a corner camp). */
+  /** The camp's centre, its fire's body and its camp structure. */
   const campOf = (featureId: string) => {
     const centre = map.features.find(({ id }) => id === featureId)?.position;
     let fire: Entity | undefined;
@@ -80,12 +82,18 @@ const match = () => {
   };
   let counter = 0;
   /**
-   * A light arrow 8 m west of `centre`, moved 16 m east this tick: across the fire's stones (8 m
-   * wide) and its centre, clear of the tents. Aimed at `targetId`, or at nothing.
+   * A light arrow at `centre + from` (default 8 m west), moved to `centre - from` this tick: across
+   * the fire's stones (8 m wide) and its centre, clear of the tents. Aimed at `targetId`, or at
+   * nothing. `flight` is read before the move: a shot that stops is retired, and retiring drops
+   * its components.
    */
-  const shootAcross = (centre: Vec2, targetId: string | null = null): Projectile => {
+  const shootAcross = (
+    centre: Vec2,
+    targetId: string | null = null,
+    from: Vec2 = { x: -8, y: 0 },
+  ): { readonly shot: Projectile; readonly flight: ProjectileFlight } => {
     counter += 1;
-    const origin = { x: centre.x - 8, y: centre.y };
+    const origin = { x: centre.x + from.x, y: centre.y + from.y };
     const shot = new Projectile(`shot-${String(counter)}`, ARROW.id);
     shot.spawn({ definition: ARROW, position: origin, team: 'light' });
     shot.addComponent(
@@ -100,9 +108,10 @@ const match = () => {
       }),
     );
     state.entities.add(shot);
-    shot.getComponent(Transform).moveBy({ x: 16, y: 0 });
+    const flight = shot.getComponent(ProjectileFlight);
+    shot.getComponent(Transform).moveBy({ x: -2 * from.x, y: -2 * from.y });
     projectiles.update({ state, logger: new NullLogger() });
-    return shot;
+    return { shot, flight };
   };
   const healthOf = (entity: Entity): number => entity.getComponent(Health).current;
   /** The map feature id of every camp fire on the map, in map order. */
@@ -113,43 +122,67 @@ const match = () => {
   return { state, campOf, campIds, shootAcross, healthOf };
 };
 
-describe('Simulation: arrows over the camp fires (HC-Q105, DEC-386, HC-Q115)', () => {
-  it("flies an arrow not aimed at the camp over every camp fire and the camp's home at its centre, and lights it", () => {
+describe('Simulation: arrows over the camp fires (HC-Q105, DEC-386, HC-Q115, DEC-428)', () => {
+  it('flies an arrow not aimed at the camp over every forest camp fire and lights it, and stops it, unlit, at every corner camp', () => {
     const { state, campOf, campIds, shootAcross, healthOf } = match();
     expect(campIds()).toHaveLength(16);
 
     const results = campIds().map((featureId) => {
       const { centre, fire, camp } = campOf(featureId);
-      const shot = shootAcross(centre);
+      const { shot, flight } = shootAcross(centre);
+      const box = fire.getComponent(MapObjectBody).bounds;
+      // A forest camp's arrow flies on, lit (DEC-409 (1)). At a corner camp the arrow stops, unlit:
+      // the fire sits on the stone altar (HC-Q139 A, DEC-428).
+      const isForest = !featureId.includes('corner-camp');
       return {
         featureId,
-        // A forest camp has its home at the fire's centre; a corner camp has none (`MapBuilder`).
-        isHomeAsExpected: featureId.includes('corner-camp')
-          ? camp === undefined
-          : camp?.getComponent(Transform).position.x === centre.x &&
-            camp.getComponent(Transform).position.y === centre.y,
-        isShotFlying: state.entities.has(shot.id),
-        isShotLit: shot.findComponent(ProjectileFlight)?.isLit === true,
+        isHomeAtCentre:
+          camp?.getComponent(Transform).position.x === centre.x &&
+          camp.getComponent(Transform).position.y === centre.y,
+        // Call 10 = A: the fire is back at the centre of every camp.
+        isFireAtCentre:
+          Math.abs(box.x + box.width / 2 - centre.x) < 1e-9 &&
+          Math.abs(box.y + box.height / 2 - centre.y) < 1e-9,
+        isShotAsExpected: state.entities.has(shot.id) === isForest,
+        isLitAsExpected: flight.isLit === isForest,
         isFireUnharmed: healthOf(fire) === fire.getComponent(Health).max,
       };
     });
 
     expect(
       results.filter(
-        (r) => !(r.isHomeAsExpected && r.isShotFlying && r.isShotLit && r.isFireUnharmed),
+        (r) =>
+          !(
+            r.isHomeAtCentre &&
+            r.isFireAtCentre &&
+            r.isShotAsExpected &&
+            r.isLitAsExpected &&
+            r.isFireUnharmed
+          ),
       ),
     ).toEqual([]);
   });
 
-  it("does the same at a corner camp's fire, which has no camp structure", () => {
+  it('stops an arrow not aimed at anything from every side of a corner camp, unlit, with no harm to the fire (HC-Q139 A, DEC-428)', () => {
     const { state, campOf, shootAcross, healthOf } = match();
     const { centre, fire, camp } = campOf(CORNER_CAMP);
+    // 30 m out, so each arrow starts outside the shrine and crosses all of it.
+    const sides = {
+      west: { x: -30, y: 0 },
+      east: { x: 30, y: 0 },
+      north: { x: 0, y: -30 },
+      south: { x: 0, y: 30 },
+    };
 
-    const shot = shootAcross(centre);
+    const failing = Object.entries(sides)
+      .filter(([, from]) => {
+        const { shot, flight } = shootAcross(centre, null, from);
+        return state.entities.has(shot.id) || flight.isLit;
+      })
+      .map(([side]) => side);
 
-    expect(camp).toBeUndefined();
-    expect(state.entities.has(shot.id)).toBe(true);
-    expect(shot.getComponent(ProjectileFlight).isLit).toBe(true);
+    expect(camp?.getComponent(Transform).position).toEqual(centre);
+    expect(failing).toEqual([]);
     expect(healthOf(fire)).toBe(fire.getComponent(Health).max);
   });
 
@@ -158,9 +191,9 @@ describe('Simulation: arrows over the camp fires (HC-Q105, DEC-386, HC-Q115)', (
     const { centre, fire, camp } = campOf(FOREST_CAMP);
     if (camp === undefined) throw new Error(`No camp structure at "${FOREST_CAMP}".`);
 
-    const atCamp = shootAcross(centre, camp.id);
+    const { shot: atCamp } = shootAcross(centre, camp.id);
     const fireAfterCampShot = healthOf(fire);
-    const atFire = shootAcross(centre, fire.id);
+    const { shot: atFire } = shootAcross(centre, fire.id);
 
     expect(state.entities.has(atCamp.id)).toBe(false);
     expect(fireAfterCampShot).toBe(fire.getComponent(Health).max);

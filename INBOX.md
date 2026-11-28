@@ -997,6 +997,21 @@ Reply inline (`Decision: …`).
     light an arrow." The hearth is a stone block with its fire inside it, so the stone stops
     the arrow. Nothing changes.
 
+- [x] **HC-Q139 — Corner camps: the stone altar sits where the fire goes (`chore/ranged-attacks-fold`,
+      follow-up to HC-Q105 and DEC-409, owner call 10).** Card by COMBAT-WEAPONS-ABILITIES-91, 2026-11-27,
+      put to the owner by PR-REVIEW-COORDINATION-67 (number from -67). The camp fires come back
+      at the centre of every camp on the new camp art. At each of the 4 corner camps, the stone
+      altar stands at the centre, where the fire goes. The altar stops arrows, as a kitchen
+      hearth's stone does (DEC-409 (2)). Options: (A) the fire sits on the altar; the altar stops
+      the arrow, so a corner camp's fire lights no arrow; (B) the fire sits in front of the altar,
+      where an arrow can cross it and catch fire; (C) arrows fly over the altar too, so they cross
+      the fire and catch fire. Forest camps do not change (DEC-409 (1)). Code names:
+      `MapSceneryBuilder.campFire`, `CAMP_FIRE_SIZES` (`campScenery.ts`), the altar foot in
+      `campShrineArt.ts`, the `corner-camp` structure.
+  - Answered 2026-11-27 (DEC-428): "A", in chat to PR-REVIEW-COORDINATION-67 at about 21:10Z.
+    Built as A: the corner camp's fire sits on the altar; the altar stops arrows; the corner
+    fire has no `canLightShots` (`CAMP_FIRE_TRAITS`), so no arrow lights there from any side.
+
 - [ ] **HC-B53 — Better than the design, not built: one place describes a body to the shot rule
       (`feat/shots-over-lava`, #169, critic finding R3-2, 2026-11-26; COMBAT-WEAPONS-ABILITIES-70).**
       No change for the player. To decide if a shot stops at a body, the game first writes down

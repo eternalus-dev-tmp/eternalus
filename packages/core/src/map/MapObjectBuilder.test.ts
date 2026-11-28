@@ -47,19 +47,26 @@ describe('MapObjectBuilder', () => {
     expect(teamOf('capture-point-lane-0')).toBeUndefined();
     expect(objects.filter((o) => o.kind === 'tree').every((o) => o.team === undefined)).toBe(true);
   });
-  it('lets shots cross lakes, lava rivers and camp fires, lets only lava rivers and camp fires light shots, and flags nothing else (DEC-345, DEC-386)', () => {
+  it('lets shots cross lakes, lava rivers and camp fires, lets only lava rivers and forest camp fires light shots, and flags nothing else (DEC-345, DEC-386, DEC-428)', () => {
     const map = new MapGenerator().generate(createDefaultGameConfig(), 1);
     const objects = new MapObjectBuilder().build(map, new MapPresentationBuilder().build(map));
-    const lakes = objects.filter((o) => /^lake-\d+(-mirror)?$/.test(o.id));
-    const fires = objects.filter(
-      (o) => /^lava-river-\d+(-mirror)?$/.test(o.id) || o.id.endsWith('-camp-fire'),
+    const isCornerFire = (id: string) => id.endsWith('-camp-fire') && id.includes('corner-camp');
+    // A corner camp's fire sits on its stone altar and lights no shot (HC-Q139 A, DEC-428).
+    const crossOnly = objects.filter(
+      (o) => /^lake-\d+(-mirror)?$/.test(o.id) || isCornerFire(o.id),
     );
-    const rest = objects.filter((o) => !lakes.includes(o) && !fires.includes(o));
+    const fires = objects.filter(
+      (o) =>
+        /^lava-river-\d+(-mirror)?$/.test(o.id) ||
+        (o.id.endsWith('-camp-fire') && !isCornerFire(o.id)),
+    );
+    const rest = objects.filter((o) => !crossOnly.includes(o) && !fires.includes(o));
 
-    expect(lakes.length).toBeGreaterThan(1);
+    expect(crossOnly.filter((o) => !isCornerFire(o.id)).length).toBeGreaterThan(1);
+    expect(crossOnly.filter((o) => isCornerFire(o.id)).length).toBeGreaterThan(0);
     expect(fires.filter((o) => o.id.startsWith('lava-river-')).length).toBeGreaterThan(0);
     expect(fires.filter((o) => o.id.endsWith('-camp-fire')).length).toBeGreaterThan(1);
-    expect(lakes.every((o) => o.canShotsCross === true && o.canLightShots === undefined)).toBe(
+    expect(crossOnly.every((o) => o.canShotsCross === true && o.canLightShots === undefined)).toBe(
       true,
     );
     expect(fires.every((o) => o.canShotsCross === true && o.canLightShots === true)).toBe(true);
