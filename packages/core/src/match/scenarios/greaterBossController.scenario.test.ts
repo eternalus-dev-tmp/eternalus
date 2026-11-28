@@ -4,6 +4,7 @@ import { damageStepsWithoutLaneProgress } from '../../combat/__fixtures__/damage
 import { DamagePipeline } from '../../combat/DamagePipeline';
 import { createDefaultGameConfig } from '../../config/defaultGameConfig';
 import { GREATER_BOSS_PROFILE } from '../../content/ai/bosses/greaterBoss';
+import { GREATER_BOSS } from '../../content/mobs/greaterBoss';
 import { MOB_DEFINITIONS } from '../../content/mobs/mobCatalogue';
 import { GUARD_LEASH } from '../../content/structures/guardLeash';
 import type { Simulation } from '../../Simulation';
@@ -37,6 +38,12 @@ const moveOf = (id: string | undefined): (typeof PROFILE.moves)[number] => {
   return move;
 };
 const ZONE = GUARD_LEASH.greaterBossZone;
+/**
+ * How far the boss's drawn body reaches below its centre (`bodyShape.outline`, the same for either
+ * facing: the outline mirrors only left to right). Its moves and its brain count from that body,
+ * not its centre (DEC-429), so a Legend placed below it is that far plus its gap.
+ */
+const BODY_BOTTOM = Math.max(...GREATER_BOSS.bodyShape.outline.map(({ y }) => y));
 /** Seconds to ticks at the tick rate the matches run with. */
 const ticks = (seconds: number): number =>
   new TickRate(createDefaultGameConfig().tickRate).toTicks(seconds);
@@ -49,7 +56,7 @@ type Recording = {
   readonly spawnTick: number;
   readonly entrances: number[];
   readonly telegraphs: number[];
-  /** At each telegraph: how many Warriors stood within the brain's crowd radius of the boss. */
+  /** At each telegraph: how many Warriors stood within the brain's crowd radius of its body. */
   readonly crowds: number[];
   readonly landings: number[];
   /** The move of each landing, in the same order. */
@@ -62,8 +69,13 @@ type Recording = {
   readonly path: Vec2[];
   /** Every roam point the controller picked (its memory), measured from the zone's centre. */
   readonly roamGaps: number[];
-  /** Every hit the boss dealt: tick, target, amount. */
-  readonly hits: { readonly tick: number; readonly targetId: string; readonly amount: number }[];
+  /** Every hit the boss dealt: tick, target, amount, and its kind (`ability`: a move). */
+  readonly hits: {
+    readonly tick: number;
+    readonly targetId: string;
+    readonly amount: number;
+    readonly kind: string;
+  }[];
   /** Every phase change of the boss: tick, new phase, and its health share at that moment. */
   readonly phaseChanges: {
     readonly tick: number;
@@ -104,7 +116,7 @@ const record = (
     telegraphs.push(simulation.tick);
     const warriors = simulation.snapshot().entities.filter(({ kind }) => kind === 'warrior');
     crowds.push(
-      warriors.filter(({ id }) => gapBetween(simulation, boss, id) <= PROFILE.brain.crowdRadius)
+      warriors.filter(({ id }) => bodyGap(simulation, boss, id) <= PROFILE.brain.crowdRadius)
         .length,
     );
   });
@@ -115,7 +127,9 @@ const record = (
   stepTo(simulation, spawnTick + 1);
   const bossId = theBoss(simulation).id;
   simulation.on('damage-applied', ({ targetId, amount, source }) => {
-    if (source.attackerId === bossId) hits.push({ tick: simulation.tick, targetId, amount });
+    if (source.attackerId === bossId) {
+      hits.push({ tick: simulation.tick, targetId, amount, kind: source.kind });
+    }
   });
   simulation.on('boss-phase-changed', ({ to }) => {
     const healthShare = stateOf(simulation).entities.healthFractionOf(bossId) ?? NaN;
@@ -182,8 +196,8 @@ const AROUND: readonly Vec2[] = [
 ];
 
 /**
- * A fight: `count` Light Warriors (at most three) inside the slam's reach of the boss, replaced as
- * they die, so it keeps striking. None of them hurts the boss; `isHurt` puts the boss in its hurt
+ * A fight: `count` Light Warriors (at most three) on the boss's drawn body, so inside the slam's
+ * reach and the basic attack's (DEC-429), replaced as they die, so it keeps striking. None of them hurts the boss; `isHurt` puts the boss in its hurt
  * phase through the developer command (DEC-417) as the Warriors arrive.
  */
 const fight = (seed = 1, count = 2, isHurt = false): Recording => {
@@ -223,26 +237,30 @@ const fight = (seed = 1, count = 2, isHurt = false): Recording => {
 /** How much each of the punisher's scripted hits deals: half the boss's health in about 11 s. */
 const PUNISH_HIT = 60;
 /**
- * Punish: Warrior A stands inside the slam's reach and hits the boss every tick (a scripted hit
- * through the damage pipeline); Warrior B stands nearer, a quarter turn off A's line. Neither dies.
+ * Punish: Warrior A stands below the boss, inside the slam's reach of its drawn body, and hits the
+ * boss every tick (a scripted hit through the damage pipeline); Warrior B stands on the body, so
+ * nearer (DEC-429), a quarter turn off A's line. Neither dies.
  */
 const punish = () => {
   let attackerId = '';
   let nearerId = '';
-  /** Each Warrior's distance from the boss when it telegraphs its first move. */
+  /** Each Warrior's distance from the boss's drawn body when it telegraphs its first move. */
   let firstGaps = { attacker: NaN, nearer: NaN };
   const run = record(
     (simulation, centre) => {
-      attackerId = spawnWarrior(simulation, { x: centre.x - (SLAM.radius - 0.5), y: centre.y });
-      nearerId = spawnWarrior(simulation, { x: centre.x, y: centre.y + 3.1 });
+      attackerId = spawnWarrior(simulation, {
+        x: centre.x,
+        y: centre.y + BODY_BOTTOM + SLAM.radius - 0.5,
+      });
+      nearerId = spawnWarrior(simulation, { x: centre.x - 3.1, y: centre.y });
       toughen(simulation, attackerId);
       toughen(simulation, nearerId);
       const bossId = theBoss(simulation).id;
       simulation.on('boss-telegraph', () => {
         if (!Number.isNaN(firstGaps.attacker)) return;
         firstGaps = {
-          attacker: gapBetween(simulation, bossId, attackerId),
-          nearer: gapBetween(simulation, bossId, nearerId),
+          attacker: bodyGap(simulation, bossId, attackerId),
+          nearer: bodyGap(simulation, bossId, nearerId),
         };
       });
     },
@@ -264,26 +282,34 @@ const punish = () => {
   return { ...run, attackerId, nearerId, firstGaps };
 };
 
-/** A Legend out of melee range: one Light Warrior 12 m from the boss, inside the zone. */
+/**
+ * A Legend out of melee range: one Light Warrior 12 m below the boss's drawn body (DEC-429),
+ * inside the zone.
+ */
 const outOfMelee = () => {
   let legendId = '';
   const run = record((simulation, centre) => {
-    legendId = spawnWarrior(simulation, { x: centre.x - 12, y: centre.y });
+    legendId = spawnWarrior(simulation, { x: centre.x, y: centre.y + BODY_BOTTOM + 12 });
   });
   return { ...run, legendId };
 };
 
-/** The distance between two entities; `NaN` when either is gone. */
-const gapBetween = (simulation: Simulation, from: string, to: string): number => {
-  const [a, b] = [positionOf(simulation, from), positionOf(simulation, to)];
-  return a === null || b === null ? NaN : Math.hypot(b.x - a.x, b.y - a.y);
+/**
+ * How far a unit stands past the edge of the boss's drawn body, 0 on it, as its brain and moves
+ * measure (`EntityStore.gapFromBody`, DEC-429); `NaN` when either is gone.
+ */
+const bodyGap = (simulation: Simulation, bossId: string, unitId: string): number => {
+  const at = positionOf(simulation, unitId);
+  return at === null ? NaN : (stateOf(simulation).entities.gapFromBody(bossId, at) ?? NaN);
 };
 
 /** Every unit that a landing of one of `moves` struck, each once. */
 const struckBy = (run: Recording, moves: readonly string[]): Set<string> => {
   const ticks = run.landings.filter((_, at) => moves.includes(run.landed[at] ?? ''));
   return new Set(
-    run.hits.filter(({ tick }) => ticks.includes(tick)).map(({ targetId }) => targetId),
+    run.hits
+      .filter(({ tick, kind }) => kind === 'ability' && ticks.includes(tick))
+      .map(({ targetId }) => targetId),
   );
 };
 
@@ -371,12 +397,19 @@ describe('the Greater Boss on BossController: roam and slam (scenario, 11 §4.6)
     for (const { warning } of sweeps) expect(warning).toBe(ticks(0.5));
   });
 
-  it("hits for the landed move's damage, only on landing ticks", () => {
+  it("hits for the landed move's damage only on landing ticks, else for its basic attack's (DEC-429)", () => {
     const struck = new Set<string>();
-    expect(fought.hits.length).toBeGreaterThan(0);
-    for (const { tick, targetId, amount } of fought.hits) {
-      const move = moveOf(fought.landed[fought.landings.indexOf(tick)]);
-      const damage = 'damage' in move ? move.damage : 0;
+    const kinds = fought.hits.map(({ kind }) => kind);
+    expect(kinds).toContain('ability');
+    // The basic attack comes back between moves (DEC-429 (B)): a weapon hit.
+    expect(kinds).toContain('weapon');
+    expect(kinds.filter((kind) => kind !== 'ability' && kind !== 'weapon')).toEqual([]);
+    for (const { tick, targetId, amount, kind } of fought.hits) {
+      let damage = GREATER_BOSS.attack.damage;
+      if (kind === 'ability') {
+        const move = moveOf(fought.landed[fought.landings.indexOf(tick)]);
+        damage = 'damage' in move ? move.damage : 0;
+      }
       // A target's first hit takes the full damage; a later one may only take what is left.
       expect({ isFirst: !struck.has(targetId), amount }).toEqual({
         isFirst: !struck.has(targetId),
@@ -384,6 +417,20 @@ describe('the Greater Boss on BossController: roam and slam (scenario, 11 §4.6)
       });
       struck.add(targetId);
     }
+  });
+
+  it("never lands its basic attack from a telegraph to the end of that move's recovery (DEC-429)", () => {
+    const basic = fought.hits.filter(({ kind }) => kind === 'weapon').map(({ tick }) => tick);
+    expect(basic.length).toBeGreaterThan(0);
+    fought.landings.forEach((landing, at) => {
+      const from = fought.telegraphs[at] ?? NaN;
+      const to = landing + ticks(moveOf(fought.landed[at]).recoverSeconds);
+      expect({ from, to, hits: basic.filter((tick) => tick >= from && tick <= to) }).toEqual({
+        from,
+        to,
+        hits: [],
+      });
+    });
   });
 
   it('starts no move and takes no step while it recovers', () => {
@@ -448,28 +495,25 @@ describe('the Greater Boss slam lands where the boss stands (scenario)', () => {
     let hasLeft = false;
     const run = record(
       (simulation, centre) => {
-        warriorId = spawnWarrior(simulation, { x: centre.x - (SLAM.radius - 0.5), y: centre.y });
+        // Below the boss, inside the slam's reach of its drawn body (DEC-429).
+        warriorId = spawnWarrior(simulation, {
+          x: centre.x,
+          y: centre.y + BODY_BOTTOM + SLAM.radius - 0.5,
+        });
         simulation.on('boss-telegraph', () => {
           if (hasLeft) return;
           hasLeft = true;
           simulation.enqueueCommand({
             type: 'move',
             actorId: warriorId,
-            direction: { x: -1, y: 0 },
+            direction: { x: 0, y: 1 },
           });
         });
       },
       {
         each: (simulation, bossId) => {
-          const boss = positionOf(simulation, bossId);
-          const warrior = positionOf(simulation, warriorId);
           // Out of the slam's reach for good: stop well inside the zone, then stand.
-          if (
-            hasLeft &&
-            boss !== null &&
-            warrior !== null &&
-            Math.hypot(warrior.x - boss.x, warrior.y - boss.y) > SLAM.radius + 2
-          ) {
+          if (hasLeft && bodyGap(simulation, bossId, warriorId) > SLAM.radius + 2) {
             simulation.enqueueCommand({ type: 'stop', actorId: warriorId });
           }
         },
@@ -493,8 +537,9 @@ describe('the Greater Boss slam lands where the boss stands (scenario)', () => {
         // It outlives the boss's hits, so it stays where a boss that saw past its zone could
         // reach it.
         toughen(simulation, warriorId);
-        // The boss's beam reaches the zone's edge from where it stands (DEC-371 E7), so its first
-        // move needs no walk: the Legend runs out of the zone at that first telegraph.
+        // The boss's moves reach the zone's edge from where it stands: its drawn body ends 3 m
+        // from the Legend, inside the slam's reach (DEC-429), so its first move needs no walk: the
+        // Legend runs out of the zone at that first telegraph.
         simulation.on('boss-telegraph', () => {
           if (hasRun) return;
           hasRun = true;
@@ -520,8 +565,10 @@ describe('the Greater Boss slam lands where the boss stands (scenario)', () => {
 
     expect(hasRun).toBe(true);
     expect(outsideTick).toBeLessThan(Infinity);
-    // No move at the Legend past the edge: only units inside the zone are targets.
+    // No move at the Legend past the edge, and no basic attack (DEC-429): only units inside the
+    // zone are targets.
     expect(run.telegraphs.filter((tick) => tick > outsideTick)).toEqual([]);
+    expect(run.hits.filter(({ tick }) => tick > outsideTick)).toEqual([]);
     // It roams on once the Legend has gone (it walks more than half the zone's radius), but never
     // past the zone's edge. How far from the centre it gets depends on the seeded roam points.
     const after = run.path.filter((_, at) => (run.states[at]?.tick ?? 0) > outsideTick);

@@ -4,23 +4,24 @@ import { sqrt } from '../utils/deterministicMath';
 import type { BossMoveLanding } from './BossMoveSystem.types';
 
 /**
- * The units of `landing` whose centres lie on the strip from the boss along its facing: at most
- * `length` ahead (none behind) and within `width / 2` of the strip's line, in id order.
+ * The units of `landing` whose centres lie on the strip from the boss's centre along its facing:
+ * within `length` of its drawn body (`unitsWithin`, DEC-429), ahead of its centre (none behind),
+ * within `width / 2` of the strip's line, and not past where that line leaves the boss's zone
+ * (`reachInZone`, FR-045), in id order.
  */
-export const unitsAlong = (
-  { state, at, facing, unitsWithin }: BossMoveLanding,
-  length: number,
-  width: number,
-): EntityId[] =>
-  unitsWithin(length + width / 2).filter((id) => {
+export const unitsAlong = (landing: BossMoveLanding, length: number, width: number): EntityId[] => {
+  const { state, at, facing, unitsWithin } = landing;
+  const zoneEdge = reachInZone(landing, Number.POSITIVE_INFINITY);
+  return unitsWithin(length).filter((id) => {
     const position = state.entities.get(id)?.findComponent(Transform)?.position;
     if (position === undefined) return false;
     const dx = position.x - at.x;
     const dy = position.y - at.y;
     const ahead = dx * facing.x + dy * facing.y;
     const aside = dx * facing.y - dy * facing.x;
-    return ahead >= 0 && ahead <= length && Math.abs(aside) <= width / 2;
+    return ahead >= 0 && ahead <= zoneEdge && Math.abs(aside) <= width / 2;
   });
+};
 
 /**
  * `length`, cut to where the boss's line along its facing leaves its zone (its guard post's

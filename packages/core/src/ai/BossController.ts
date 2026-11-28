@@ -1,3 +1,4 @@
+import type { Command } from '../commands/Command.types';
 import type { BossProfileDefinition } from '../content/ai/ai.types';
 import type { AiMemory } from '../state/AiState.types';
 import type { EntityId } from '../state/EntityStore.types';
@@ -15,12 +16,17 @@ import type { Controller, Decision, DecisionInput } from './Controller.types';
  * Drives a boss (architecture 11 §4.6): the entrance (the GreaterBoss's roar), then `roam →
  * telegraph → execute → recover → roam`, one state per decision, so the order never skips one.
  * In `roam` its situation tree (`BossMoveChooser`, DEC-371 E7) picks a move and a target: when it
- * finds one, the boss sends `boss-move` aimed at that target: the move stops it, telegraphs on the
- * next tick and lands `telegraphSeconds` later (`BossMoveSystem`); it stands through `telegraph`,
- * `execute` and `recover`. Else `roam` never stands still: it walks toward the nearest non-neutral
- * unit inside the zone (clamped to the zone), or else to a seeded random point inside the zone, a
- * new one on arrival or every `roamSeconds`. The zone is its guard post's circle (home edge plus
- * leash). Stateless: its FSM, timers, cooldowns and roam point live in the brain's memory.
+ * finds one, the boss sends `boss-move` aimed at that target: the move stops it, drops its attack
+ * target, telegraphs on the next tick and lands `telegraphSeconds` later (`BossMoveSystem`); it
+ * stands through `telegraph`, `execute` and `recover`. Else `roam` never stands still: it walks
+ * toward the nearest non-neutral unit inside the zone (clamped to the zone), or else to a seeded
+ * random point inside the zone, a new one on arrival or every `roamSeconds`. Between moves it
+ * also sends `attack-target` at that nearest unit, so its basic attack (`CombatSystem`) hits it
+ * whenever it is within reach of the boss's drawn body (DEC-421, DEC-429); once no unit is left in
+ * the zone, it sends `stop` to drop that target. Every distance to a target counts from that
+ * body, not the centre (`EntityStore.gapFromBody`, DEC-429). The zone is its guard post's circle
+ * (home edge plus leash). Stateless: its FSM, timers, cooldowns, roam point and attack target live
+ * in the brain's memory.
  */
 export class BossController implements Controller {
   public readonly id = 'boss';
@@ -124,11 +130,25 @@ export class BossController implements Controller {
           moveId: move.id,
           until: landTick,
           [`ready:${move.id}`]: landTick + ticks(move.cooldownSeconds),
+          // `boss-move` drops the attack target (`BossMoveHandler`), so roam sends it again.
+          attackId: null,
         },
       };
     }
     let next: AiMemory = { ...memory, fsm: 'roam' satisfies BossState };
     const [nearest] = targets;
+    // DEC-429 (B): the basic attack comes back between moves, at the nearest target. With no target
+    // left in the zone, `stop` drops the old one (as `LeashBehaviour` does); the `move` after it
+    // steers on.
+    const before: Command[] = [];
+    const after: Command[] = [];
+    if (nearest !== undefined && memory.attackId !== nearest.id) {
+      after.push({ type: 'attack-target', actorId: id, targetId: nearest.id });
+      next = { ...next, attackId: nearest.id };
+    } else if (nearest === undefined && typeof memory.attackId === 'string') {
+      before.push({ type: 'stop', actorId: id });
+      next = { ...next, attackId: null };
+    }
     let to = nearest === undefined ? null : BossController.clampToZone(nearest.at, turn);
     if (to === null) {
       const point = { x: Number(memory.roamX), y: Number(memory.roamY) };
@@ -145,11 +165,17 @@ export class BossController implements Controller {
     const length = BossController.gap(to, at);
     const direction =
       length === 0 ? { x: 0, y: 0 } : { x: (to.x - at.x) / length, y: (to.y - at.y) / length };
-    return { commands: [{ type: 'move', actorId: id, direction }], memory: next };
+    return {
+      commands: [...before, { type: 'move', actorId: id, direction }, ...after],
+      memory: next,
+    };
   }
 
-  /** The living non-neutral units inside the zone, nearest first; ties go to the lower id. */
-  private static targetsOf({ state, zone, at, perception }: BossTurn): BossTarget[] {
+  /**
+   * The living non-neutral units inside the zone, nearest the boss's drawn body first
+   * (`EntityStore.gapFromBody`, DEC-429); ties (such as two units on the body) go to the lower id.
+   */
+  private static targetsOf({ state, id: bossId, zone, at, perception }: BossTurn): BossTarget[] {
     const { space } = state;
     const targets: BossTarget[] = [];
     for (const id of perception.unitsWithin(zone, zone.radius, {
@@ -159,7 +185,8 @@ export class BossController implements Controller {
       const index = space?.indexOf(id);
       if (space === null || index === undefined) continue;
       const point = { x: space.positions[2 * index] ?? 0, y: space.positions[2 * index + 1] ?? 0 };
-      targets.push({ id, at: point, gap: BossController.gap(point, at) });
+      const gap = state.entities.gapFromBody(bossId, point) ?? BossController.gap(point, at);
+      targets.push({ id, at: point, gap });
     }
     // A stable sort keeps `unitsWithin`'s id order between equal gaps.
     return targets.sort((a, b) => a.gap - b.gap);

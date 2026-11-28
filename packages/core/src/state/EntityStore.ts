@@ -211,6 +211,33 @@ export class EntityStore {
   }
 
   /**
+   * How far `point` lies past the edge of `id`'s body (`gapPastEdgeOf`): its drawn outline when it
+   * has one (`CombatHitbox`), 0 inside it; else its collider circle, negative inside it. Every
+   * boss distance counts from here: its moves' reach and its brain's ranges (DEC-429).
+   * `undefined` for an unknown id or one with no `Transform`.
+   */
+  public gapFromBody(id: EntityId, point: Vec2): number | undefined {
+    const entity = this.entities.get(id);
+    const transform = entity?.findComponent(Transform);
+    return entity === undefined || transform === undefined
+      ? undefined
+      : this.gapPastEdgeOf(entity, transform, point);
+  }
+
+  /**
+   * How far `id`'s body reaches from its centre: its outline's farthest corner
+   * (`CombatHitbox.extent`), else its collider radius; 0 for an unknown id or one with neither.
+   * A space query of a range plus this around the centre finds every unit within that
+   * range of the body (`gapFromBody`, DEC-429).
+   */
+  public bodyExtentOf(id: EntityId): number {
+    const entity = this.entities.get(id);
+    return (
+      entity?.findComponent(CombatHitbox)?.extent ?? entity?.findComponent(Transform)?.radius ?? 0
+    );
+  }
+
+  /**
    * How far `point` lies past the attacker's edge, where its attack reach starts: its drawn body
    * outline when it has one (`CombatHitbox`: a big boss hits from its whole body, DEC-421), 0
    * inside the outline; else its collider circle, negative inside the circle.

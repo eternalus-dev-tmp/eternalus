@@ -5,10 +5,11 @@ import { cos, sqrt } from '../utils/deterministicMath';
 import type { BossMoveEffect, BossMoveLanding } from './BossMoveSystem.types';
 
 /**
- * The `cone` boss move (the sweeps): every unit within `radius` of the boss and within
- * `halfAngleDegrees` of its facing takes `damage` and is pushed `knockback` metres straight away
- * from the boss (along the facing when it stands on the boss's centre). The push is
- * `Movement.pushBy`, so it lands on the next movement step and stops at walls.
+ * The `cone` boss move (the sweeps): every unit within `radius` of the boss's drawn body (not its
+ * centre, DEC-429) and within `halfAngleDegrees` of its facing, seen from its centre, takes
+ * `damage` and is pushed `knockback` metres straight away from the boss's centre (along the
+ * facing when it stands on the centre). The push is `Movement.pushBy`, so it lands on the next
+ * movement step and stops at walls.
  */
 export class ConeBossMove implements BossMoveEffect<'cone'> {
   /** Hits and pushes every unit inside the cone, in id order. */

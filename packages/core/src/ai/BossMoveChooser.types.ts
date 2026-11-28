@@ -3,7 +3,10 @@ import type { EntityId } from '../state/EntityStore.types';
 import type { Vec2 } from '../utils/geometry.types';
 import type { BossTurn } from './BossController.types';
 
-/** A living non-neutral unit inside the boss's zone, and its distance from the boss. */
+/**
+ * A living non-neutral unit inside the boss's zone, and its distance from the boss's drawn body,
+ * 0 on it (`EntityStore.gapFromBody`, DEC-429): every range of the brain counts from there.
+ */
 export type BossTarget = { readonly id: EntityId; readonly at: Vec2; readonly gap: number };
 
 /** The move a boss starts, the unit it aims at, and the tick the move lands. */

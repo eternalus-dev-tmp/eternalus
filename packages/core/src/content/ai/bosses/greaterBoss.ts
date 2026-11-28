@@ -71,7 +71,9 @@ const GREATER_BOSS_BEAM = {
  * row). Its six moves (balancing.md: two sweeps, slam, beam, charge, roar), picked by its brain
  * for the situation (DEC-371 E7); the wide sweep and the charge open only once it is hurt
  * (DEC-417). balancing.md gives none of them a radius, telegraph or recovery, and no reference
- * gives the brain's or the hurt phase's numbers, so those are TUNE (INBOX).
+ * gives the brain's or the hurt phase's numbers, so those are TUNE (INBOX). Every `radius`,
+ * `range` and `length` here, and the brain's `meleeRange` and `crowdRadius`, counts from the
+ * boss's drawn body outline (`GREATER_BOSS.bodyShape`), not its centre (DEC-429 (A)).
  */
 export const GREATER_BOSS_PROFILE = {
   id: 'greater-boss',
@@ -110,9 +112,9 @@ export const GREATER_BOSS_PROFILE = {
   ],
   brain: {
     threatSeconds: 5, // TUNE: DEC-371 E7 "doing the most damage"; no window in the docs (INBOX)
-    meleeRange: GREATER_BOSS_SLAM.radius, // TUNE: the slam's radius
+    meleeRange: GREATER_BOSS_SLAM.radius, // TUNE: the slam's radius, from the outline (DEC-429)
     punishShare: 0.4, // TUNE: "the most damage", as a share of the recent damage (INBOX)
-    crowdRadius: GREATER_BOSS_SWEEP.radius, // TUNE: the sweeps' radius
+    crowdRadius: GREATER_BOSS_SWEEP.radius, // TUNE: the sweeps' radius, from the outline (DEC-429)
     crowdCount: 3, // TUNE: DEC-371 E7 "a lot of enemies nearby" (INBOX)
     punish: {
       // DEC-371 E7: "the most targeted, highest damage ability": the heavy beam, charge and slam.

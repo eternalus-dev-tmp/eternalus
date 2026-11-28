@@ -114,6 +114,14 @@ describe('BossMoveHandler', () => {
     expect(facing.y).toBeCloseTo((3 - position.y) / toGuard, 9);
   });
 
+  it('drops the boss attack target, so its basic attack waits until the move is over (DEC-429)', () => {
+    const { state, boss, guard, handle } = setUp();
+    expect(state.entities.setAttackTarget(boss.id, guard.id)).toBe(true);
+
+    expect(handle(boss.id, SLAM.id, guard.id)).toBeNull();
+    expect(state.entities.attackTargetOf(boss.id)).toBeNull();
+  });
+
   it('rejects a dead boss', () => {
     const { boss, handle } = setUp();
     boss.getComponent(Health).applyDamage(10_000_000);

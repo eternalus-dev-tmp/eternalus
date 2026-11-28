@@ -18,7 +18,9 @@ import { UtilityScorer } from './utility/UtilityScorer';
  * A boss's situation tree (architecture 11 §4.6, DEC-371 E7), built once per profile: an
  * `ActiveSelector` of four branches, highest priority first, as Alien: Isolation's top-level
  * selector picks a kind of behaviour from its senses. Each branch is a condition that finds its
- * target, then an action that picks one of the branch's moves.
+ * target, then an action that picks one of the branch's moves. Every range below (`meleeRange`,
+ * `crowdRadius`, a move's `range`) counts from the boss's drawn body, not its centre
+ * (`BossTarget.gap`, DEC-429).
  *
  * 1. `punish`: the top recent damage dealer is a Legend in the zone, within `meleeRange`, with at
  *    least `punishShare` of the recent damage: hit it hard.

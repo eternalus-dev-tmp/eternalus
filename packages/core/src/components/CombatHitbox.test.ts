@@ -87,3 +87,7 @@ it('finds behind in the zone on the side the art shows its back, also when the u
   expect(hitbox.isBehind({ x: 11, y: 30 }, position, down, rearHalf)).toBe(true);
   expect(hitbox.isBehind({ x: 11, y: 30 }, position, down, cone120)).toBe(false);
 });
+
+it("reaches as far from the unit's centre as the outline's farthest corner (DEC-429)", () => {
+  expect(new CombatHitbox({ outline: TRIANGLE }).extent).toBeCloseTo(Math.sqrt(5), 12);
+});

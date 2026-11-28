@@ -18,7 +18,7 @@ import { BossController } from './BossController';
 import { Perception } from './perception/Perception';
 
 const PROFILE = GREATER_BOSS_PROFILE;
-const [SLAM] = PROFILE.moves;
+const [SLAM, SWEEP] = PROFILE.moves;
 const CONFIG = createDefaultGameConfig();
 const ticks = (seconds: number): number => new TickRate(CONFIG.tickRate).toTicks(seconds);
 /** The zone: home (100, 30) of radius 5 plus a leash of 20, so 25 m like the centre zone. */
@@ -27,6 +27,8 @@ const ZONE = 25;
 const REACH = ZONE - PROFILE.zoneMargin;
 
 const controller = new BossController(BOSS_PROFILES);
+/** Memory with every move cooling long past this decision. */
+const COOLING = Object.fromEntries(PROFILE.moves.map(({ id }) => [`ready:${id}`, 10_000]));
 
 /** A Greater Boss on a post at `HOME`, at `bossX`; `add` places Warriors, `decide` decides. */
 const setUp = (bossX = HOME.x) => {
@@ -217,25 +219,85 @@ describe('BossController', () => {
     expect(decide({ fsm: 'roam', [`ready:${SLAM.id}`]: landTick }).memory.fsm).toBe('telegraph');
   });
 
-  it('walks toward the nearest target while no move of its tree is ready', () => {
+  it('walks toward the nearest target and attacks it while no move of its tree is ready', () => {
     const { boss, add, decide } = setUp();
-    add(HOME.x + 8);
-    add(HOME.x - 12);
-    const cooling = Object.fromEntries(PROFILE.moves.map(({ id }) => [`ready:${id}`, 10_000]));
+    // Off the drawn body (20 m each side of the centre at this height): 4 m and 2 m past its edge.
+    add(HOME.x - 24);
+    const nearest = add(HOME.x + 22);
 
-    expect(decide({ fsm: 'roam', ...cooling }).commands).toEqual([
-      { type: 'move', actorId: boss, direction: { x: 1, y: 0 } },
+    expect(decide({ fsm: 'roam', ...COOLING })).toMatchObject({
+      commands: [
+        { type: 'move', actorId: boss, direction: { x: 1, y: 0 } },
+        { type: 'attack-target', actorId: boss, targetId: nearest },
+      ],
+      memory: { attackId: nearest },
+    });
+  });
+
+  it('walks toward and attacks the unit nearest its drawn body, not its centre (DEC-429)', () => {
+    const { boss, add, decide } = setUp();
+    // The body's bottom edge is 8 m below the centre and its top edge 18 m above.
+    add(HOME.x, HOME.y + 12); // 12 m from the centre, 4 m past the bottom edge
+    const above = add(HOME.x, HOME.y - 21); // 21 m from the centre, 3 m past the top edge
+
+    expect(decide({ fsm: 'roam', ...COOLING }).commands).toEqual([
+      { type: 'move', actorId: boss, direction: { x: 0, y: -1 } },
+      { type: 'attack-target', actorId: boss, targetId: above },
     ]);
+  });
+
+  it('sends its attack target once, and again after a move drops it (DEC-429)', () => {
+    const { boss, add, decide } = setUp();
+    const warrior = add(HOME.x, HOME.y + 8 + SLAM.range - 0.5);
+    const attack = { type: 'attack-target', actorId: boss, targetId: warrior };
+
+    const first = decide({ fsm: 'roam', ...COOLING });
+    expect(first.commands).toContainEqual(attack);
+    const second = decide(first.memory);
+    expect(second.commands.map(({ type }) => type)).toEqual(['move']);
+    // A move start forgets the target, so the first roam after the move sends it again.
+    const start = decide({ ...second.memory, [`ready:${SLAM.id}`]: 0 });
+    expect(start).toMatchObject({
+      commands: [{ type: 'boss-move', moveId: SLAM.id }],
+      memory: { attackId: null },
+    });
+    expect(decide({ ...start.memory, ...COOLING, fsm: 'roam' }).commands).toContainEqual(attack);
+  });
+
+  it('drops its attack target once no unit is left in the zone, and walks on (DEC-429)', () => {
+    const { boss, add, decide } = setUp();
+    const gone = add(HOME.x + ZONE + 1);
+    const memory = { fsm: 'roam', ...COOLING, attackId: gone };
+    const { commands, memory: next } = decide(memory);
+
+    expect(commands.map(({ type }) => type)).toEqual(['stop', 'move']);
+    expect(commands[0]).toEqual({ type: 'stop', actorId: boss });
+    expect(next.attackId).toBeNull();
+    // Dropped once: the next roam sends no `stop`.
+    expect(decide(next).commands.map(({ type }) => type)).toEqual(['move']);
+  });
+
+  it('starts a close move at a unit near its drawn body, though far from its centre (DEC-429)', () => {
+    const { add, decide } = setUp();
+    // 11 m from the centre (past the brain's melee range), 3 m past the bottom edge (within it).
+    add(HOME.x, HOME.y + 11);
+    const [command] = decide({ fsm: 'roam' }).commands;
+
+    expect(command?.type).toBe('boss-move');
+    expect([SLAM.id, SWEEP.id]).toContain(command?.type === 'boss-move' ? command.moveId : null);
   });
 
   it('chases a target in the zone but stops at the margin, and ignores one outside the zone', () => {
     const { boss, add, decide } = setUp(HOME.x + REACH + 1);
-    add(HOME.x + ZONE - 0.5);
+
+    const warrior = add(HOME.x + ZONE - 0.5);
 
     // The target sits past the reach, so the boss heads back in to the clamped point (just out of
-    // recovery, so it roams this decision rather than slam).
+    // recovery, so it roams this decision rather than slam). The target stands on its body, so
+    // its basic attack aims there (DEC-429).
     expect(decide({ fsm: 'recover', until: 0 }).commands).toEqual([
       { type: 'move', actorId: boss, direction: { x: -1, y: 0 } },
+      { type: 'attack-target', actorId: boss, targetId: warrior },
     ]);
 
     const outside = setUp();

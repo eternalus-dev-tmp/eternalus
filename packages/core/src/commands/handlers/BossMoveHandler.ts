@@ -6,7 +6,9 @@ import type { CommandContext, CommandHandler } from '../CommandHandler.types';
  * only a move its own profile lists. The move lands its telegraph in ticks from now, recorded on
  * the boss (`BossMoveCast`) for `BossMoveSystem` to land, and `boss-telegraph` announces it. A
  * later move replaces one that has not landed. The boss stops at once, so it stands still through
- * the telegraph and no slide turns it (`MovementSystem` faces a unit the way it moves). With a
+ * the telegraph and no slide turns it (`MovementSystem` faces a unit the way it moves). It also
+ * drops its attack target, so its basic attack waits until the move is over (`BossController`
+ * sends `attack-target` again in `roam`, DEC-429). With a
  * `targetId` it then turns to face that unit, so a cone, line or charge (which land along its
  * facing) aims there; the target can still step aside during the telegraph.
  */
@@ -36,6 +38,7 @@ export class BossMoveHandler implements CommandHandler<'boss-move'> {
       return 'unknown-definition';
     }
     state.entities.halt(actorId);
+    state.entities.clearAttackTarget(actorId);
     if (targetId !== undefined) {
       state.entities.turnToward(actorId, targetId);
     }

@@ -25,7 +25,8 @@ export const GREATER_BOSS_LIGHT_HIT = Math.round(0.15 * REF_HEALTH);
  * its controller steers it with `move` commands, so `PathingSystem` leaves it alone. It takes a
  * quarter of a minion's hit (`BOSS_MINION_DAMAGE_TAKEN`), and its kill lifts the killer's team 2.5
  * levels and the last hitter 5 (`XP_SOURCES.teamKills`, DEC-237, DEC-371 E8, DEC-416). Its
- * `attack` is never used: the controller gives it no attack target, only moves.
+ * `attack` is its basic attack between moves (DEC-429): the controller gives it an attack target
+ * while it roams, and each move drops that target until the move is over.
  */
 export const GREATER_BOSS = {
   id: 'greater-boss',
@@ -68,8 +69,8 @@ export const GREATER_BOSS = {
   xpValue: 0, // the killer earns nothing alone: its reward is team-wide (XP_SOURCES.teamKills)
   controller: 'boss',
   aiProfile: 'greater-boss',
-  // Unused (see above), kept from the heavy minion; INBOX asks whether to drop it. Its reach would
-  // count from the body outline (`bodyShape.outline`, DEC-421); the moves count from the centre.
+  // DEC-429 (B): the basic attack between moves, kept from the heavy minion. Its reach counts from
+  // the body outline (`bodyShape.outline`, DEC-421), as the moves do (DEC-429 (A)).
   attack: {
     strategy: 'melee',
     damage: GREATER_BOSS_HEAVY_HIT,
