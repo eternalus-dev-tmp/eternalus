@@ -22,7 +22,7 @@ import { cos, sin } from '../utils/deterministicMath';
 import { clearGuardPost } from './clearGuardPost';
 import { EachGuardRespawn } from './EachGuardRespawn';
 import { GroupGuardRespawn } from './GroupGuardRespawn';
-import { GUARD_FIRST_TICKS } from './GuardRoster.constants';
+import { GUARD_FIRST_TICKS, GUARD_POST_ANCHORS } from './GuardRoster.constants';
 import type {
   ActivationKind,
   ActivationOf,
@@ -35,7 +35,8 @@ import { NeverGuardRespawn } from './NeverGuardRespawn';
 /**
  * Runs every home's guard plan for `SpawnSystem` (architecture 18 §7, 07 §6). A home is a
  * structure or a zone; a zone's edge is its anchor (home radius 0) and, having no `Health`, it
- * always stands. It lays out one post per guard on a ring around the home (`state.guards`); each
+ * always stands. It lays out one post per guard on a ring around the home, or around its team's
+ * Sovereign when the plan's `anchor` says so (DEC-72: the Citadel's Host), in `state.guards`; each
  * tick a post whose guard died or left the post's team (`team-changed`) empties, and an empty post
  * whose time has come is filled while its home stands and the unit cap has room. When an emptied
  * post comes back is its plan's respawn rule (`each`, `group` or `never`, DEC-168), which also
@@ -98,13 +99,14 @@ export class GuardRoster {
       if (plan === undefined || team === undefined || transform === undefined) {
         continue;
       }
-      const homeRadius = home instanceof Zone ? 0 : transform.radius;
+      const anchor = GUARD_POST_ANCHORS[plan.anchor ?? 'home'](state, home, team);
       this.addPosts(state, {
         home,
         team,
         table: plan.table,
-        ring: homeRadius + plan.postGap,
-        homeRadius,
+        center: { x: anchor.center.x, y: anchor.center.y },
+        ring: anchor.radius + plan.postGap,
+        homeRadius: anchor.radius,
         leashRadius: plan.leashRadius,
         leashTolerance: plan.leashTolerance,
         // A `never` post is never refilled, so it has no respawn delay.
@@ -144,6 +146,7 @@ export class GuardRoster {
       home,
       team,
       table,
+      center: transform.position,
       ring: plan.postGap,
       homeRadius: 0,
       leashRadius: transform.radius,
@@ -158,8 +161,8 @@ export class GuardRoster {
 
   /** Lays out one post per row entry of `posts.table` on a ring around `posts.home`. */
   private addPosts(state: GameState, posts: PostLayout): void {
-    const { home, team, table, ring, homeRadius, leashRadius, firstTick, checkpoint } = posts;
-    const center = home.getComponent(Transform).position;
+    const { home, team, table, center, ring, homeRadius, leashRadius, firstTick, checkpoint } =
+      posts;
     const total = table.reduce((sum, row) => sum + row.count, 0);
     const edge = homeRadius + leashRadius;
     const prefix = posts.idPrefix ?? home.id;

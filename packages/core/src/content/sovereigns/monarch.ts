@@ -18,4 +18,7 @@ export const MONARCH = {
   visionRadius: CAPTURE_POINT_BOSS.visionRadius, // TUNE: reuse the mini-boss anchor.
   attack: { ...CAPTURE_POINT_BOSS.attack, strategy: 'cleave' }, // TUNE: mini-boss base hit and interval.
   movementProfile: CAPTURE_POINT_BOSS.movementProfile, // TUNE: reuse the mini-boss anchor.
+  // DEC-72: it holds its throne room and snipes (`content/ai/sovereigns/sovereignProfiles.ts`).
+  controller: 'sovereign',
+  aiProfile: 'monarch',
 } as const satisfies UnitDefinition & { readonly displayNames: typeof displayNames };

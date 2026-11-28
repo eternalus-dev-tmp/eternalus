@@ -69,9 +69,9 @@ const CAMP_PLANS: Readonly<Record<string, AuthoredGuardPlan>> = {
 /**
  * Each structure's guards, keyed by structure definition id (architecture 07 §6, 18 §7). Counts are balancing.md's
  * `Recommendation:` (SpawnerTower 4 light, BuffTower 6 medium, Stronghold 6 light ranged + 2 heavy
- * melee, minus 2 light per lost SpawnerTower). Ranged attacks wait for projectiles (sprint 2.3),
- * so the Stronghold's light guards fight in melee for now. The forest camps' groups and the outer
- * capture points' mini-boss follow.
+ * melee, minus 2 light per lost SpawnerTower), plus the Stronghold's medium guards (DEC-72).
+ * Ranged attacks wait for projectiles (sprint 2.3), so the Stronghold's light guards fight in melee
+ * for now. The forest camps' groups and the outer capture points' mini-boss follow.
  */
 export const GUARD_PLANS: Readonly<Record<string, AuthoredGuardPlan>> = {
   'spawner-tower': {
@@ -92,13 +92,18 @@ export const GUARD_PLANS: Readonly<Record<string, AuthoredGuardPlan>> = {
     respawn: { kind: 'each', seconds: RESPAWN },
     canLevel: true, // DEC-165: tower guards level
   },
+  // DEC-72: the Citadel's guard Host of light, medium and heavy units protects the Sovereign, so
+  // its posts ring the throne point and its leash is the throne room.
   stronghold: {
     table: [
       { mobId: 'light-guard', count: 6, shrink: { perLost: 'spawner-tower', count: 2 } },
+      // TUNE: provisional, DEC-432: DEC-72 names medium units; no reference count
+      { mobId: 'medium-guard', count: 2 },
       { mobId: 'heavy-guard', count: 2 },
     ],
-    leashRadius: GUARD_LEASH.tower,
-    postGap: GUARD_LEASH.postGap,
+    anchor: 'sovereign',
+    leashRadius: GUARD_LEASH.throneRoom,
+    postGap: GUARD_LEASH.throneRoomPostRing,
     leashTolerance: TOLERANCE,
     activation: { at: 'match-start' },
     respawn: { kind: 'each', seconds: RESPAWN },

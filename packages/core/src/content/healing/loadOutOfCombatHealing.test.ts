@@ -15,6 +15,7 @@ describe('loadOutOfCombatHealing', () => {
         'spawner-tower': { fractionPerSecond: 0.3, zone: 'fort-box' },
         stronghold: { fractionPerSecond: 0.9, zone: 'stronghold-interior' },
       },
+      familyRules: { sovereign: { delaySeconds: 9, healthFractionPerSecond: 0.03 } },
     };
     expect(loadOutOfCombatHealing(30, authored)).toEqual({
       delayTicks: 120,
@@ -24,6 +25,7 @@ describe('loadOutOfCombatHealing', () => {
         'spawner-tower': { fractionPerTick: 0.3 / 30, zone: 'fort-box' },
         stronghold: { fractionPerTick: 0.9 / 30, zone: 'stronghold-interior' },
       },
+      familyRules: { sovereign: { delayTicks: 270, healthFractionPerTick: 0.03 / 30 } },
     });
     expect(loadOutOfCombatHealing(10, authored)).toMatchObject({
       delayTicks: 40,
@@ -60,6 +62,27 @@ describe('loadOutOfCombatHealing', () => {
       }),
     ).toThrow(
       'Invalid out-of-combat healing: delaySeconds is NaN s; structureQuietSeconds is Infinity s',
+    );
+  });
+
+  it("rejects a family's delay or rate that is negative or not a number, naming each one", () => {
+    expect(() =>
+      loadOutOfCombatHealing(30, {
+        ...OUT_OF_COMBAT_HEALING,
+        familyRules: { sovereign: { delaySeconds: -90, healthFractionPerSecond: Number.NaN } },
+      }),
+    ).toThrow(
+      new ContentValidationError('Invalid out-of-combat healing: sovereign delaySeconds is -90 s'),
+    );
+    expect(() =>
+      loadOutOfCombatHealing(30, {
+        ...OUT_OF_COMBAT_HEALING,
+        familyRules: { sovereign: { delaySeconds: 90, healthFractionPerSecond: Number.NaN } },
+      }),
+    ).toThrow(
+      new ContentValidationError(
+        'Invalid out-of-combat healing: sovereign healthFractionPerSecond is NaN per s',
+      ),
     );
   });
 

@@ -23,6 +23,7 @@ import { REPLAY_CHECKPOINT_EVERY } from './diagnostics/Replay.constants';
 import { loadAggroRules } from './content/ai/aggro/loadAggroRules';
 import { AI_CADENCE } from './content/ai/cadence';
 import { BOSS_PROFILES, loadBossTelegraphTicks } from './content/ai/bosses/bossProfiles';
+import { SOVEREIGN_PROFILES } from './content/ai/sovereigns/sovereignProfiles';
 import { LANE_ASSESSMENT_WEIGHTS } from './content/ai/laneAssessmentWeights';
 import { ROVER_TACTICS } from './content/ai/rover';
 import { LEGEND_KIND_IDS } from './content/legends/legendKinds';
@@ -805,6 +806,7 @@ export class Simulation {
         laneWeights: LANE_ASSESSMENT_WEIGHTS,
       },
       bosses: BOSS_PROFILES,
+      sovereigns: SOVEREIGN_PROFILES,
     });
   }
 

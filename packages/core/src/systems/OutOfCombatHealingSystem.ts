@@ -6,7 +6,7 @@ import type { Entity } from '../entities/Entity';
 import { Structure } from '../entities/structures/Structure';
 import type { GameState } from '../state/GameState';
 import { HealingZones } from './HealingZones';
-import type { BonusZone } from './OutOfCombatHealingSystem.types';
+import type { BonusZone, HealRule } from './OutOfCombatHealingSystem.types';
 import type { System, SystemContext } from './System.types';
 
 /**
@@ -26,12 +26,16 @@ import type { System, SystemContext } from './System.types';
  * passes max. Talks to the damage systems only through events. Runs after every system that deals
  * damage and before `DeathSystem`, so a unit killed this tick stays dead.
  *
- * The rate is one flat number for every unit (owner, MVP). A per-class rate would replace
- * `content.healthFractionPerTick` with a lookup keyed by the unit's definition id in `update`.
+ * The rate is one flat number for every Legend and mob (owner, MVP). A family with its own rule
+ * in `content.familyRules` heals by that delay and rate instead, with no structure bonus (DEC-74:
+ * the Sovereign heals slowly after 90 s). Other families never heal. A per-class rate would
+ * replace the family lookup in `rules` with one keyed by the unit's definition id.
  */
 export class OutOfCombatHealingSystem implements System {
   public readonly name = 'out-of-combat-healing';
   private readonly zones: HealingZones;
+  /** By unit family, how it heals; a family not listed never heals. */
+  private readonly rules: ReadonlyMap<string, HealRule>;
 
   /**
    * @param state - The match whose events this system listens to; its map sets the Strongholds'
@@ -44,6 +48,16 @@ export class OutOfCombatHealingSystem implements System {
     private readonly content: OutOfCombatHealing,
   ) {
     this.zones = new HealingZones(state.world?.definition);
+    const { delayTicks, healthFractionPerTick, familyRules } = content;
+    const base: HealRule = { delayTicks, healthFractionPerTick, hasStructureBonus: true };
+    this.rules = new Map<string, HealRule>([
+      ['legend', base],
+      ['mob', base],
+      ...Object.entries(familyRules).map(([family, rule]): [string, HealRule] => [
+        family,
+        { ...rule, hasStructureBonus: false },
+      ]),
+    ]);
     state.events.on('damage-applied', ({ targetId, source }) => {
       const target = state.entities.get(targetId);
       if (target !== undefined) OutOfCombatHealingSystem.clockOf(target).recordHurt(state.tick);
@@ -55,30 +69,29 @@ export class OutOfCombatHealingSystem implements System {
     });
   }
 
-  /** Heals this tick's out-of-combat Legends and mobs, in store order. */
+  /** Heals this tick's out-of-combat Legends, mobs and families with their own rule, in store order. */
   public update({ state }: SystemContext): void {
     const zones = this.quietZones(state);
     state.entities.forEach((entity) => {
-      if (entity.family !== 'legend' && entity.family !== 'mob') {
-        return;
-      }
+      const rule = this.rules.get(entity.family);
       const health = entity.findComponent(Health);
       if (
+        rule === undefined ||
         health === undefined ||
         health.isDead ||
         health.current >= health.max ||
-        state.tick - (entity.findComponent(CombatClock)?.activeTick ?? 0) < this.content.delayTicks
+        state.tick - (entity.findComponent(CombatClock)?.activeTick ?? 0) < rule.delayTicks
       ) {
         return;
       }
       const team = state.entities.teamOf(entity.id);
       const position = entity.findComponent(Transform)?.position;
       const bonus =
-        position === undefined
+        !rule.hasStructureBonus || position === undefined
           ? 0
           : (zones.find((zone) => zone.team === team && zone.zone.contains(position))
               ?.bonusPerTick ?? 0);
-      health.heal(health.max * (this.content.healthFractionPerTick + bonus));
+      health.heal(health.max * (rule.healthFractionPerTick + bonus));
     });
   }
 

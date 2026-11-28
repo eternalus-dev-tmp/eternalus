@@ -4006,6 +4006,14 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
 
 ## Done
 
+- 2026-11-27 — **Your answers HC-Q140 to HC-Q144: the King fights, shows a shield, is drawn in the
+  game and spawns first (DEC-432 to DEC-435)** (`feat/king`, PR #178): the King swings at enemies
+  and neutrals in his throne room and walks back to his throne. His guard, his long-range shot at
+  far attackers and his healing are built too (K1 B, K2 A). A shield mark shows while a BuffTower
+  of his team stands (K3 A). He is drawn in the game view like other units (K4 A). He is outside
+  the unit limit and spawns before any other unit (K5 B and your note). Decisions: DEC-432 to
+  DEC-435.
+
 - 2026-11-27 — **Your answer HC-Q131: the 2-level limit of a mini boss kill includes the corner
   camp's clear bonus (DEC-423)** (`feat/corner-camp-clear-bonus`, with DEC-393): nothing changes
   in play. A new test in `xpSources.test.ts` fails if a later tuning lets the corner boss's XP

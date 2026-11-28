@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { Combat } from '../../components/Combat';
+import { Health } from '../../components/Health';
 import { createDefaultGameConfig } from '../../config/defaultGameConfig';
 import { loadDefaultContent } from '../../content/loadDefaultContent';
 import { GameState } from '../../state/GameState';
@@ -9,7 +10,7 @@ import { createDefaultEntityRegistry } from '../defaultEntityRegistry';
 import { EntityFactory } from '../EntityFactory';
 import { CleaveAttackStrategy } from './CleaveAttackStrategy';
 
-it('hits the target and other enemies in front and in reach', () => {
+it('hits the target and other living enemies in front and in reach', () => {
   const config = createDefaultGameConfig();
   const state = new GameState(config, 1);
   const factory = new EntityFactory(
@@ -27,6 +28,8 @@ it('hits the target and other enemies in front and in reach', () => {
   spawn('light', 1, -1);
   spawn('dark', -1, 0);
   spawn('dark', 100, 0);
+  const dead = spawn('dark', 1, -0.5);
+  dead.getComponent(Health).applyDamage(dead.getComponent(Health).total);
 
   const hitIds: string[] = [];
   new CleaveAttackStrategy().attack(king, target.id, king.getComponent(Combat).attack, {

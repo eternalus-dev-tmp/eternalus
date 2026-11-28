@@ -1,4 +1,8 @@
-import type { BossProfileDefinition, ControllerId } from '../content/ai/ai.types';
+import type {
+  BossProfileDefinition,
+  ControllerId,
+  SovereignProfileDefinition,
+} from '../content/ai/ai.types';
 import { BossController } from './BossController';
 import { BotLegendController } from './BotLegendController';
 import type { BotLegendControllerContent } from './BotLegendController.types';
@@ -8,6 +12,7 @@ import type { LeashControllerContent } from './LeashBehaviour.types';
 import { MinionController } from './MinionController';
 import { RoverController } from './RoverController';
 import type { RoverControllerContent } from './RoverController.types';
+import { SovereignController } from './SovereignController';
 
 /** Every controller by id (architecture 11 §2); an id with no controller yet is absent. */
 export type ControllerRegistry = Readonly<Partial<Record<ControllerId, Controller>>>;
@@ -26,10 +31,13 @@ export const createDefaultControllerRegistry = (content: {
   readonly rover: RoverControllerContent;
   /** Every boss profile by id. */
   readonly bosses: Readonly<Record<string, BossProfileDefinition>>;
+  /** Every Sovereign profile by id (DEC-72). */
+  readonly sovereigns: Readonly<Record<string, SovereignProfileDefinition>>;
 }): ControllerRegistry => ({
   minion: new MinionController(content.leash),
   guard: new GuardController(content.leash),
   'bot-legend': new BotLegendController(content.botLegend),
   rover: new RoverController(content.rover),
   boss: new BossController(content.bosses),
+  sovereign: new SovereignController(content.sovereigns),
 });

@@ -1,8 +1,13 @@
-import type { GuardPlanDefinition, GuardTableEntry } from '../content/structures/structures.types';
+import type {
+  GuardPlanDefinition,
+  GuardPostAnchor,
+  GuardTableEntry,
+} from '../content/structures/structures.types';
 import type { Entity } from '../entities/Entity';
 import type { GameState } from '../state/GameState';
 import type { Team } from '../teams/teams.types';
 import type { GuardSlot } from '../state/GuardStore.types';
+import type { Vec2 } from '../utils/geometry.types';
 
 /**
  * How a guard plan's posts come back after their guards are lost (architecture 18 §7, 07 §6),
@@ -21,9 +26,11 @@ export type PostLayout = {
   readonly home: Entity;
   readonly team: Team;
   readonly table: readonly Pick<GuardTableEntry, 'mobId' | 'count'>[];
-  /** Posts stand on a ring this far from the home's centre. */
+  /** The point the posts ring: the home's centre, or its team's throne point (DEC-72). */
+  readonly center: Vec2;
+  /** Posts stand on a ring this far from `center`. */
   readonly ring: number;
-  /** The leash is measured from a circle of this radius around the home's centre. */
+  /** The leash is measured from a circle of this radius around `center`. */
   readonly homeRadius: number;
   readonly leashRadius: number;
   readonly leashTolerance: number;
@@ -53,3 +60,14 @@ export type ActivationOf<K extends ActivationKind> = Extract<
 export type FirstTickRules = {
   readonly [K in ActivationKind]: (state: GameState, activation: ActivationOf<K>) => number | null;
 };
+
+/** The circle a plan's posts ring and its leash is measured from. */
+export type PostAnchor = { readonly center: Vec2; readonly radius: number };
+
+/**
+ * Each anchor kind's circle for a `home` of `team` (`GuardPlanDefinition.anchor`, DEC-72): the
+ * registry a new kind adds its line to (rule 12).
+ */
+export type PostAnchorRules = Readonly<
+  Record<GuardPostAnchor, (state: GameState, home: Entity, team: Team) => PostAnchor>
+>;

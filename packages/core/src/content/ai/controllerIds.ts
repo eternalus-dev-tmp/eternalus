@@ -10,4 +10,5 @@ export const CONTROLLER_IDS = [
   'turret',
   'boss',
   'rover',
+  'sovereign',
 ] as const;

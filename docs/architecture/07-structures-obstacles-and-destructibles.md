@@ -233,7 +233,9 @@ update.
 Guards use `GuardController` with `leashRadius` ("don't leave the tower's perimeter") and respawn
 after `respawnTicks` (TUNE: 2 minutes = 3600 ticks). A zone (§7) can be a guard home too: its
 plan is keyed by the zone's definition id, posts and leash are measured from its anchor, and it
-always stands ([18](18-minion-system.md) §7.1). A plan may activate a set time after the countdown
+always stands ([18](18-minion-system.md) §7.1). The Stronghold's plan is anchored on the team's
+Sovereign: its guards stand in the throne room round the King, and their leash is the throne room
+(DEC-432, [18](18-minion-system.md) §7). A plan may activate a set time after the countdown
 ends and may never respawn (a once-per-match guard). Horde sizes are
 `GameConfig.match.hordeSizes` (FR-037) and cadences are spawner data (DISC-10); the owner may move
 either ([18-minion-system](18-minion-system.md) §10), and the `Stronghold` and `BuffTower` rows

@@ -579,6 +579,13 @@ and melee guards at the `Stronghold`, per the game doc) are Mobs owned by their 
   nearest clear point inside the leash, straight out first, then around the ring (DEC-138). The
   guard plans and the guard aggro profiles read the leash radii and the post gap from one place,
   `GUARD_LEASH` in `content/structures/guardLeash.ts`.
+- A plan may name an `anchor`, the point its posts ring and its leash is measured from. The
+  default, `home`, is the home structure. `sovereign` is the team's Sovereign, with no radius: the
+  Stronghold's plan uses it, so the Citadel Host of light, medium and heavy guards stands in the
+  throne room round the King (DEC-432, [11](11-game-ai.md) §4.8). The home stays the Stronghold,
+  so the respawn, shrink and fallen-home rules below do not change. A team with no Sovereign falls
+  back to the home. Each anchor is one entry of the registry `GUARD_POST_ANCHORS`
+  (`systems/GuardRoster.constants.ts`).
 - A guard's leash is that circle around the structure's edge, not an anchor (MS-36; signed off,
   DEC-163), and its aggro content gives it no grace (DEC-144 E). A guard never takes or keeps a target outside it,
   and takes the next enemy inside it. When its target leaves the circle it stops at once and

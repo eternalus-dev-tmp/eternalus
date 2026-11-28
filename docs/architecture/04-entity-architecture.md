@@ -255,7 +255,9 @@ the box round a lane tower's fort walls, and `stronghold-interior`, the ground i
 shield without the shield's own walls, gates and turrets. A unit is in a zone when its centre point
 is, the same rule as the capture zones (DEC-225). Two zones never overlap: that is a property of the generated maps, checked by a test over them,
 not a case the code resolves. A new zone shape is a union member and one strategy; a per-class rate
-replaces the flat rate with a lookup by definition id.
+replaces the flat rate with a lookup by definition id. A unit family may have its own rule
+(`familyRules`, keyed by family): its own delay and rate, with no structure bonus. The Sovereign
+heals that way, slowly and only after a long quiet (DEC-74, DEC-432).
 
 **Validation (DEC-22).** `loadDefaultContent()` builds the catalogues and runs `ContentValidator`
 once, at load, never at import time. The validator knows no rule in particular: each rule is a

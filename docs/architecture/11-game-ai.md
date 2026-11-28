@@ -126,10 +126,11 @@ results are id-sorted. Fog of war is **post-MVP**; `Vision` is its extension poi
 
 ## 4. Controllers
 
-The build order of every controller below except `PlayerController`, `TurretController` and
-`BossController` is the [minion system plan](../plan/minion-system-plan.md) §1.1 (MS-28 of doc 18);
-this section stays their design. Bosses are not controlled by the minion system: `BossController`
-is built in Phase 3 sprint 3.6.
+The build order of every controller below except `PlayerController`, `TurretController`,
+`BossController` and `SovereignController` is the [minion system plan](../plan/minion-system-plan.md)
+§1.1 (MS-28 of doc 18); this section stays their design. Bosses are not controlled by the minion
+system: `BossController` is built in Phase 3 sprint 3.6. `SovereignController` is the game-loop
+plan's (DEC-432).
 
 ### 4.1 PlayerController (MVP)
 
@@ -275,6 +276,32 @@ when the advantage score clears a threshold, otherwise mirror the human's lane),
 error, highest weights; cadence every 3rd tick. `Recommendation:` the allied Rover runs
 `BotLegendController` with role `rover` (defend the weakest lane) rather than the mirroring tree.
 
+### 4.8 SovereignController (MVP, the King, DEC-72, DEC-432)
+
+The King (family `sovereign`, leaf `Monarch`) holds his throne room: a circle round his throne
+point. The throne point is where he stands at his first decision; he spawns there, and the
+countdown holds him still. Each decision he takes the nearest living unit of another team, enemy
+or neutral, whose centre is in the room. He keeps that target while it stays in the room, walks
+toward it, and attacks it with his own weapon (the cleave). His goal point never leaves the room:
+it is clamped to the room radius less a margin. With no target in the room he drops his target
+and walks back to the throne point.
+
+He snipes an enemy that attacks him from out of his reach. An enemy is a sniper when its attack
+target is the King, the King is in its reach, and it is not in his reach; this needs no landed
+hit, so it also works while his BuffTowers make him immune. After the profile's patience with the
+same sniper in range, he stands, takes the sniper as his attack target, and starts his snipe move
+through the boss-move pipeline of §4.6 (`boss-move`, `BossMoveSystem`, the `line` effect). Two
+rules make that pipeline serve him: `BossMoveHandler` accepts a move from any unit whose AI profile
+lists it, and `BossMoveSystem` turns a caster with a living attack target to face it when the move
+lands (a boss sets no attack target, so it keeps its facing). The beam hits every non-neutral unit
+on its line; the damage pipeline blocks friendly fire.
+
+The Citadel Host guards the throne room: the Stronghold's guard plan is anchored on the team's
+Sovereign ([18](18-minion-system.md) §7). His slow healing after a long quiet is a family rule of
+out-of-combat healing ([04](04-entity-architecture.md) §5). The numbers live in his AI profile
+(`content/ai/sovereigns/sovereignProfiles.ts`); the room radius is the Host's leash
+(`GUARD_LEASH.throneRoom`), so the King and his guards share one throne room.
+
 ## 5. Determinism
 
 - Every brain owns an RNG stream: `rngState` is seeded from `hash(matchSeed, entityId)`
@@ -301,6 +328,7 @@ error, highest weights; cadence every 3rd tick. `Recommendation:` the allied Rov
 | `guard`      | 10              | Mostly idle                                                             |
 | `turret`     | 2               | Predictive aim wants fresh velocity                                     |
 | `boss`       | 3               | Few instances                                                           |
+| `sovereign`  | 3               | One per team; as the boss                                               |
 
 All cadences are `TUNE` values in `content/ai/cadence.ts` (`Recommendation:` starting points).
 Staggering: a brain is due when `(tick + entityId) % cadence === 0`, which spreads the mobs and

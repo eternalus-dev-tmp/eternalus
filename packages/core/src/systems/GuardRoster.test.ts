@@ -11,6 +11,7 @@ import type { DeepPartial, GameConfig } from '../config/GameConfig.types';
 import { timelineFrameOf } from '../config/timelineFrameOf';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { CHECKPOINT_DEFENDER_LIMIT } from '../content/structures/guardPlans';
+import { GUARD_LEASH } from '../content/structures/guardLeash';
 import { loadGuardPlans } from '../content/structures/loadGuardPlans';
 import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
 import { EntityFactory } from '../entities/EntityFactory';
@@ -25,6 +26,7 @@ import { ZONE_DEFINITIONS } from '../content/zones/zoneCatalogue';
 import type { AuthoredGuardPlan } from '../content/structures/structures.types';
 import { ZoneArea } from '../components/ZoneArea';
 import type { GuardSlot } from '../state/GuardStore.types';
+import type { Vec2 } from '../utils/geometry.types';
 import { GuardRoster } from './GuardRoster';
 
 const TICK_RATE = 30;
@@ -36,7 +38,8 @@ const timingOf = (config: GameConfig) => ({
 });
 
 describe('GuardRoster', () => {
-  const guarded = (overrides: DeepPartial<GameConfig> = {}) => {
+  /** `sovereignOffset`: a light Monarch this far from the light Stronghold's centre, before layout. */
+  const guarded = (overrides: DeepPartial<GameConfig> = {}, sovereignOffset?: Vec2) => {
     const config = createDefaultGameConfig({
       match: { countdownSeconds: 6000 },
       ...overrides,
@@ -44,6 +47,14 @@ describe('GuardRoster', () => {
     const state = new GameState(config, 1, matchWorldOf(TWO_LANE_MAP), {}, timingOf(config));
     spawnMapStructures(state);
     const factory = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(TICK_RATE));
+    if (sovereignOffset !== undefined) {
+      state.entities.forEach((entity) => {
+        if (entity.kind !== 'stronghold' || state.entities.teamOf(entity.id) !== 'light') return;
+        const { x, y } = entity.getComponent(Transform).position;
+        const at = { x: x + sovereignOffset.x, y: y + sovereignOffset.y };
+        state.entities.add(factory.create('monarch', 'monarch', { team: 'light', position: at }));
+      });
+    }
     const roster = new GuardRoster(
       factory,
       factory.definitions,
@@ -75,11 +86,12 @@ describe('GuardRoster', () => {
 
     expect(guardsOf('spawner-tower', 'light')).toHaveLength(4);
     expect(guardsOf('buff-tower', 'dark')).toHaveLength(6);
-    expect(guardsOf('stronghold', 'light')).toHaveLength(8);
+    expect(guardsOf('stronghold', 'light')).toHaveLength(10);
     expect(guardsOf('spawner-tower', 'light').every((id) => id !== null)).toBe(true);
     state.guards.forEach((post) => {
       const gap = Math.hypot(post.postX - post.homeX, post.postY - post.homeY);
-      expect(gap).toBeCloseTo(post.homeRadius + 2);
+      const plan = GUARD_PLANS[state.entities.get(post.homeId)?.definitionId ?? ''];
+      expect(gap).toBeCloseTo(post.homeRadius + (plan?.postGap ?? Number.NaN));
     });
   });
 
@@ -98,8 +110,8 @@ describe('GuardRoster', () => {
       expect(facing.y).toBeCloseTo((postY - homeY) / length, 9);
       guards += 1;
     });
-    // Two Strongholds (8 each), two SpawnerTowers (4 each) and two BuffTowers (6 each).
-    expect(guards).toBe(36);
+    // Two Strongholds (10 each), two SpawnerTowers (4 each) and two BuffTowers (6 each).
+    expect(guards).toBe(40);
   });
 
   it('respawns a dead guard after the respawn time, only while its structure stands', () => {
@@ -150,8 +162,43 @@ describe('GuardRoster', () => {
       step();
     }
 
-    // One lost SpawnerTower: 6 - 2 light guards and both heavy guards come back.
-    expect(guardsOf('stronghold', 'light').filter((id) => id !== null)).toHaveLength(6);
+    // One lost SpawnerTower: 6 - 2 light guards, both medium and both heavy guards come back.
+    expect(guardsOf('stronghold', 'light').filter((id) => id !== null)).toHaveLength(8);
+  });
+
+  it("rings the Stronghold's Host around its team's Sovereign, leashed to the throne room (DEC-72)", () => {
+    const { state, step } = guarded({}, { x: -20, y: 0 });
+    step();
+    const throne = { x: Number.NaN, y: Number.NaN };
+    state.entities.forEach((entity) => {
+      if (entity.family === 'sovereign')
+        Object.assign(throne, entity.getComponent(Transform).position);
+    });
+    const posts: { team: string; mobId: string; home: Vec2; radius: number; leash: number }[] = [];
+    state.guards.forEach((post) => {
+      if (state.entities.get(post.homeId)?.kind !== 'stronghold') return;
+      const gap = Math.hypot(post.postX - post.homeX, post.postY - post.homeY);
+      expect(gap).toBeLessThanOrEqual(post.homeRadius + post.leashRadius);
+      posts.push({
+        team: post.team,
+        mobId: post.mobId,
+        home: { x: post.homeX, y: post.homeY },
+        radius: post.homeRadius,
+        leash: post.leashRadius,
+      });
+    });
+    const light = posts.filter(({ team }) => team === 'light');
+    expect(new Set(light.map(({ mobId }) => mobId))).toEqual(
+      new Set(['light-guard', 'medium-guard', 'heavy-guard']),
+    );
+    expect(light.every(({ home }) => home.x === throne.x && home.y === throne.y)).toBe(true);
+    expect(
+      light.every(({ radius, leash }) => radius === 0 && leash === GUARD_LEASH.throneRoom),
+    ).toBe(true);
+    // The dark team has no Sovereign here: its Host rings its Stronghold instead.
+    expect(posts.filter(({ team }) => team === 'dark').every(({ radius }) => radius > 0)).toBe(
+      true,
+    );
   });
 
   it('hashes a guard post change: filling and vacating a post each change the hash', () => {

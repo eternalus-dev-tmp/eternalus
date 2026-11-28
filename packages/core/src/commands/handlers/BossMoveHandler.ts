@@ -2,21 +2,21 @@ import type { Command, CommandRejectReason } from '../Command.types';
 import type { CommandContext, CommandHandler } from '../CommandHandler.types';
 
 /**
- * Starts a boss move (architecture 11 §4.6): only a boss (`controller: 'boss'`) may start one, and
- * only a move its own profile lists. The move lands its telegraph in ticks from now, recorded on
- * the boss (`BossMoveCast`) for `BossMoveSystem` to land, and `boss-telegraph` announces it. A
- * later move replaces one that has not landed.
+ * Starts a boss move (architecture 11 §4.6): only a unit whose AI profile lists the move may start
+ * it: a boss, or a Sovereign with its snipe (DEC-72). The move lands its telegraph in ticks from
+ * now, recorded on the unit (`BossMoveCast`) for `BossMoveSystem` to land, and `boss-telegraph`
+ * announces it. A later move replaces one that has not landed.
  */
 export class BossMoveHandler implements CommandHandler<'boss-move'> {
   /**
-   * @param telegraphTicks - By boss profile id, its moves' telegraphs in ticks
+   * @param telegraphTicks - By boss or Sovereign profile id, its moves' telegraphs in ticks
    *   (`loadBossTelegraphTicks`).
    */
   public constructor(
     private readonly telegraphTicks: Readonly<Record<string, Readonly<Record<string, number>>>>,
   ) {}
 
-  /** Validates the boss and the move, then starts the move. */
+  /** Validates the unit and the move, then starts the move. */
   public handle(
     { actorId, moveId }: Command<'boss-move'>,
     { state }: CommandContext,
@@ -26,9 +26,7 @@ export class BossMoveHandler implements CommandHandler<'boss-move'> {
     }
     const binding = state.entities.controllerOf(actorId);
     const ticks =
-      binding?.controllerId === 'boss'
-        ? this.telegraphTicks[binding.profileId]?.[moveId]
-        : undefined;
+      binding === undefined ? undefined : this.telegraphTicks[binding.profileId]?.[moveId];
     if (ticks === undefined) {
       return 'unknown-definition';
     }

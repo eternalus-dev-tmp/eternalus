@@ -26,4 +26,16 @@ export const OUT_OF_COMBAT_HEALING: AuthoredOutOfCombatHealing = {
     /** DEC-188 (owner 2026-11-05): "an additional 15%", so 17% per second inside the shield. */
     stronghold: { fractionPerSecond: 0.15, zone: 'stronghold-interior' }, // TUNE:
   },
+  familyRules: {
+    /**
+     * DEC-74 (owner 2026-10-28): "Slow regeneration when out of combat starting after 90 seconds",
+     * with no structure bonus, so it stays slow in its Stronghold.
+     */
+    sovereign: {
+      delaySeconds: 90,
+      // TUNE: provisional, DEC-432: DEC-188's flat rate for every Legend and mob. The mini-boss
+      // anchor (balancing.md, 5% per second) is not slow.
+      healthFractionPerSecond: 0.02,
+    },
+  },
 };
