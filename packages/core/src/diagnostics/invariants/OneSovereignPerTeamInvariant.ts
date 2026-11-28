@@ -1,4 +1,3 @@
-import { Sovereign } from '../../entities/Sovereign';
 import type { GameState } from '../../state/GameState';
 import { isPlayableTeam } from '../../teams/playableTeams';
 import type { PlayableTeam } from '../../teams/teams.types';
@@ -15,7 +14,7 @@ export class OneSovereignPerTeamInvariant implements Invariant {
     const seen = new Set<PlayableTeam>();
     const violations: Violation[] = [];
     state.entities.forEach((entity) => {
-      if (!(entity instanceof Sovereign)) return;
+      if (entity.family !== 'sovereign') return;
       const team = state.entities.teamOf(entity.id);
       if (!isPlayableTeam(team)) return;
       if (seen.has(team)) {

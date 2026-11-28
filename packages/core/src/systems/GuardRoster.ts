@@ -8,7 +8,7 @@ import type { Entity } from '../entities/Entity';
 import type { DefinitionSource } from '../entities/EntityFactory.types';
 import type { EntityFactory } from '../entities/EntityFactory';
 import { Structure } from '../entities/structures/Structure';
-import { Unit } from '../entities/Unit';
+import { cappedUnitsOf } from '../entities/unitCap';
 import { Zone } from '../entities/Zone';
 import type { EntityId } from '../state/EntityStore.types';
 import type { GameState } from '../state/GameState';
@@ -259,7 +259,7 @@ export class GuardRoster {
     // camps count against no team's unit cap (18 §7.1).
     if (
       slot.team !== 'neutral' &&
-      state.entities.countOnTeam(slot.team, Unit) >= state.config.limits.maxUnitsPerTeam
+      cappedUnitsOf(state.entities, slot.team) >= state.config.limits.maxUnitsPerTeam
     ) {
       // A post comes due at its respawn tick, so a refill the cap blocks is counted then, once,
       // not again on each tick it waits (18 §3.4).

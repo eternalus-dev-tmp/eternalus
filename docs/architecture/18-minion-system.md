@@ -274,11 +274,6 @@ members are created through `EntityFactory`, the `Horde` record (§4) is inserte
 `horde-spawned { hordeId, lane, team, memberIds }` emitted. No listener creates the record, so no
 mob ever exists without its horde (MS-25).
 
-Single-unit requests use `spawn-requested { team, definitionId, position }` (GL-Q22).
-The match director requests each Sovereign at tick 0. In its next pass, `SpawnSystem` counts
-each request against the team unit cap, builds the unit through `EntityFactory`, and emits
-`entity-spawned` for a successful spawn. No horde record is created.
-
 **Pipeline positions.** `CommandApplySystem` → `AiSystem` → `HordeSystem` → `StatusEffectSystem`
 → `MovementSystem` → `CollisionSystem` (10 §9, DEC-121 (c)) → `SpaceSystem` → `StuckSystem`
 (§5.2, DEC-193) → `PathingSystem` → … → `SpawnSystem` (schedule and fulfilment) →
@@ -377,6 +372,10 @@ unit requested (DEC-169), and one the cap blocks is one requested and one suppre
 on the tick its post comes due, not again on each tick it waits (S56-F1). The counts are of
 attempts (DEC-219 (b)): a refill blocked when due and filled later is two requested and one
 suppressed.
+
+The cap counts every Unit of the team except its Sovereign (DEC-435): the Sovereign takes no
+place under the cap and spawns before any other unit, when `Simulation` builds the match, not
+through `SpawnSystem`. Every cap check uses the one count in `entities/unitCap.ts`.
 
 ### 3.5 Developer-menu spawns
 

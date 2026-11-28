@@ -99,7 +99,7 @@ export abstract class Entity {
   public readonly id: EntityId;
   public readonly definitionId: string;
   public abstract readonly kind: EntityKind; // concrete class id; the EntityRegistry key
-  public abstract readonly family: EntityFamily; // 'legend' | 'mob' | 'boss' | 'structure' | 'zone' | 'obstacle' | 'projectile'
+  public abstract readonly family: EntityFamily; // 'legend' | 'mob' | 'boss' | 'sovereign' | 'structure' | 'zone' | 'obstacle' | 'projectile'
   protected readonly components = new ComponentSet(); // this entity's component registry
 
   /** Template Method: the order is fixed here; subclasses fill in the hooks. Called once by EntityFactory. */

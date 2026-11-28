@@ -59,8 +59,6 @@ const ACTION_RULES: Readonly<
   Record<TimelineActionKind, (action: Readonly<Record<string, unknown>>) => boolean>
 > = {
   'enter-phase': (action) => MATCH_PHASES.some((phase) => phase === action.phase),
-  'spawn-sovereigns': (action) =>
-    typeof action.definitionId === 'string' && action.definitionId.trim() !== '',
   // config/ reads no content: `SpawnSystem` checks the id against the map's gem-eruption posts.
   'summon-greater-boss': (action) => typeof action.bossId === 'string' && action.bossId !== '',
 };
@@ -223,14 +221,6 @@ const RULES: readonly Rule[] = [
     path: 'match.timeline',
     rule: 'every action must be of a known kind with valid fields',
     isValid: (value) => entriesOf(value).every((entry) => isKnownAction(entry.action)),
-  },
-  {
-    path: 'match.timeline',
-    rule: 'may request Sovereigns once, at tick 0',
-    isValid: (_value, config) => {
-      const spawns = timelineOf(config).filter(({ action }) => action.kind === 'spawn-sovereigns');
-      return spawns.length <= 1 && spawns.every(({ at }) => 'atTick' in at && at.atTick === 0);
-    },
   },
   {
     path: 'match.timeline',

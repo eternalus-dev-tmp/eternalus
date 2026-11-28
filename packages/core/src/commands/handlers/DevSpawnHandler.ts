@@ -1,4 +1,5 @@
 import { Legend } from '../../entities/Legend';
+import { cappedUnitsOf } from '../../entities/unitCap';
 import { Unit } from '../../entities/Unit';
 import { Zone } from '../../entities/Zone';
 import type { Command, CommandRejectReason } from '../Command.types';
@@ -42,7 +43,7 @@ export class DevSpawnHandler implements CommandHandler<'dev-spawn'> {
     const isUnit = EntityClass.prototype instanceof Unit;
     const isLegend = EntityClass.prototype instanceof Legend;
     if (
-      (isUnit && state.entities.countOnTeam(team, Unit) + count > maxUnitsPerTeam) ||
+      (isUnit && cappedUnitsOf(state.entities, team) + count > maxUnitsPerTeam) ||
       (isLegend && state.entities.countOnTeam(team, Legend) + count > maxLegendsPerTeam)
     ) {
       return 'cap-exceeded';

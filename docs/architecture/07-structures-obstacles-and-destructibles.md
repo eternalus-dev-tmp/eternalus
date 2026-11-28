@@ -209,8 +209,7 @@ export class Spawner {
 ```
 
 `SpawnSystem` processes spawners in id order and fulfils each horde batch together with its horde
-record. It also fulfils the match director's `spawn-requested` event for single units in its next
-pass (DEC-136, GL-Q22). Both use `EntityFactory` ([18](18-minion-system.md) §3.2):
+record through `EntityFactory` ([18](18-minion-system.md) §3.2):
 
 | Source          | Waves                                                                                   | Guards                                    | MVP status  |
 | --------------- | --------------------------------------------------------------------------------------- | ----------------------------------------- | ----------- |
@@ -375,7 +374,7 @@ out of the still-stamped cells, so nothing tunnels during the gap.
 
 Emitted (typed `GameEvents`): `structure-damaged`, `shield-bar-removed`,
 `structure-breakability-changed`, `structure-destroyed`, `gate-state-changed`,
-`turret-control-changed`, `turret-fired`, `spawn-requested`, `capture-progress`,
+`turret-control-changed`, `turret-fired`, `capture-progress`,
 `checkpoint-reached`, `checkpoint-cleared`, `capture-point-captured`, `obstacle-destroyed`, `tree-felled`,
 `terrain-changed`, `entity-removed { cause: RemovalCause }`.
 

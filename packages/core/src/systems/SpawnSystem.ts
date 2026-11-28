@@ -7,10 +7,9 @@ import type { Entity } from '../entities/Entity';
 import type { EntityFactory } from '../entities/EntityFactory';
 import { Structure } from '../entities/structures/Structure';
 import { CapturePoint } from '../entities/zones/CapturePoint';
-import { Unit } from '../entities/Unit';
+import { cappedUnitsOf } from '../entities/unitCap';
 import type { EntityId } from '../state/EntityStore.types';
 import type { GameState } from '../state/GameState';
-import type { GameEventMap } from '../state/GameEvents.types';
 import type { HordeRequest } from '../state/HordeRequest.types';
 import { assessLanes } from '../state/LaneAssessment';
 import type { LaneRoutes } from '../state/LaneRoutes';
@@ -56,7 +55,6 @@ export class SpawnSystem implements System {
   private readonly spawners: readonly Structure[];
   private readonly scheduled: readonly ScheduledWave[];
   private readonly guards: GuardRoster;
-  private readonly singleUnits: GameEventMap['spawn-requested'][] = [];
   /** The checkpoints reached with a Legend present since the last pass, in order. */
   private readonly checkpointsReached: CheckpointReached[] = [];
   /** The bosses `greater-boss-summoned` asked for, spawned on the next pass. */
@@ -118,9 +116,6 @@ export class SpawnSystem implements System {
     );
     this.guards.layOut(state);
     checkEruptionPlan(state, plan);
-    state.events.on('spawn-requested', (request) => {
-      this.singleUnits.push({ ...request, position: { ...request.position } });
-    });
     // Queued for this system's pass (03 §4). DEC-259: only a push with a Legend on the zone wakes
     // the defenders, so passing hordes do not. The owner is read now: the same capture pass may
     // complete the capture after this event, and the defenders are the old owner's (DEC-257).
@@ -161,9 +156,6 @@ export class SpawnSystem implements System {
 
   /** Spawns the requested hordes in order, then every horde due this tick, then runs the guards. */
   public update({ state }: SystemContext): void {
-    for (const request of this.singleUnits.splice(0)) {
-      this.spawnSingleUnit(state, request);
-    }
     for (const bossId of this.summoned.splice(0)) {
       for (const boss of this.guards.activate(state, bossId)) {
         state.events.emit('boss-summoned', { entityId: boss.id, kind: boss.kind });
@@ -195,27 +187,6 @@ export class SpawnSystem implements System {
     }
     this.guards.update(state);
     cancel();
-  }
-
-  private spawnSingleUnit(
-    state: GameState,
-    { team, definitionId, position }: GameEventMap['spawn-requested'],
-  ): void {
-    const { kind } = this.factory.definitions.get(definitionId);
-    const constructor = this.factory.registry.get(kind);
-    if (constructor === undefined || !(constructor.prototype instanceof Unit)) {
-      throw new ContentValidationError(`Invalid single-unit spawn definition "${definitionId}".`);
-    }
-    const hasRoom = state.entities.countOnTeam(team, Unit) < state.config.limits.maxUnitsPerTeam;
-    state.recordSpawnRequest(team, 1, hasRoom ? 1 : 0);
-    if (!hasRoom) return;
-    const entity = this.factory.create(kind, definitionId, {
-      team,
-      position,
-      ...state.world?.startFacing(team, position),
-    });
-    state.entities.add(entity);
-    state.events.emit('entity-spawned', { entityId: entity.id, kind, team });
   }
 
   /**
@@ -295,7 +266,7 @@ export class SpawnSystem implements System {
   /** Spawns one horde and its record in a grid around its origin, clipped to the unit cap. */
   private spawnHorde(state: GameState, routes: LaneRoutes, request: HordeRequest): void {
     const { team, mobId, weightClass, lane, origin, count: requested } = request;
-    const room = state.config.limits.maxUnitsPerTeam - state.entities.countOnTeam(team, Unit);
+    const room = state.config.limits.maxUnitsPerTeam - cappedUnitsOf(state.entities, team);
     const count = Math.min(requested, Math.max(0, room));
     state.recordSpawnRequest(team, requested, count);
     if (count === 0) {

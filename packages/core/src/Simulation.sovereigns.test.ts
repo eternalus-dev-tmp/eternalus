@@ -5,6 +5,7 @@ import { damageStepsWithoutLaneProgress } from './combat/__fixtures__/damageStep
 import { DamagePipeline } from './combat/DamagePipeline';
 import { Health } from './components/Health';
 import { NullLogger } from './diagnostics/NullLogger';
+import { isUnitFamily } from './entities/unitFamilies';
 import { runReplay } from './diagnostics/replay';
 import { MapGenerator } from './map/MapGenerator';
 import { MapObjectBuilder } from './map/MapObjectBuilder';
@@ -20,7 +21,7 @@ const map = new MapGenerator().generate(config, seed);
 const mapObjects = new MapObjectBuilder().build(map, new MapPresentationBuilder().build(map));
 const build = () => new Simulation({ config, seed, map, mapObjects, logger: new NullLogger() });
 
-it('skips the sovereign spawn in a Duel', () => {
+it('builds no sovereign in a Duel', () => {
   const simulation = new Simulation({
     config,
     seed,
@@ -29,13 +30,7 @@ it('skips the sovereign spawn in a Duel', () => {
     logger: new NullLogger(),
     duel: { killTarget: 2 },
   });
-  const requests: GameEventMap['spawn-requested'][] = [];
-  simulation.on('spawn-requested', (request) => {
-    requests.push(request);
-  });
   simulation.step();
-  simulation.step();
-  expect(requests).toEqual([]);
   expect(simulation.snapshot().entities.some(({ kind }) => kind === 'monarch')).toBe(false);
 });
 
@@ -73,34 +68,29 @@ it('ends the match when a spawned Monarch falls after its BuffTowers', () => {
   ]);
 });
 
-it('requests both Kings at tick zero and builds them in their Citadels on tick one', () => {
+it('builds both Kings in their Citadels before any other unit (DEC-435)', () => {
   const simulation = build();
-  const requests: GameEventMap['spawn-requested'][] = [];
-  simulation.on('spawn-requested', (request) => {
-    requests.push(request);
-  });
   const kings = () => simulation.snapshot().entities.filter(({ kind }) => kind === 'monarch');
-  simulation.step();
-  expect(kings()).toHaveLength(0);
-  expect(requests.map(({ team }) => team)).toEqual(['light', 'dark']);
+  // When the match is built, before the first tick.
+  expect(kings().map(({ team }) => team)).toEqual(['light', 'dark']);
   const { grid } = new MatchPathfinderFactory().create(map, config, mapObjects);
-  for (const { team, definitionId, position } of requests) {
+  for (const { team, transform } of kings()) {
     const citadel = map.features.find(
       (feature) => feature.team === team && feature.kind === 'stronghold',
     );
-    if (citadel === undefined) throw new Error('Missing test Citadel');
-    expect(definitionId).toBe('monarch');
-    expect(position.y).toBe(citadel.position.y);
-    expect((position.x - citadel.position.x) * (team === 'light' ? -1 : 1)).toBeGreaterThan(0);
-    expect(grid.isWalkableAt(position.x, position.y)).toBe(true);
+    if (citadel === undefined || transform === null) throw new Error('Missing test Citadel');
+    expect(transform.y).toBe(citadel.position.y);
+    expect((transform.x - citadel.position.x) * (team === 'light' ? -1 : 1)).toBeGreaterThan(0);
+    expect(grid.isWalkableAt(transform.x, transform.y)).toBe(true);
   }
   simulation.step();
-  expect(
-    kings().map(({ team, transform }) => ({
-      team,
-      position: transform === null ? null : { x: transform.x, y: transform.y },
-    })),
-  ).toEqual(requests.map(({ team, position }) => ({ team, position })));
+  const { state } = simulation as unknown as { readonly state: GameState };
+  const units: string[] = [];
+  state.entities.forEach(({ family }) => {
+    if (isUnitFamily(family)) units.push(family);
+  });
+  expect(units.length).toBeGreaterThan(2);
+  expect(units.slice(0, 2)).toEqual(['sovereign', 'sovereign']);
   const replay = simulation.exportReplay();
   const hash = simulation.hash();
   expect(

@@ -717,8 +717,8 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   `ResultsState` and `selectResultsView`), and it names both players with the final kill score:
   before `duel-ended` the session publishes the names again (`duel-versus`; the Duel's setup cleared
   them) and the score from the server's last snapshot (`duel-state`), not the HUD's throttled one
-  (DEC-347, SCRUM-449). In the browser nothing ends a local match yet: the sovereign (plan task GL-3) is not
-  built. A throw from a tick or a frame during a match stops `GameLoop`, which calls
+  (DEC-347, SCRUM-449). A local match ends when a team's sovereign dies (`ObjectiveLostCondition`,
+  plan task GL-3). A throw from a tick or a frame during a match stops `GameLoop`, which calls
   `LoopTarget.crashed` once;
   `Match` passes the error and the tick to the request's observer (`crashed`), and the running
   `MatchState` ends the match through `SessionContext.endCrashedMatch`: `SessionCrashes` logs FATAL

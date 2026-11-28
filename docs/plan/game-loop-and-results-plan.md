@@ -4,7 +4,7 @@ description: The build plan for the owner's game loop (match director, phases, c
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-20
+last-reviewed: 2026-11-27
 tags: [plan, match-director, scoring, victory, results, post-game, hud, session]
 related:
   - docs/architecture/12-game-story-and-match-director.md
@@ -238,6 +238,11 @@ export type VictoryConditionId = 'objective-lost' | 'forfeit' | 'aborted';
   delay. A core-only run (12 §12 `scenarios/fullMatch.test.ts`) has sovereigns and can end on
   `objective-lost`. There is no client stand-in. GL-3's unit tests spawn the sovereign with
   `dev-spawn` commands.
+  **Changed on 2026-11-27 by DEC-435** (the owner's K5 answer: "king doesnt count towards unit
+  limit. spawns first before any other unit."): `Simulation` creates each sovereign when it builds
+  the match, before any other unit. There is no `sovereigns-crowned` entry, no `spawn-sovereigns`
+  action and no `spawn-requested` event. The unit cap leaves the sovereign out
+  (`entities/unitCap.ts`).
 - `OneSovereignPerTeamInvariant` (GL-3): at most one live sovereign per team, and none spawns after
   its team has lost one. "At most one" holds on tick 0, before the sovereigns exist. A test
   triggers it.

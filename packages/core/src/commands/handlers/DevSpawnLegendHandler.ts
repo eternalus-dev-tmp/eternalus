@@ -1,7 +1,7 @@
 import { LegendSpawner } from '../../entities/LegendSpawner';
 import type { ControllerSpawn } from '../../entities/EntityFactory.types';
 import { Legend } from '../../entities/Legend';
-import { Unit } from '../../entities/Unit';
+import { cappedUnitsOf } from '../../entities/unitCap';
 import type { Command, CommandRejectReason } from '../Command.types';
 import type { CommandContext, CommandHandler } from '../CommandHandler.types';
 
@@ -33,7 +33,7 @@ export class DevSpawnLegendHandler implements CommandHandler<'dev-spawn-legend'>
     const { maxUnitsPerTeam, maxLegendsPerTeam } = state.config.limits;
     if (
       state.entities.countOnTeam(team, Legend) >= maxLegendsPerTeam ||
-      state.entities.countOnTeam(team, Unit) >= maxUnitsPerTeam
+      cappedUnitsOf(state.entities, team) >= maxUnitsPerTeam
     ) {
       return 'cap-exceeded';
     }
