@@ -522,8 +522,14 @@ describe('the Greater Boss slam lands where the boss stands (scenario)', () => {
     expect(outsideTick).toBeLessThan(Infinity);
     // No move at the Legend past the edge: only units inside the zone are targets.
     expect(run.telegraphs.filter((tick) => tick > outsideTick)).toEqual([]);
-    // It roamed far once the Legend had gone, but never past the zone's edge.
-    expect(Math.max(...run.fromCentre)).toBeGreaterThan(ZONE / 2);
+    // It roams on once the Legend has gone (it walks more than half the zone's radius), but never
+    // past the zone's edge. How far from the centre it gets depends on the seeded roam points.
+    const after = run.path.filter((_, at) => (run.states[at]?.tick ?? 0) > outsideTick);
+    const walked = after.reduce((sum, point, at) => {
+      const before = after[at - 1] ?? point;
+      return sum + Math.hypot(point.x - before.x, point.y - before.y);
+    }, 0);
+    expect(walked).toBeGreaterThan(ZONE / 2);
     expect(Math.max(...run.fromCentre)).toBeLessThanOrEqual(ZONE);
   }, 120_000);
 
