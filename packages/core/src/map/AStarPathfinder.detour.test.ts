@@ -74,7 +74,7 @@ describe('AStarPathfinder.detourWaypoint (a stuck unit’s detour, DEC-436)', ()
     // across the thin wall that blocks column 10.
     const beside = { x: 17, y: 15 };
 
-    // A search that runs out of budget is not a pocket either.
+    // From far outside the pocket, a search that runs out of budget gives no detour either.
     expect(tight.detourWaypoint(OUTSIDE, INSIDE, { x: 0, y: 0 })).toBe(false);
     // The walker's start ground is not a pocket; its search only ran out of budget (100 cells,
     // fewer than the map outside the pocket), so there is no detour through the wall.

@@ -13,11 +13,11 @@ import type { WorldObjectStore } from './WorldObjectStore';
  * health pool of its own (`ruinWall`'s), until it is destroyed itself.
  *
  * `WorldObjectStore` keeps the identity of the objects; this class holds the rule. The struck
- * wall is an estimate from where the killer stands, as `DamageSource` carries no hit point.
+ * piece is an estimate from where the killer stands, as `DamageSource` carries no hit point.
  * `MapDestructionSystem` calls it from its `entity-died` and `entity-removed` listeners.
  */
 export class StructureRuins {
-  /** A dead structure's id → the id of its fort wall that took the killing hit; none if absent. */
+  /** A dead structure's id → the id of the piece that took the killing hit; none if absent. */
   private readonly hits = new Map<string, string>();
   /** The structures whose bodies are retired, so a second `removed` changes nothing. */
   private readonly retired = new Set<string>();
@@ -26,7 +26,7 @@ export class StructureRuins {
   /**
    * @param objects - The placed objects, whose bodies this retires.
    * @param entities - Where an attacker's position is read.
-   * @param ruinWall - What each standing wall becomes; its id must be known to the entity factory.
+   * @param ruinWall - What each standing piece becomes; its id must be known to the entity factory.
    */
   public constructor(
     private readonly objects: WorldObjectStore,
@@ -35,11 +35,12 @@ export class StructureRuins {
   ) {}
 
   /**
-   * Notes where the hit that killed `entityId` landed, from where `attackerId` stands: on the fort
-   * wall of the structure's body nearest it, when no other part of the body is nearer (attack
-   * reach is measured to that nearest point, `ReachQuery.aimPointOf`), else on the structure
-   * itself. With no attacker or no position for it, on the structure itself. Does nothing for an
-   * entity that is no structure's body. Call it when the structure dies (`entity-died`).
+   * Notes where the hit that killed `entityId` landed, from where `attackerId` stands: on the
+   * piece of the structure's body nearest it, when none of the structure's own objects is nearer
+   * (attack reach is measured to that nearest point, `ReachQuery.aimPointOf`), else on the
+   * structure itself. With no attacker or no position for it, on the structure itself. Does
+   * nothing for an entity that is no structure's body. Call it when the structure dies
+   * (`entity-died`).
    */
   public died(entityId: string, attackerId: string | null): void {
     const body = this.objects.bodyOf(entityId);
@@ -51,7 +52,7 @@ export class StructureRuins {
 
   /**
    * The map objects that fall when `entityId` is retired, in record order: an obstacle's own
-   * object; for a structure, its own objects and the fort wall that took the killing hit (`died`),
+   * object; for a structure, its own objects and the piece that took the killing hit (`died`),
    * which falls with it (DEC-217 (12)). The same before and after `removed`.
    */
   public fallen(entityId: string): readonly MapObject[] {
@@ -64,7 +65,7 @@ export class StructureRuins {
   }
 
   /**
-   * Retires a structure's body: its fallen objects (`fallen`) are destroyed and each other wall
+   * Retires a structure's body: its fallen objects (`fallen`) are destroyed and each other piece
    * stands alone as `ruinWall` (DEC-219 (a)). Does nothing for an entity that is no structure's
    * body. Call it when the structure is retired (`entity-removed`).
    */
