@@ -21,21 +21,31 @@ const unit: EntitySnapshot = {
   team: 'dark',
   transform: { x: 0, y: 0, radius: 0.5, facing: EAST },
   health: { current: 5, max: 10 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
   statuses: null,
   projectile: null,
-  swing: null,
+  aura: null,
   gem: null,
+  swing: null,
 };
 
 /** The colours `HealthBarView` fills for `entity`, in drawing order. */
 const fills = (entity: EntitySnapshot): unknown[] => {
   const renderer = new RecordingRenderer();
   new HealthBarView().draw(
-    { entity, position: { x: 0, y: 0 }, facing: EAST, tick: 0, isFocused: false },
+    {
+      entity,
+      position: { x: 0, y: 0 },
+      facing: EAST,
+      tick: 0,
+      isFocused: false,
+      frameTick: 0,
+      time: 0,
+    },
     'enemy',
     renderer,
   );
@@ -52,7 +62,15 @@ describe('HealthBarView', () => {
     const renderer = new RecordingRenderer();
     const foe = { ...unit, health: { current: 3, max: 10 } };
     new HealthBarView().draw(
-      { entity: foe, position: { x: 10, y: 20 }, facing: EAST, tick: 0, isFocused: false },
+      {
+        entity: foe,
+        position: { x: 10, y: 20 },
+        facing: EAST,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       'enemy',
       renderer,
     );
@@ -70,21 +88,32 @@ describe('HealthBarView', () => {
     expect(fill?.[2]?.x).toBeCloseTo(10 - width / 2 + width * 0.3);
   });
 
+  it('lifts the track above a drawn sprite: the artwork radius replaces the footprint radius', () => {
+    const renderer = new RecordingRenderer();
+    new HealthBarView().draw(
+      {
+        entity: unit,
+        position: { x: 10, y: 20 },
+        facing: EAST,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
+      'enemy',
+      renderer,
+      4,
+    );
+    const [track] = renderer.calls.flatMap((call) =>
+      call.op === 'fillPolygon' ? [call.args[0]] : [],
+    );
+
+    expect(track?.[2]?.y).toBeCloseTo(20 - 4 - HEALTH_BAR_GAP);
+    expect(track?.[0]?.y).toBeCloseTo(20 - 4 - HEALTH_BAR_GAP - HEALTH_BAR_HEIGHT);
+  });
+
   it('draws nothing for an entity without health or without a place', () => {
     expect(fills({ ...unit, health: null })).toEqual([]);
     expect(fills({ ...unit, transform: null })).toEqual([]);
-  });
-
-  it('uses the rendered height for clearance above a sprite', () => {
-    const renderer = new RecordingRenderer();
-    const visibleHeight = 3;
-    new HealthBarView().draw(
-      { entity: unit, position: { x: 0, y: 20 }, facing: EAST, tick: 0, isFocused: false },
-      'enemy',
-      renderer,
-      visibleHeight,
-    );
-    const track = renderer.calls.find((call) => call.op === 'fillPolygon');
-    expect(track?.args[0][2]?.y).toBeCloseTo(20 - visibleHeight - HEALTH_BAR_GAP);
   });
 });

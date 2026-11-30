@@ -1,24 +1,34 @@
 import { Abilities } from '../components/Abilities';
 import type { Aim } from '../components/AbilitySlotRuntime.types';
+import { BossMoveCast } from '../components/BossMoveCast';
 import { CathedralGemState } from '../components/CathedralGemState';
 import { ChaseWatch } from '../components/ChaseWatch';
 import { Collider } from '../components/Collider';
 import { Combat } from '../components/Combat';
+import { CombatHitbox } from '../components/CombatHitbox';
 import { ControllerBinding } from '../components/ControllerBinding';
 import { Deploying } from '../components/Deploying';
 import { Footprint } from '../components/Footprint';
 import { Health } from '../components/Health';
+import { Jump } from '../components/Jump';
 import { MapObjectBody } from '../components/MapObjectBody';
 import { Movement } from '../components/Movement';
 import type { Outline } from '../components/Outline.types';
 import { StatusEffects } from '../components/StatusEffects';
 import { TeamMembership } from '../components/TeamMembership';
+import { Transform } from '../components/Transform';
 import type { AbilitySlot } from '../content/abilities/AbilityDefinition.types';
 import type { AttackMode } from '../content/units/units.types';
 import type { Team } from '../teams/teams.types';
 import type { Vec2 } from '../utils/geometry.types';
 import type { Entity } from '../entities/Entity';
-import type { EntityClass, EntityId, RemovalCause, RemovalRecord } from './EntityStore.types';
+import type {
+  EntityClass,
+  EntityId,
+  EntityPlace,
+  RemovalCause,
+  RemovalRecord,
+} from './EntityStore.types';
 
 /**
  * Every live entity of a match, kept in insertion order. Systems iterate with `forEach`, so the
@@ -142,6 +152,38 @@ export class EntityStore {
     return true;
   }
 
+  /**
+   * The entity's position and footprint radius (its `Transform`, read-only), or `undefined` for an
+   * unknown id or one without a `Transform`. Lets `ai/` read where a structure stands (the space
+   * index holds units only) without importing `components/`.
+   */
+  public placeOf(id: EntityId): EntityPlace | undefined {
+    return this.entities.get(id)?.findComponent(Transform);
+  }
+
+  /**
+   * The entity's velocity in metres per tick (its `Movement`), or `undefined` for an unknown id or
+   * one that cannot move. Lets `ai/` lead a moving target without importing `components/`.
+   */
+  public velocityOf(id: EntityId): Vec2 | undefined {
+    return this.entities.get(id)?.findComponent(Movement)?.velocity;
+  }
+
+  /**
+   * Records whether the entity's jump key is held (`Jump`, DEC-390). Lets `commands/` jump
+   * without importing `components/`, as `steer` does for movement.
+   *
+   * @returns `false` when the entity is unknown or cannot jump.
+   */
+  public holdJump(id: EntityId, isHeld: boolean): boolean {
+    const jump = this.entities.get(id)?.findComponent(Jump);
+    if (jump === undefined) {
+      return false;
+    }
+    jump.hold(isHeld);
+    return true;
+  }
+
   /** The entity's health as a fraction of its maximum, or `undefined` without `Health`. */
   public healthFractionOf(id: EntityId): number | undefined {
     const health = this.entities.get(id)?.findComponent(Health);
@@ -150,12 +192,20 @@ export class EntityStore {
 
   /**
    * The outline attack reach to `id` is measured to, a chase of it aims at and a shot hits
-   * (`ReachQuery`): its `MapObjectBody`, else its structure `Footprint` (a lane tower's fort, the
-   * Stronghold's palace, DEC-185; a gate's outline, DEC-217 (17)). `undefined` for a body that is
-   * only its collider circle, or an unknown id.
+   * (`ReachQuery`): a big boss's body outline where it stands now (`CombatHitbox`, DEC-381), else
+   * its `MapObjectBody`, else its structure `Footprint` (a lane tower's fort, the Stronghold's outer
+   * walls and throne, DEC-185; a gate's outline, DEC-217 (17)). `undefined` for a body that is only
+   * its collider circle, a body shape with no `Transform`, or an unknown id.
    */
   public outlineOf(id: EntityId): Outline | undefined {
     const entity = this.entities.get(id);
+    const hitbox = entity?.findComponent(CombatHitbox);
+    const transform = entity?.findComponent(Transform);
+    if (hitbox !== undefined && transform !== undefined) {
+      // ponytail: a new world outline on each call (a few a tick per attacker of a big boss); 08 §9
+      // says profile first. Upgrade: keep one outline per CombatHitbox, rebuilt when it moves.
+      return hitbox.outlineAt(transform.position, transform.facing);
+    }
     return entity?.findComponent(MapObjectBody) ?? entity?.findComponent(Footprint);
   }
 
@@ -187,6 +237,15 @@ export class EntityStore {
   }
 
   /**
+   * The world point the entity attacks towards (`Combat.aimPoint`, set by `attack-aim`), or `null`
+   * when it holds no aimed attack, cannot attack or is unknown. Lets `ai/` see an aim it must stop
+   * without importing `components/`.
+   */
+  public attackAimOf(id: EntityId): Vec2 | null {
+    return this.entities.get(id)?.findComponent(Combat)?.aimPoint ?? null;
+  }
+
+  /**
    * Records that an attack of `attackerId` touched `bodyIds` at `tick`, on its `Combat`
    * (`Combat.recordHits`, at its `attackSpeedOf`), so the AI sees whom it attacks (`victimsOf`,
    * DEC-322 (2)). The one place every contact point reports a hit: a sweep's bodies, a one-target
@@ -212,9 +271,9 @@ export class EntityStore {
   /**
    * Whether the entity takes no damage now: its collider is unbreakable (a wall or gate before its
    * breakability rule passes, a forest camp, the Cathedral gem). The one rule for it (DEC-333 (2)):
-   * the damage pipeline blocks such a hit, and a bot's line of fire stops on such a body. Whether
-   * a hit lands on it at all is `ignoresHits`. `false` for an unknown entity or one with no
-   * collider.
+   * the damage pipeline blocks such a hit, a bot's line of fire stops on such a body, and an arc
+   * shot never lands on it (`ArcLanding`), the gem too. Whether any other hit lands on it at all
+   * is `ignoresHits`. `false` for an unknown entity or one with no collider.
    */
   public takesNoDamage(id: EntityId): boolean {
     return this.entities.get(id)?.findComponent(Collider)?.isUnbreakable === true;
@@ -334,6 +393,23 @@ export class EntityStore {
     return (this.entities.get(id)?.findComponent(Abilities)?.slots ?? [])
       .filter(({ abilityId }) => abilityId !== null)
       .map(({ slot }) => slot);
+  }
+
+  /**
+   * Starts the boss's move `moveId`, to land on `landTick` (`BossMoveCast`). Lets `commands/` start
+   * one without importing `components/`, as `steer` does for movement.
+   */
+  public beginBossMove(id: EntityId, moveId: string, landTick: number): void {
+    const entity = this.entities.get(id);
+    if (entity === undefined) {
+      return;
+    }
+    let cast = entity.findComponent(BossMoveCast);
+    if (cast === undefined) {
+      cast = new BossMoveCast();
+      entity.addComponent(cast);
+    }
+    cast.begin(moveId, landTick);
   }
 
   /** Visits every entity in insertion order. Entities removed during the walk are skipped. */

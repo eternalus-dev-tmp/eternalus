@@ -132,13 +132,19 @@ describe('InputMapper', () => {
     const mapper = new InputMapper(PRESETS.wasd);
 
     expect(mapper.isBound('KeyW')).toBe(true);
-    expect(mapper.isBound('KeyQ')).toBe(false);
+    expect(mapper.isBound('KeyX')).toBe(false);
   });
 
   it('keeps basic attacks active while the attack binding is held', () => {
     const mapper = new InputMapper(PRESETS.wasd);
     expect(intentFor(mapper, snapshotWith([], [0])).isAttacking).toBe(true);
     expect(intentFor(mapper, snapshotWith([])).isAttacking).toBeUndefined();
+  });
+
+  it('reports a held jump while Space is down (DEC-390)', () => {
+    const mapper = new InputMapper(PRESETS.wasd);
+    expect(intentFor(mapper, snapshotWith(['Space'])).isJumping).toBe(true);
+    expect(intentFor(mapper, snapshotWith([])).isJumping).toBeUndefined();
   });
 
   it('follows a rebinding of W to ArrowUp with no code change', () => {

@@ -20,6 +20,8 @@ const entity = (id: string, team: EntitySnapshot['team'], isHidden = false): Ent
   projectile: null,
   swing: null,
   gem: null,
+  elevation: null,
+  aura: null,
   ...(isHidden && { isHidden: true }),
 });
 
@@ -79,6 +81,19 @@ describe('Viewer', () => {
       'hidden',
       'hidden',
     ]);
+  });
+
+  it('follows the player sim mode moves (dev-set-controller) and keeps the team it found first', () => {
+    const viewer = new Viewer('me');
+    viewer.observe(snapshotOf([PLAYER, FOE]));
+    viewer.observe(snapshotOf([PLAYER, FOE]), 'seen');
+
+    expect([viewer.playerId, viewer.team]).toEqual(['seen', 'light']);
+
+    viewer.observe(snapshotOf([PLAYER, FOE]), null);
+
+    expect(viewer.playerId).toBeNull();
+    expect(viewer.visibilityOf(HIDDEN_FOE)).toBe('faded');
   });
 
   it('fades every hidden unit when there is no player (sim mode)', () => {

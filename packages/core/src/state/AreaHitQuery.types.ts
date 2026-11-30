@@ -1,3 +1,4 @@
+import type { Collider } from '../components/Collider';
 import type { Health } from '../components/Health';
 import type { Outline } from '../components/Outline.types';
 import type { TeamMembership } from '../components/TeamMembership';
@@ -36,12 +37,24 @@ export type AreaAim = {
 
 /**
  * Which bodies a hit may touch, relative to the attacker. An entity with no team (a map object) is
- * nobody's ally, so it counts as an enemy. The abilities' `TargetFilter` has this shape.
+ * nobody's ally, so it counts as an enemy. The abilities' `TargetFilter` is a subset of this
+ * shape; 05 §3 adds `families` to it at its first use.
  */
 export type AreaFilter = {
   readonly team: 'enemies' | 'allies' | 'all';
   /** Whether the attacker itself may be hit; absent = no. */
   readonly includeSelf?: boolean;
+  /** The entity families that may be hit (05 §3 `TargetFilter.families`); absent = every family. */
+  readonly families?: readonly string[];
+};
+
+/**
+ * The attacker as `AreaHitQuery.find` reads it: its team (none: nobody's ally, so every body counts
+ * as an enemy) and where it stands (none: no walk-on outline is aimed at by point, rule 1).
+ */
+export type AreaAttacker = {
+  readonly team: Team | undefined;
+  readonly position: Vec2 | undefined;
 };
 
 /**
@@ -51,7 +64,10 @@ export type AreaFilter = {
 export type ShotAim = {
   readonly ownerId: EntityId;
   readonly team: Team;
-  /** The locked target, or the walk-on outline the aim point was on; `null` for neither. */
+  /**
+   * The locked target, or the body whose walk-on or `shotsCross` polygons the aim point was on
+   * (`AreaHitQuery.aimedBodyOf`); `null` for neither.
+   */
   readonly targetId: EntityId | null;
 };
 
@@ -62,4 +78,6 @@ export type ShotStopBody = {
   readonly membership: TeamMembership | undefined;
   /** What a shot touches; `null` for a body that is only its collider circle. */
   readonly outline: Outline | null;
+  /** Its collider, read once so the rule need not look it up per shot; `undefined` for none. */
+  readonly collider: Collider | undefined;
 };

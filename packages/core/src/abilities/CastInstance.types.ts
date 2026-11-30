@@ -1,6 +1,7 @@
 import type { DamagePipeline } from '../combat/DamagePipeline';
 import type { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import type { CastInProgress } from '../components/Abilities.types';
+import type { AreaAttacker } from '../state/AreaHitQuery.types';
 import type { EntityId } from '../state/EntityStore.types';
 import type { GameState } from '../state/GameState';
 import type { ShotLauncher } from '../state/ShotLauncher.types';
@@ -20,13 +21,25 @@ type CastSource = Pick<Ability, 'id' | 'steps'> & {
 };
 
 /**
- * The facts of one cast, fixed when `AbilitySystem` (or `HitEffects`, on a hit) starts it: the
+ * The facts of one cast, fixed when `AbilitySystem` (or `HitEffects`, on a hit) builds it: the
  * fields of a `CastInProgress` (its aim, origin, level and tick) with the caster and the bound
- * ability in place of the ability's id and the step counter.
+ * ability in place of the ability's id and the step counter, and the two ability stats of the
+ * caster's statuses (Erudition, DEC-337). `AbilitySystem` reads them on each tick that steps fire;
+ * `HitEffects` gives 1 for both, because basic attacks do not change.
  */
 export type CastFacts = Omit<CastInProgress, 'abilityId' | 'nextStep'> & {
   readonly casterId: EntityId;
   readonly ability: CastSource;
+  /**
+   * The caster's team and position for the steps' areas (`AreaHitQuery`); absent, the store's.
+   * `HitEffects` sets it, so the steps of a shot whose owner left the store still hit that
+   * owner's enemies, not its allies.
+   */
+  readonly caster?: AreaAttacker;
+  /** What the cast's damage steps are multiplied by: the caster's `abilityPotency`. */
+  readonly potency: number;
+  /** What the durations of the statuses the cast applies are multiplied by: `abilityDuration`. */
+  readonly stretch: number;
 };
 
 /**
@@ -37,7 +50,7 @@ export type CastServices = {
   readonly state: GameState;
   /** Where effect and shape strategies are found (the `AbilityRegistry`). */
   readonly effects: { effectFor(kind: string): AbilityEffect; shapeFor(kind: string): AreaShape };
-  readonly targets: TargetQuery;
+  readonly targets: Pick<TargetQuery, 'find'>;
   readonly damage: DamagePipeline;
   readonly statuses: StatusEffectApplier;
   /** Puts a step's shot into the match (`ProjectileEffect`). */

@@ -4,7 +4,7 @@ description: How every non-player entity decides what to do (the Controller cont
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-26
+last-reviewed: 2026-11-30
 tags: [architecture, ai, bots, controllers, core]
 paths: ['packages/core/src/ai/**', 'packages/core/src/content/ai/**']
 related:
@@ -89,7 +89,8 @@ export type Brain = {
 
 - `ControllerRegistry` (Registry pattern) maps `ControllerId` to the instance. `EntityFactory`
   attaches a `Brain` when the definition names a controller (`LegendDefinition.controller`,
-  `MobDefinition.controller`, `TurretDefinition.controller`, `BossDefinition.controller`).
+  `MobDefinition.controller`, `StructureDefinition.controller` for a turret (DEC-335),
+  `BossDefinition.controller`).
 - `AiProfileDefinition` in `content/ai/profiles/` carries every number a controller uses (aggro
   rules, cadence, difficulty). Controllers contain no numbers.
 - SOLID: `AiSystem` depends only on the `Controller` abstraction (DIP); each controller has one
@@ -162,12 +163,18 @@ tree (root `ActiveSelector`):
    A neutral camp mob counts only while it attacks the bot; bot camp farming comes later
    (DEC-166). An enemy that stands inside a tower is chased in, not waited for at the edge
    (DEC-189).
-3. `Push`: advance with the lane's horde toward the next enemy structure; attack structures when
+3. `Defend`: a hostile unit attacks one of the bot's own towers or its gate on its lane → the bot
+   fights the enemies within `engageRadius` of that structure's box (`LaneStructureEntry.box`: a
+   tower's whole fort), picked as in `Fight`, wherever on the lane it stands (DEC-323 (2)). `Fight` comes first, so a near enemy is fought
+   before a far structure is defended. The Stronghold, which has no lane, is not defended by this
+   step.
+4. `Push`: advance with the lane's horde toward the next enemy structure; attack structures when
    no units are in range. The bot approaches a structure from the side that faces it (DEC-189).
-4. `Regroup`: return to the lane corridor.
+5. `Regroup`: return to the lane corridor.
 
 A bot whose chase of its target is stuck goes round on the A\* waypoint that stuck detection gives
-it (18 §5.2, DEC-193).
+it (18 §5.2, DEC-193). If the grid shut the bot in a small pocket, that waypoint first leads out of
+the pocket (DEC-436). A bot's normal `moveTo` search does not do this.
 
 Utility scoring (`ai/utility/`): `Consideration`s (distance, target health fraction, threat,
 cooldown ready, aether cost, allies nearby) return 0..1; a `UtilityScorer` combines them with
@@ -191,7 +198,7 @@ attacking an allied Legend, (3) enemy minions attacking an allied minion, (4) en
 attacking an allied minion, (5) closest enemy minion, (6) closest enemy Legend; Dota's aggro
 cooldown 3 s (90 ticks). Dota's 2.3 s aggro duration is not used: the owner's leash rule,
 "distance, then time" (18 §6.1, DEC-144), replaces it. "Call for help": an enemy Legend that
-attacks (a basic attack or an ability, DEC-322 (2)) an allied Legend inside the radius becomes priority 1, and an enemy that attacks a
+attacks (a basic attack or an ability, DEC-322 (2), DEC-344 (2)) an allied Legend inside the radius becomes priority 1, and an enemy that attacks a
 horde-mate is in reach out to `callForHelpRadius` (DEC-144). A unit "attacks" another while that
 is its locked target, and while that body was hit by its last attack (both count, not one or the
 other), for one attack interval, or the slowed cooldown when that is longer, so at least through
@@ -244,8 +251,9 @@ Owned by [18-minion-system](18-minion-system.md) §7.
 
 ### 4.5 TurretController (MVP; manual control MVP-if-time)
 
-Memory `{ targetId, ammo, nextShotTick, occupantId }`. Rules from the game doc and League's
-turret behaviour
+Memory `{ targetId }` (DEC-335): the loaded ammo is the turret's `TurretState` (07 §5), and its
+`Combat` cooldown is the one shot clock. `occupantId` joins with manual control. Rules from the
+game doc and League's turret behaviour
 [research §7](../research/game-architecture-and-performance-research.md#7-game-ai-for-bots):
 
 - First-in-range stickiness: keep the target until it dies or leaves range; on re-acquire use the
@@ -255,8 +263,10 @@ turret behaviour
 - Predictive aim: `aimPoint = targetPos + targetVel * (distance / projectileSpeed)`, one
   refinement iteration, vectors only (no `atan2`).
 - Ammo choice: `heavy` when the target kind is listed in `preferredAgainst` (Sentinel, HeavyMob),
-  else `default`; 1 bolt per 10 s heavy, 1 per 5 s default (`TUNE`, game doc). Ammo is content
-  (`content/weapons/turret-bolt-*.ts`), so "ammo specifics can change" is a data edit.
+  else `default`; 1 bolt per 10 s heavy, 1 per 5 s default (`TUNE`, game doc). Ammo is content:
+  each ammo is a `RangedAttack` plus `preferredAgainst` in the turret ammo table
+  (`content/structures/`, DEC-335), so "ammo specifics can change" is a data edit, and a bolt
+  flies and lands through the same path as any shot.
 - Manual control (**MVP-if-time**): when an Warrior Legend occupies the turret (`occupantId`), the
   controller yields; the occupant's `PlayerController` emits `fire-turret` and `switch-ammo`.
 
@@ -329,12 +339,14 @@ bot heads to the same place (within its `arrivalDistance`), the straight line to
 still blocked, the waypoint is not yet reached and is still on the way (nearer than the
 destination), and the bot still sees it in a straight line (`PathQuery.isLineClear`). A clear line
 to the destination caches nothing, so a moving destination is followed live; arriving, or a search
-that finds no way, clears the cache. The cache holds no grid version: at runtime the grid only
-opens cells, so a way that opens while a cached waypoint is in use is found once the bot reaches
-that waypoint, at most one leg late; the owner accepts that cost (DEC-373). If a runtime change
-ever closes cells,
-store the grid's version with the cache and search again when it differs. `StuckSystem` is a second A\* consumer, outside the decision budget:
+that finds no way, clears the cache. The cache also holds the version of the map it was searched
+on (`PathQuery.version`, which changes whenever the grid is stamped or cleared: `WorldMap.version`,
+06 §6), and a cache from an older version is searched again: a way that opens, or closes, while
+the bot walks a cached leg is found at its next decision (owner, DEC-379 and DEC-392, which
+replace DEC-373). `StuckSystem` is a second A\* consumer, outside the decision budget:
 `STUCK_DETECTION.maxPlansPerTick` caps its plans a tick, and `pathMaxSearchArea` caps each plan.
+Its detour waypoints follow the same map-version rule as the bot's cache: one planned on an older
+version is planned again at once (`ChaseWatch.isWayStale`, owner, DEC-392).
 Requests over the cap wait (`ChaseWatch.isPlanDue`), served in store order; the upgrade path is a
 round-robin cursor. Other heavy work (flow
 fields) belongs to `PathingSystem`, which time-slices its rebuilds
@@ -354,7 +366,10 @@ debug hack. Soak tests ([15-diagnostics](./15-diagnostics-and-runtime-testing.md
 headless in Node for thousands of ticks; balancing runs many seeds and compares `MatchResult`s;
 the developer menu's "remove/add user-controlled Legend" (requirements: "sim game") is a
 `dev-set-controller` command `{ entityId, controllerId }` applied by `CommandApplySystem`, so the
-switch is recorded in the replay like everything else.
+switch is recorded in the replay like everything else. `controllerId` is `player` (the human
+plays the Legend), a bot's id (that bot plays it; for a lane bot the game picks the lane) or
+`null` (the bot its team lacks, 18 §8); a Legend the human leaves for another Legend also becomes
+the bot its team lacks (DEC-356).
 
 ## 8. Testability
 
@@ -389,13 +404,58 @@ and utility better
 
 ## 10. Implementation status
 
+`dev-set-controller` (2026-11-13, FR-099) is applied by `DevSetControllerHandler` from the queue, not
+by a `CommandApplySystem`; it moves the `ControllerBinding` and drops the brain (03, status). The
+human's controller id is `player` (§2); taking control while a human exists swaps the seat (DEC-294).
+A Legend the human leaves takes the bot the developer picks (the Rover, or a laner on the lane
+the game picks), or with no pick the role its team lacks (the Rover, else a laner on the free lane;
+DEC-356). Both choosers are in `state/missingRoleChooser.ts`, injected by `Simulation`, and
+`AiSystem` gives the Legend a fresh brain.
+
 Minion plan pull request M2a builds §1–§3, §5 and §6 with these differences, each closed by the
 work named:
 
-- §4.6 `BossController` is not built (Phase 3 sprint 3.6). Until then the capture point mini-boss
-  runs on `GuardController`; the interim is recorded in
+- §4.6 `BossController` is built for the Greater Boss only (below). Until the `MiniBoss` class
+  lands the capture point mini-boss runs on `GuardController`; the interim is recorded in
   [18's implementation status note](18-minion-system.md#minion-system).
 
+- `BossController` (§4.6) drives the Greater Boss only (sprint 3.6, owner 2026-11-15); no
+  `MiniBoss` exists on this line yet, and every other mob keeps its controller. Its profile is a
+  `BossProfileDefinition` (`content/ai/bosses/greaterBoss.ts`: entrance, roam cadence, arrival,
+  zone margin, moves), its memory the FSM (`entrance`, then `roam → telegraph → execute → recover
+→ roam`, one state per decision), timers, roam point and a ready tick per move. Its zone is its
+  Cathedral capture zone guard post's circle (home edge plus leash, the 25 m centre zone); the boss still
+  spawns through the guard plan (07's Implementation status), but `PathingSystem` steers only
+  `GuardController`'s guards, so the boss steers itself with `move`. Differences from §4.6, each
+  closed by the work named: the six moves (balancing.md: two sweeps, slam, beam, charge, roar)
+  rotate in profile order, one after another (2026-11-20, so every move comes up), and the next
+  move waits, the boss chasing, until a target is in its range and it is off cooldown; the
+  rotation's place is the brain's `next` memory (the utility pick and the seeded weighted pick
+  are not built); the target is
+  the nearest non-neutral unit inside the zone, with no damage-dealer bias (no window or weight in
+  the docs; `INBOX.md`); a move is not cast through `cast-ability` and an `AbilityEffect`
+  (abilities are Phase 4) but through the interim `boss-move { actorId, moveId }` command:
+  `BossMoveHandler` accepts it only from a boss and only for a move of its own profile, records a
+  `BossMoveCast` landing the move's telegraph later and emits `boss-telegraph`, and
+  `BossMoveSystem` lands it on that tick exactly (`boss-move-executed`), so the telegraph's lead
+  time does not depend on the AI cadence. Moves and the profile are authored in seconds and turned
+  into ticks with `TickRate` where they are read, not as §4.6's `telegraphTicks`/`cooldownTicks`.
+  A move's `effect` is §4.6's `effectId`: `BossMoveSystem` hands the move to the strategy
+  registered under it (`systems/defaultBossMoveEffects.ts`, `BossMoveEffect`), not to a doc 05
+  `AbilityEffect` yet. `area` (the slam) hits every unit within `radius`, with no knockback or
+  knockup; `cone` (the sweep, 2026-11-20) hits every unit within `radius` and
+  `halfAngleDegrees` of the boss's facing and pushes each `knockback` metres away (10's
+  Implementation status); `charge` (2026-11-20) dashes the boss `length` metres along its facing
+  (a push on itself, cut short at its zone's edge) and hits every unit on that path, within
+  `width / 2` of its line (`unitsAlong`); `line` (the beam, 2026-11-20) hits every unit on a line
+  `length` long and `width` wide from the boss, which does not move, and walls do not stop it.
+  The second sweep is the sweep with a wider cone. `roar` lands with no effect (only
+  `boss-move-executed`): balancing.md gives the GreaterBoss's roar none. The facing is the boss's own at landing: it last walked toward its
+  target and stands still through the telegraph. The entrance roar is
+  `boss-entrance` from `SpawnSystem` on its spawn pass and an `entranceSeconds` pause with no
+  gameplay effect: balancing.md gives the GreaterBoss's roar none. The pause counts from the
+  boss's first decision, at most one cadence after the spawn tick. Its numbers are `TUNE`
+  (`INBOX.md`, the BossController item).
 - `AiSystem` lives in `ai/` and fits the `System` contract by shape; `Simulation` puts it first in
   the pipeline, because `systems/` may not import `ai/` (where it lives is the owner's open
   PROTO-01 question). It is second, after `CommandApplySystem` (§1), once that system heads the
@@ -407,8 +467,50 @@ work named:
 - The stagger hashes the string id (`(tick + fnv1a(id)) % cadence`); a budget-deferred queue in
   `state.ai` replaces the round-robin cursor, with the same order (deferred first, then id order).
 - The registry holds `MinionController` (M2b), `GuardController` (M2c), `BotLegendController`
-  (M3) and `RoverController` (M8); the other controllers are absent until their phases, so it is
-  a partial map.
+  (M3), `RoverController` (M8) and `TurretController` (`feat/wall-turrets`); the other controllers
+  are absent until their phases, so it is a partial map.
+- `TurretController` (§4.5, `feat/wall-turrets`, 2026-11-22) drives a wall turret in auto mode. A
+  `Turret` structure whose definition names a controller gets a `ControllerBinding` from
+  `Structure`, as a unit does. Its brain keeps only the target (`TurretMemory`), so `StateHasher`
+  hashes it. The loaded ammo is the turret's `TurretState` and the aim point is on its `Combat`
+  (07 §13); the controller reads them through `TurretAmmoRule.ammoOf` and
+  `EntityStore.attackAimOf`. There is no `occupantId` and no `nextShotTick`: manual control is not
+  built, and `Combat`'s cooldown is the one shot clock. Its content is a turret profile
+  (`content/ai/turret.ts`, `wall-turret`) and the ammo table (`content/structures/turretAmmo.ts`),
+  loaded by `loadTurrets` and injected by `Simulation`. The controller ranks its candidates
+  (`rankTurretTargets`). The profile's `overrides` come first: an enemy Legend that damaged an
+  allied Legend within the defend-ally window becomes the target at once, also over a held target
+  (DEC-341, HC-Q94 A). The hits come from
+  `GameState.legendHits` (`LegendHitLog`), which keeps a hit after its victim dies, so the turret
+  still sees the Legend that killed its ally; the assist record (`ScoringState.recentHits`) forgets
+  them at the death. balancing.md's window ("a Legend that damaged an allied Legend in the last
+  3 s") replaces `defendAllyRange`: no number for that range exists, and only the hurter must be in
+  turret range, since the ally it hit is near it by its weapon's reach. Then the target is kept
+  while it lives and stays in range. Then the profile's `priority` list applies (heavy units, then
+  the nearest enemy). The turret takes the first candidate in that order that its shot can reach
+  (`LineOfFireQuery`, the match's one `LineOfFire`, the bots' rule of the DEC-317 addendum). It
+  picks the ammo for each candidate first and tests the line with that ammo's attack (DEC-335), so
+  the test uses the shot the turret will fire. It
+  tests the line only until one is clear, and a held target whose line closes is dropped as one
+  that leaves range. A wall turret's line starts inside its pylon and wall, which do not block it
+  (DEC-334). Range runs from the
+  turret's edge to a target's centre, so a target is also in the attack reach `Combat` will use.
+  Neutral units count as enemies, so the controller filters teams itself (no `Perception` filter
+  for that). Ammo is the first of the profile's ammo whose `preferredAgainst` fits the target's
+  kind. Predictive aim is `ai/predictiveAim.ts` (one refinement, vectors only). It reads a
+  structure's place and a target's velocity through `EntityStore.placeOf` and `velocityOf`. Each
+  decision with a target sends `switch-ammo` when the chosen ammo is not the loaded one, then
+  `attack-aim` at the predicted point, so the aim stays fresh (wall turrets part 2, 2026-11-22).
+  With no target and an aim still set, it sends `attack-aim { aim: null }` once. The bolts are arc
+  shots (DEC-341 (4), 05 §10): the shot lands at its aim point, so `predictiveAim` adds the ticks
+  between the decision and the shot's first move (`ai/TurretController.constants.ts`) to the
+  flight time, and a line of fire is always clear for an arc shot (`LineOfFire`).
+  The lane towers use this controller too (DEC-302, DEC-342; 07 §13). Their profile is
+  `lane-tower` (`content/ai/turret.ts`, `LANE_TOWER`): the defend-ally override and window of the
+  wall turret, then the nearest enemy, and one ammo, `tower-orb`. The controller measures range
+  from the footprint's edge, so the profile's `range` is `LANE_TOWER_REACH_FROM_CENTRE` (the reach
+  from the tower's centre, DEC-366) less the footprint radius, which comes from the map
+  feature definitions. The profile and the ammo numbers are the owner's answers (DEC-366).
 - `BotLegendController` (M3) plays the `laner` tree of §4.2 with the nodes it needs
   (`ai/bt/`: `Sequence`, `ActiveSelector`, `Condition`, `Action`; `Selector` and `Cooldown` join
   with their first use) and a `UtilityScorer` (`ai/utility/`) over two considerations, closeness
@@ -432,11 +534,14 @@ work named:
   (`state/SlotReadiness.types.ts`, implemented by the match's one `abilities/CastValidator` and
   injected by `Simulation`; ADR 0026 decision 2), with the turn's seeded RNG, and casts nothing
   when no slot is ready. §4.2's utility pick of a defensive ability is not built: situational
-  casting is a follow-up PR (DEC-205; `INBOX.md` HC-S12).
+  casting is a follow-up PR (DEC-205; `INBOX.md` HC-S12). A bot never casts an ability authored
+  `canBotCast: false` (`SlotReadiness.canBotCast`): the Zealot's Weapon Swap, so bot Zealots keep
+  the talons (`feat/zealot-weapon-swap`, PR 9; `INBOX.md` HC-Q83).
 - A\* for Legends (M8, §6) is `map/AStarPathfinder` behind the `PathQuery` port (`state.paths`).
   One `WorldMap` serves it and the lane flow fields. The path cache (§6) is `BotMemory`'s
-  `pathGoal*` and `pathStep*` fields, kept by `BotMovement.moveTo`; `PathQuery.isLineClear` is a
-  port method rather than a read of `state.world.grid` so the leaves' tests stub one object.
+  `pathGoal*`, `pathStep*` and `pathVersion` fields, kept by `BotMovement.moveTo`;
+  `PathQuery.isLineClear` and `PathQuery.version` are port members rather than reads of
+  `state.world.grid` so the leaves' tests stub one object.
 - The bot leaves also read the nav grid directly (`state.world.grid`). A bot sent to a point on
   blocked ground (a tower's centre) stops at the edge of that ground on its side
   (`BotMovement.moveTo`, the leaves' navigation in `ai/BotMovement.ts`). To fight an enemy on
@@ -470,6 +575,11 @@ work named:
   corner camps for Phase 3 instead. Until `BossController` (Phase 3 sprint 3.6), the corner boss
   (`corner-boss`) is a guard of the `corner-camp` guard plan held by `GuardController` (§4.4),
   with no moves or roaming; doc 07's implementation status lists the rest it lacks.
+
+**Implementation status, 2026-11-23 (branch `refactor/query-injection`, DEC-344 (3)).**
+`ai/BotLaneLeaves` holds the lane leaves (`findHorde`, `findLanePoint`). The laner tree and the
+Rover both use them. The bots' content bag also carries `reach`, the match's one `ReachQuery`,
+next to `lineOfFire`.
 
 ## Related
 

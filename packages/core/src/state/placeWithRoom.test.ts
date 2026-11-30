@@ -15,6 +15,8 @@ const collisionsWith = (isRoomy: boolean): { query: CollisionQuery; asks: Ask[] 
   const asks: Ask[] = [];
   const query: CollisionQuery = {
     reach: (_from, _direction, distance) => distance,
+    shotReach: (_from, _direction, distance) => distance,
+    lightsShot: () => false,
     hitsWall: () => false,
     pushOut: (at, radius) => {
       asks.push(['pushOut', at, radius]);

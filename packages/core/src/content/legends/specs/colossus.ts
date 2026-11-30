@@ -14,6 +14,10 @@ export const COLOSSUS = {
   roleLabel: null,
   description: 'Heaviest, slowest, strongest — a walking tank that specialises in fortifications.',
   roleRatings: null,
+  primaryWeaponId: 'bastions', // DEC-407; DEC-387 (W3); DEC-57
   detailNames: { ultimate: null, 'ability-1': null, 'ability-2': null, 'ability-3': null },
   kit: null, // the class default kit; no Legend has its own yet
+  passiveId: null, // the class default, Wrecking Run
+  secondaryWeaponId: null,
+  artifacts: [null, null],
 } as const satisfies LegendSpecDefinition;

@@ -8,8 +8,10 @@ import { kitSubjectOf } from './kitSubjectOf';
 
 /**
  * Every ability id a Legend class or spec names is a loaded ability of that class (a
- * dangling-reference rule, 04 §5): a class's `abilityPool` and `defaultKit`, a spec's own `kit`.
- * The kit's first three ids are `ability` slots and its last is an `ultimate` (05 §2, §12).
+ * dangling-reference rule, 04 §5): a class's `abilityPool`, `defaultKit`, `passiveOptions` and
+ * `defaultPassiveId`, a spec's own `kit`, `passiveId` and `artifacts`. The kit's first three ids
+ * are `ability` slots and its last is an `ultimate`; a passive id is a `passive`; each artifact is
+ * a `gadget` (05 §2, §11, §12).
  */
 export class KnownAbilityRefsRule implements UnitDefinitionRule, ContentRule<LegendSpecDefinition> {
   /**
@@ -27,15 +29,28 @@ export class KnownAbilityRefsRule implements UnitDefinitionRule, ContentRule<Leg
     if (subject === null) {
       return [];
     }
-    const { classId, pool, kit, isClass, kitName } = subject;
+    const {
+      classId,
+      pool,
+      kit,
+      passiveOptions,
+      passiveId,
+      artifacts,
+      isClass,
+      kitName,
+      passiveName,
+    } = subject;
     const named = [
       ...(isClass ? pool.map((id) => ['abilityPool', id, null] as const) : []),
+      ...(isClass ? passiveOptions.map((id) => ['passiveOptions', id, 'passive'] as const) : []),
       ...(kit === null
         ? []
         : [
             ...kit.abilities.map((id) => [kitName, id, 'ability'] as const),
             [kitName, kit.ultimate, 'ultimate'] as const,
           ]),
+      ...(passiveId === null ? [] : [[passiveName, passiveId, 'passive'] as const]),
+      ...artifacts.map((id) => ['artifacts', id, 'gadget'] as const),
     ];
     return named.flatMap(([where, id, slot]) => {
       if (!this.abilities.has(id)) {
@@ -46,7 +61,9 @@ export class KnownAbilityRefsRule implements UnitDefinitionRule, ContentRule<Leg
         ...(ability.classId === classId
           ? []
           : [`${where} "${id}" belongs to class "${ability.classId}"`]),
-        ...(slot === null || ability.slot === slot ? [] : [`${where} "${id}" is not an ${slot}`]),
+        ...(slot === null || ability.slot === slot
+          ? []
+          : [`${where} "${id}" has slot kind "${ability.slot}", not "${slot}"`]),
       ];
     });
   }

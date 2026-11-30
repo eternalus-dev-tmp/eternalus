@@ -78,6 +78,26 @@ describe('SeatCommands', () => {
     ]);
   });
 
+  it('queues jump only when the held state of the jump key changes (DEC-390)', () => {
+    const { seat, commands } = setup();
+    seat.apply(intent({}));
+    seat.apply(intent({ isJumping: true }));
+    seat.apply(intent({ isJumping: true }));
+    seat.apply(intent({}));
+    expect(commands).toEqual([
+      { type: 'jump', actorId: ACTOR, isHeld: true },
+      { type: 'jump', actorId: ACTOR, isHeld: false },
+    ]);
+  });
+
+  it('queues a held jump again after reset', () => {
+    const { seat, commands } = setup();
+    seat.apply(intent({ isJumping: true }));
+    seat.reset();
+    seat.apply(intent({ isJumping: true }));
+    expect(commands.map((c) => c.type)).toEqual(['jump', 'jump']);
+  });
+
   it('queues a held movement and attack again after reset', () => {
     const { seat, commands } = setup();
     const held = intent({ move: { x: 1, y: 0 }, isAttacking: true, aim: AIM });

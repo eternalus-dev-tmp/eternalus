@@ -48,9 +48,19 @@ const TWO_WALL_HOUSE: MapObject = {
 };
 
 /**
+ * The two-lane map without its BuffTowers, for the map-object tests. On the full map the Warrior at
+ * (50, 50) stands 10 m from the light BuffTower at (50, 40), inside its 12 m aura, and the aura
+ * raises the Warrior's hits by 10% (DEC-315 (4)). These tests pin Hamstring's own 80 x 0.3.
+ */
+const NO_AURA_MAP = {
+  ...TWO_LANE_MAP,
+  features: TWO_LANE_MAP.features.filter(({ kind }) => kind !== 'buff-tower'),
+};
+
+/**
  * The two-lane map's dark Stronghold palace: a walk-on floor (not blocking), x = 184 to 196 and
- * y = 24 to 36, around the Stronghold at (190, 30). Its id is the Stronghold's feature id, so the
- * Stronghold takes it as its outline.
+ * y = 24 to 36, around the Stronghold at (190, 30). It keeps its own health: a hit on the floor
+ * never takes the Stronghold's (DEC-344 (4)).
  */
 const DARK_PALACE: MapObject = {
   id: 'stronghold-dark',
@@ -66,6 +76,26 @@ const DARK_PALACE: MapObject = {
   ],
 };
 
+/**
+ * The dark Stronghold's throne, part of its body (`partOf`, DEC-386 (1)), on the floor 3 to 5 m
+ * north of the throw. With a body piece, the Stronghold's body is its pieces, not its footprint
+ * circle round (190, 30).
+ */
+const DARK_THRONE: MapObject = {
+  id: 'dark-palace-interior-throne',
+  kind: 'furniture',
+  isBlocking: true,
+  partOf: DARK_PALACE.id,
+  footprints: [
+    [
+      { x: 189, y: 33 },
+      { x: 191, y: 33 },
+      { x: 191, y: 35 },
+      { x: 189, y: 35 },
+    ],
+  ],
+};
+
 /** The Warrior and `others`, Hamstring thrown at `aim` in tick 1, then `ticks` steps. */
 const throwAt = (
   others: readonly ScenarioSpawn[],
@@ -77,7 +107,7 @@ const throwAt = (
 ) => {
   const match = abilityMatch(
     [CASTER, ...others],
-    mapObjects === undefined ? {} : { world: { map: TWO_LANE_MAP, mapObjects } },
+    mapObjects === undefined ? {} : { world: { map: NO_AURA_MAP, mapObjects } },
   );
   /** Every body Hamstring's hit damaged, in order (a map's guards also deal damage). */
   const struck: string[] = [];
@@ -139,7 +169,7 @@ describe('Hamstring (scenario)', () => {
 
   it('deals 80 x 0.3 to a map object it strikes, though its position is on neither of its walls', () => {
     const { sim, run, cast, ids } = abilityMatch([CASTER], {
-      world: { map: TWO_LANE_MAP, mapObjects: [TWO_WALL_HOUSE] },
+      world: { map: NO_AURA_MAP, mapObjects: [TWO_WALL_HOUSE] },
     });
     const houseHealth = () =>
       sim.snapshot().mapObjects?.find(({ id }) => id === TWO_WALL_HOUSE.id)?.health?.current;
@@ -165,24 +195,28 @@ describe('Hamstring (scenario)', () => {
     expect(lost(ids[1])).toBe(0);
   });
 
-  it('hits the enemy Stronghold for 80 x 0.3 when aimed at its walk-on palace floor, and flies over the floor when aimed past it (DEC-322 (1))', () => {
-    // The two-lane map's dark Stronghold stands at (190, 30) on its walk-on palace outline,
+  it('hits the enemy palace floor for 80 x 0.3 when aimed at it, never the Stronghold’s health, and flies over the floor when aimed past it (DEC-322 (1), DEC-344 (4))', () => {
+    // The two-lane map's dark Stronghold stands at (190, 30) on its walk-on palace floor,
     // x = 184 to 196. The Warrior throws east from 2 m outside it; the blade flies 12 m, to 194.
-    const strongholdLoss = (aim: Vec2): number => {
+    const losses = (aim: Vec2): { floor: number; stronghold: number } => {
       const { sim, ids, cast, run, lost } = abilityMatch(
         [{ kind: 'warrior', team: 'light', at: { x: 182, y: 30 } }],
-        { world: { map: TWO_LANE_MAP, mapObjects: [DARK_PALACE] } },
+        { world: { map: TWO_LANE_MAP, mapObjects: [DARK_PALACE, DARK_THRONE] } },
       );
       const stronghold = sim
         .snapshot()
         .entities.find(({ kind, team }) => kind === 'stronghold' && team === 'dark')?.id;
+      const floorHealth = () =>
+        sim.snapshot().mapObjects?.find(({ id }) => id === DARK_PALACE.id)?.health?.current ??
+        Number.NaN;
+      const before = floorHealth();
       cast(ids[0] ?? '', 'ability-3', aim);
       run(20);
-      return lost(stronghold);
+      return { floor: before - floorHealth(), stronghold: lost(stronghold) };
     };
 
-    expect(strongholdLoss({ x: 190, y: 30 })).toBeCloseTo(24, 9);
-    expect(strongholdLoss({ x: 199, y: 30 })).toBe(0);
+    expect(losses({ x: 190, y: 30 })).toEqual({ floor: 24, stronghold: 0 });
+    expect(losses({ x: 199, y: 30 })).toEqual({ floor: 0, stronghold: 0 });
   });
 
   it('is stopped by a wall: the enemy behind it takes nothing from it', () => {

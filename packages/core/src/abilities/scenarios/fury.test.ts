@@ -10,11 +10,11 @@ import { unitsWithWarriorKit } from '../__fixtures__/casterState';
 /**
  * Fury (balancing.md:185, DEC-270, DEC-271): for 8 s (240 ticks) the Vanguard attacks three times
  * as fast for 1.5x damage, each basic hit knocks the struck body back 1 m (less for a heavier one,
- * DEC-208) and staggers it, and Space (the `granted` slot) dashes 3 m the way the Vanguard moves,
- * or the way it faces when still, once a second. The Vanguard stands at (50, 50) and fills its
- * meter by killing four one-health enemy Magi (a Legend kill gives 25, DEC-272); a dark Sentinel
- * (mass 6) stands east and a dark Vanguard (mass 1) north, both in reach. Every invariant runs
- * each tick and throws.
+ * DEC-208) and staggers it, and the `granted` slot (key Q by default) dashes 3 m the way the
+ * Vanguard moves, or the way it faces when still, once a second. The Vanguard stands at (50, 50)
+ * and fills its meter by killing four one-health enemy Magi (a Legend kill gives 25, DEC-272); a
+ * dark Sentinel (mass 6) stands east and a dark Vanguard (mass 1) north, both in reach. Every
+ * invariant runs each tick and throws.
  */
 const SELF = { x: 50, y: 50 };
 /** The four Magi, 2.2 m out: west, south-west, south, north-west (the last one killed is west). */
@@ -47,7 +47,8 @@ const match = () => {
   const hits: string[] = [];
   scenario.sim.on('ultimate-charged', (change) => charged.push(change));
   scenario.sim.on('damage-applied', ({ targetId, amount, source }) => {
-    if (source.attackerId === vanguard && targetId !== '') {
+    // Bleed from the talons (DEC-387 W5) is not what this test checks: count weapon hits only.
+    if (source.attackerId === vanguard && source.kind === 'weapon' && targetId !== '') {
       hits.push(`${String(scenario.sim.tick)} ${targetId} ${String(amount)}`);
     }
   });

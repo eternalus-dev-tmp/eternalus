@@ -1,36 +1,32 @@
-import type { AiMemory, BotDifficultyDefinition } from '../content/ai/ai.types';
+import type { AiMemory } from '../content/ai/ai.types';
 import type { EntityId } from '../state/EntityStore.types';
-import { ReachQuery } from '../state/ReachQuery';
 import { compareById } from '../utils/compareById';
-import { sqrt } from '../utils/deterministicMath';
 import type { Vec2 } from '../utils/geometry.types';
 import { SeededRandom } from '../utils/SeededRandom';
-import type { MutableVec2 } from '../utils/vec2.types';
 import type { BtStatus } from './bt/BtNode.types';
 import type { BotMemory, BotLegendControllerContent, BotTurn } from './BotLegendController.types';
 import { BotMovement } from './BotMovement';
+import { BotTargeting } from './BotTargeting';
 import type { Decision, DecisionInput } from './Controller.types';
 import { pickReadySlot } from './pickReadySlot';
-import { closeness, weakness } from './utility/considerations';
-import { UtilityScorer } from './utility/UtilityScorer';
 import { isPlayableTeam } from '../teams/playableTeams';
 
 /**
  * The conditions and actions every bot Legend tree is built from (architecture 11 §4.2):
- * surviving, choosing and fighting an enemy (and casting), attacking the lane's next enemy
- * structure, following the lead horde and walking. How the bot gets there (A\* round obstacles,
- * footprint edges, detours) is `BotMovement`'s. `BotLegendController` and `RoverController`
- * arrange the leaves into their trees. Stateless apart from scratch: what a bot remembers is its
- * brain.
+ * surviving, choosing and fighting an enemy (and casting), defending its own lane structures,
+ * attacking the lane's next enemy structure and walking. Which enemy it picks is `BotTargeting`'s;
+ * how the bot gets there (A\* round obstacles, footprint edges, detours) is `BotMovement`'s;
+ * following the lane is `BotLaneLeaves`'. `BotLegendController` and `RoverController` arrange the
+ * leaves into their trees. Stateless apart from scratch: what a bot remembers is its brain.
  */
 export class BotLeaves {
-  private readonly scorers = new Map<string, UtilityScorer<'closeness' | 'weakness'>>();
-  private readonly anchor: MutableVec2 = { x: 0, y: 0 };
-  private readonly forward: MutableVec2 = { x: 0, y: 0 };
   private readonly movement = new BotMovement();
-  private readonly reach = new ReachQuery();
+  private readonly targeting = new BotTargeting();
 
-  /** @param content - Difficulties and retreat points; the leaves hold no numbers. */
+  /**
+   * @param content - The difficulties, the retreat points and the bots' queries (`readiness`,
+   *   `lineOfFire`, `reach`); the leaves hold no numbers.
+   */
   public constructor(private readonly content: BotLegendControllerContent) {}
 
   /** Whether `profileId` names one of the injected difficulties. */
@@ -120,25 +116,14 @@ export class BotLeaves {
     return this.moveTo(turn, best.position);
   }
 
-  /**
-   * Picks the enemy in `engageRadius` the utility scorer likes best: an enemy unit, or a camp mob
-   * attacking the bot (DEC-166; it never farms a camp that leaves it alone).
-   */
+  /** Picks the enemy in `engageRadius` to fight (`BotTargeting.findEnemy`). */
   public findEnemy(turn: BotTurn): boolean {
-    const { state, id, team, position, difficulty, perception } = turn;
-    const enemies = perception.unitsWithin(position, difficulty.engageRadius, {
-      hostileTo: team,
-      neutralAttackersOf: id,
-      aliveOnly: true,
-    });
-    turn.enemy = this.scorerFor(difficulty).best(enemies, (enemy) => {
-      const at = BotMovement.positionOf(state, enemy) ?? position;
-      return {
-        closeness: closeness(sqrt(BotMovement.gapSquared(position, at)), difficulty.engageRadius),
-        weakness: weakness(state.entities.healthFractionOf(enemy) ?? 1),
-      };
-    });
-    return turn.enemy !== null;
+    return this.targeting.findEnemy(turn);
+  }
+
+  /** Picks an enemy attacking the bot's own structures on `lane` (`BotTargeting.findDefence`). */
+  public findDefence(turn: BotTurn, lane: string): boolean {
+    return this.targeting.findDefence(turn, lane);
   }
 
   /**
@@ -158,7 +143,7 @@ export class BotLeaves {
     const isHolding = BotLeaves.attackAndHold(
       turn,
       enemy,
-      this.reach.isInReach(state.entities, id, enemy),
+      this.content.reach.isInReach(state.entities, id, enemy),
       this.content.lineOfFire.isClear(state, id, enemy),
     );
     this.mayCast(turn, enemy, at);
@@ -212,49 +197,13 @@ export class BotLeaves {
     const isHolding = BotLeaves.attackAndHold(
       turn,
       objective.id,
-      this.reach.isInReach(state.entities, id, objective.id),
+      this.content.reach.isInReach(state.entities, id, objective.id),
       this.content.lineOfFire.isClear(state, id, objective.id),
     );
     if (isHolding || BotMovement.goRound(turn)) {
       return 'running';
     }
     return this.movement.closeIn(turn, objective, objective.radius);
-  }
-
-  /** Finds the anchor of the most advanced allied horde on `lane`. */
-  public findHorde(turn: BotTurn, lane: string): boolean {
-    const { state, team } = turn;
-    const routes = state.world?.routes ?? null;
-    let lead = -1;
-    state.hordes.forEach((horde) => {
-      // The progress is all that is read, so which of two equal hordes wins does not matter.
-      if (horde.team === team && horde.lane === lane && horde.progress > lead) {
-        lead = horde.progress;
-      }
-    });
-    if (routes === null || lead < 0) {
-      return false;
-    }
-    routes.pose(lane, team, lead, this.anchor, this.forward);
-    turn.destination = { x: this.anchor.x, y: this.anchor.y };
-    return true;
-  }
-
-  /** Finds the nearest point of `lane` to `point` (the lane corridor, 11 §4.2). */
-  public findLanePoint(turn: BotTurn, lane: string, point: Vec2): boolean {
-    const routes = turn.state.world?.routes ?? null;
-    if (routes === null || lane === '') {
-      return false;
-    }
-    routes.pose(
-      lane,
-      turn.team,
-      routes.distanceAlong(lane, turn.team, point),
-      this.anchor,
-      this.forward,
-    );
-    turn.destination = { x: this.anchor.x, y: this.anchor.y };
-    return true;
   }
 
   /**
@@ -313,15 +262,6 @@ export class BotLeaves {
     turn.next = { ...turn.next, nextCastTick: turn.state.tick + castIntervalTicks };
   }
 
-  private scorerFor(difficulty: BotDifficultyDefinition): UtilityScorer<'closeness' | 'weakness'> {
-    let scorer = this.scorers.get(difficulty.id);
-    if (scorer === undefined) {
-      scorer = new UtilityScorer(difficulty.utilityWeights);
-      this.scorers.set(difficulty.id, scorer);
-    }
-    return scorer;
-  }
-
   /**
    * A bot's memory from its brain; anything it does not hold reads as a fresh bot's. A target it
    * may no longer pick (dead, removed or Veiled, DEC-266) reads as none, so a later fight with it
@@ -341,6 +281,7 @@ export class BotLeaves {
       pathGoalY: typeof memory.pathGoalY === 'number' ? memory.pathGoalY : null,
       pathStepX: typeof memory.pathStepX === 'number' ? memory.pathStepX : null,
       pathStepY: typeof memory.pathStepY === 'number' ? memory.pathStepY : null,
+      pathVersion: typeof memory.pathVersion === 'number' ? memory.pathVersion : null,
     };
   }
 }

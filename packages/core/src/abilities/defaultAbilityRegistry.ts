@@ -12,6 +12,7 @@ import { ExecuteEffect } from './effects/ExecuteEffect';
 import { KnockbackEffect } from './effects/KnockbackEffect';
 import { ProjectileEffect } from './effects/ProjectileEffect';
 import { SummonEffect } from './effects/SummonEffect';
+import { SwapWeaponEffect } from './effects/SwapWeaponEffect';
 import { MinLevelRestriction } from './restrictions/MinLevelRestriction';
 import { CircleShape } from './shapes/CircleShape';
 import { ConeShape } from './shapes/ConeShape';
@@ -53,6 +54,7 @@ export const createDefaultAbilityRegistry = (
   registry.registerEffect(new KnockbackEffect(knockback));
   registry.registerEffect(new DashEffect());
   registry.registerEffect(new BuffEffect(statuses));
+  registry.registerEffect(new SwapWeaponEffect());
   registry.registerEffect(new ProjectileEffect(projectiles));
   registry.registerEffect(new SummonEffect(bodies, knockback.impactDamage));
   registry.registerEffect(new ExecuteEffect());

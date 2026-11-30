@@ -3,10 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { Abilities } from '../components/Abilities';
 import type { CastInProgress } from '../components/Abilities.types';
 import { Aether } from '../components/Aether';
+import { BossMoveCast } from '../components/BossMoveCast';
 import { Capturable } from '../components/Capturable';
 import { CathedralGemState } from '../components/CathedralGemState';
 import { Collider } from '../components/Collider';
 import { Health } from '../components/Health';
+import { Loadout } from '../components/Loadout';
+import { Jump } from '../components/Jump';
+import { MapFeatureLink } from '../components/MapFeatureLink';
 import { Movement } from '../components/Movement';
 import { ChaseWatch } from '../components/ChaseWatch';
 import { Combat } from '../components/Combat';
@@ -14,6 +18,7 @@ import { CombatClock } from '../components/CombatClock';
 import { LastEnemyHit } from '../components/LastEnemyHit';
 import { ProjectileFlight } from '../components/ProjectileFlight';
 import { ProjectilePayload } from '../components/ProjectilePayload';
+import { LastLegendHits } from '../components/LastLegendHits';
 import { Progression } from '../components/Progression';
 import { StatusEffects } from '../components/StatusEffects';
 import { Summoned } from '../components/Summoned';
@@ -26,6 +31,7 @@ import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { loadStatusEffects } from '../content/status-effects/loadStatusEffects';
 import { CAPTURE_POINT } from '../content/zones/capturePoint';
 import { Entity } from '../entities/Entity';
+import type { Legend } from '../entities/Legend';
 import { CapturePoint } from '../entities/zones/CapturePoint';
 import { SeededRandom } from '../utils/SeededRandom';
 import { fnv1a } from '../utils/fnv1a';
@@ -46,6 +52,25 @@ class Soldier extends Entity {
   }
 }
 
+class Champion extends Entity {
+  public readonly kind = 'champion';
+  public readonly family = 'legend';
+
+  public constructor(
+    id: string,
+    private readonly team: 'light' | 'dark',
+  ) {
+    super(id, 'champion-definition');
+  }
+
+  protected installComponents(): void {
+    this.addComponent(new TeamMembership(this.team));
+  }
+}
+
+/** The attack both of a scout's test weapons carry; the hash reads which one is in hand, not its numbers. */
+const SCOUT_ATTACK = { strategy: 'melee', damage: 1, reach: 1, interval: 1 } as const;
+
 class Scout extends Entity {
   public readonly kind = 'scout';
   public readonly family = 'test';
@@ -57,6 +82,30 @@ class Scout extends Entity {
     this.addComponent(new Vision(10));
     this.addComponent(new Aether(50));
     this.addComponent(new Progression('test'));
+    this.addComponent(
+      new Loadout(
+        { weaponId: 'test-talons', attacks: { basic: SCOUT_ATTACK } },
+        { weaponId: 'test-bow', attacks: { basic: SCOUT_ATTACK } },
+      ),
+    );
+  }
+}
+
+/** A unit with momentum (as the Sentinel's Wrecking Run, DEC-307), which keeps the walls it touched. */
+class Runner extends Entity {
+  public readonly kind = 'runner';
+  public readonly family = 'test';
+
+  protected installComponents(): void {
+    this.addComponent(new Transform({ x: 3, y: 4 }, 0.5));
+    this.addComponent(
+      new Movement({
+        maxSpeed: 2,
+        acceleration: 0.5,
+        mass: 1,
+        momentum: { walkSpeed: 1, rampDuration: 10, grip: 0.5 },
+      }),
+    );
   }
 }
 
@@ -228,6 +277,29 @@ describe('StateHasher', () => {
     expect(hasher.hash(state)).toBe(empty);
   });
 
+  it('hashes a passive only while it is due (05 §7, DEC-330)', () => {
+    const kit = {
+      abilities: ['slam', 'rip-and-tear', 'shield-wall'],
+      ultimate: 'berserk',
+    } as const;
+    const { state: plain, soldier: none } = stateWithSoldier();
+    none.addComponent(new Abilities(kit));
+    const { state, soldier } = stateWithSoldier();
+    const bar = new Abilities(kit, 'necromancy');
+    soldier.addComponent(bar);
+    const without = hasher.hash(plain);
+
+    const due = hasher.hash(state);
+    bar.takeDuePassive();
+    const putOn = hasher.hash(state);
+    bar.rearmPassive();
+
+    expect(due).not.toBe(without);
+    // Put on, the bar hashes as one with no passive: the golden replays stay valid.
+    expect(putOn).toBe(without);
+    expect(hasher.hash(state)).toBe(due);
+  });
+
   it('hashes a cast in progress only while one waits, then each of its fields (05 §4)', () => {
     const { state, soldier } = stateWithSoldier();
     const bar = new Abilities({
@@ -318,6 +390,7 @@ describe('StateHasher', () => {
       new ProjectilePayload({
         ownerId,
         team: 'light',
+        ownerLevel: 1,
         source: { attackerId: ownerId, kind: 'weapon', definitionId: weaponId },
         targetId,
         impact: { kind: 'weapon', attack: SHOT_ATTACK },
@@ -346,6 +419,7 @@ describe('StateHasher', () => {
         new ProjectilePayload({
           ownerId: 'a',
           team: 'light',
+          ownerLevel: 1,
           source: { attackerId: 'a', kind: 'ability', definitionId: 'hamstring' },
           targetId: null,
           impact: {
@@ -372,6 +446,7 @@ describe('StateHasher', () => {
       new ProjectilePayload({
         ownerId: 'a',
         team: 'light',
+        ownerLevel: 1,
         source: { attackerId: 'a', kind: 'weapon', definitionId: 'magus-staff' },
         targetId: 't',
         impact: { kind: 'weapon', attack: SHOT_ATTACK },
@@ -391,6 +466,116 @@ describe('StateHasher', () => {
     expect(later).not.toBe(ending);
   });
 
+  it("changes with a shot's range and where it slows, which an arc shot cuts to its aim point (DEC-342)", () => {
+    const hashWith = (range: number, slowFrom: number, shortenTo?: number): number => {
+      const { state, soldier } = stateWithSoldier();
+      soldier.addComponent(
+        new ProjectilePayload({
+          ownerId: 'a',
+          team: 'light',
+          ownerLevel: 1,
+          source: { attackerId: 'a', kind: 'weapon', definitionId: 'magus-staff' },
+          targetId: null,
+          impact: { kind: 'weapon', attack: SHOT_ATTACK },
+          origin: { x: 1, y: 0 },
+        }),
+      );
+      const flight = new ProjectileFlight(range, slowFrom, 5, true);
+      if (shortenTo !== undefined) flight.shortenTo(shortenTo);
+      soldier.addComponent(flight);
+      return hasher.hash(state);
+    };
+    const base = hashWith(100, 80);
+
+    expect(hashWith(100, 80)).toBe(base);
+    expect(hashWith(100, 60)).not.toBe(base);
+    expect(hashWith(100, 80, 90)).not.toBe(base);
+    // Cut below where it slows, both change: the same as a shot authored that way.
+    expect(hashWith(100, 80, 50)).toBe(hashWith(50, 50));
+  });
+
+  it('hashes an unlit shot as before shots could catch fire: only a lit shot adds a field (HC-Q89, DEC-345)', () => {
+    const { state, soldier } = stateWithSoldier();
+    soldier.addComponent(
+      new ProjectilePayload({
+        ownerId: 'a',
+        team: 'light',
+        ownerLevel: 1,
+        source: { attackerId: 'a', kind: 'weapon', definitionId: 'bow' },
+        targetId: null,
+        impact: { kind: 'weapon', attack: SHOT_ATTACK },
+        origin: { x: 1, y: 0 },
+      }),
+    );
+    soldier.addComponent(
+      new ProjectileFlight(100, 80, 5, false, [
+        { kind: 'debuff', statusId: 'burn', shape: { kind: 'hit' } },
+      ]),
+    );
+    // The soldier's fields, then the shot's as `StateHasher` hashed them before DEC-345.
+    const legacy = [
+      state.tick,
+      state.match.phase,
+      state.rng.getState(),
+      [
+        [
+          soldier.id,
+          soldier.kind,
+          soldier.definitionId,
+          'light',
+          [3, 4, 0.5],
+          [100, 100],
+          [0, 0, 0],
+          ['projectile', 'a', null, 'weapon', 'bow', 1, 0, -1, 100, 80],
+        ],
+      ],
+    ];
+
+    expect(hasher.hash(state)).toBe(fnv1a(JSON.stringify(legacy)));
+  });
+
+  it('changes when a shot catches fire (HC-Q89, DEC-345)', () => {
+    const { state, soldier } = stateWithSoldier();
+    soldier.addComponent(
+      new ProjectilePayload({
+        ownerId: 'a',
+        team: 'light',
+        ownerLevel: 1,
+        source: { attackerId: 'a', kind: 'weapon', definitionId: 'obsidian-bow' },
+        targetId: null,
+        impact: { kind: 'weapon', attack: SHOT_ATTACK },
+        origin: { x: 1, y: 0 },
+      }),
+    );
+    const flight = new ProjectileFlight(100, 80, 5, false, [
+      { kind: 'debuff', statusId: 'burn', shape: { kind: 'hit' } },
+    ]);
+    soldier.addComponent(flight);
+    const unlit = hasher.hash(state);
+
+    flight.light();
+
+    expect(hasher.hash(state)).not.toBe(unlit);
+  });
+
+  it('hashes the walls a unit with momentum touched only while it has some, then each normal', () => {
+    const state = new GameState(createDefaultGameConfig(), 1);
+    const runner = new Runner('entity-1', 'runner-definition');
+    runner.spawn({});
+    state.entities.add(runner);
+    const movement = runner.getComponent(Movement);
+    const before = hasher.hash(state);
+
+    movement.hitBlock([{ x: -1, y: 0 }]);
+    const walled = hasher.hash(state);
+    movement.hitBlock([{ x: 0, y: -1 }]);
+    const walledElsewhere = hasher.hash(state);
+    movement.hitBlock([]);
+
+    expect(new Set([before, walled, walledElsewhere]).size).toBe(3);
+    expect(hasher.hash(state)).toBe(before);
+  });
+
   it('adds a speed limit only once one is set, so an entity without one hashes as before', () => {
     const { state, soldier } = stateWithSoldier();
     const movement = soldier.getComponent(Movement);
@@ -403,6 +588,42 @@ describe('StateHasher', () => {
     expect(limited).not.toBe(before);
     expect(hasher.hash(state)).not.toBe(limited);
     expect(hasher.hash(stateWithSoldier().state)).toBe(before);
+  });
+
+  it('changes while a push waits, and is back to before once the step uses it up', () => {
+    const { state, soldier } = stateWithSoldier();
+    const before = hasher.hash(state);
+    const movement = soldier.getComponent(Movement);
+
+    movement.pushBy({ x: 1, y: 0 });
+    expect(hasher.hash(state)).not.toBe(before);
+    movement.takeStep();
+    expect(hasher.hash(state)).toBe(before);
+  });
+
+  it('changes when a boss starts a move, with its move and landing tick, and again when it lands', () => {
+    const { state, soldier } = stateWithSoldier();
+    const before = hasher.hash(state);
+
+    state.entities.beginBossMove(soldier.id, 'slam', 10);
+    const waiting = hasher.hash(state);
+    expect(waiting).not.toBe(before);
+    state.entities.beginBossMove(soldier.id, 'sweep', 10);
+    expect(hasher.hash(state)).not.toBe(waiting);
+    state.entities.beginBossMove(soldier.id, 'slam', 11);
+    expect(hasher.hash(state)).not.toBe(waiting);
+    state.entities.beginBossMove(soldier.id, 'slam', 10);
+    expect(hasher.hash(state)).toBe(waiting);
+    soldier.getComponent(BossMoveCast).clear();
+    expect(hasher.hash(state)).not.toBe(waiting);
+  });
+
+  it('hashes an entity the same with or without a map-feature link: setup the replay carries (DEC-231)', () => {
+    const { state: plain } = stateWithSoldier();
+    const { state: linked, soldier } = stateWithSoldier();
+    soldier.addComponent(new MapFeatureLink('light-stronghold'));
+
+    expect(hasher.hash(linked)).toBe(hasher.hash(plain));
   });
 
   it('changes when only a granted minion level differs, the level capped (DEC-258)', () => {
@@ -430,6 +651,21 @@ describe('StateHasher', () => {
     expect(hashGrantedBy('zone-1')).not.toBe(hashGrantedBy('zone-2'));
   });
 
+  it('hashes the weapon in hand only while the second one is, so a run that never swaps hashes as before (DEC-303)', () => {
+    const state = new GameState(createDefaultGameConfig(), 1);
+    const scout = new Scout('entity-1', 'scout-definition');
+    scout.spawn({});
+    state.entities.add(scout);
+    const before = hasher.hash(state);
+
+    scout.getComponent(Loadout).swap();
+    const swapped = hasher.hash(state);
+    scout.getComponent(Loadout).swap();
+
+    expect(swapped).not.toBe(before);
+    expect(hasher.hash(state)).toBe(before);
+  });
+
   it('changes when an entity turns, and changes back when it turns back (DEC-192)', () => {
     const { state, soldier } = stateWithSoldier();
     const before = hasher.hash(state);
@@ -451,7 +687,7 @@ describe('StateHasher', () => {
     soldier.addComponent(watch);
     const watched = hasher.hash(state);
 
-    watch.headFor(5, 6, 2, 0);
+    watch.headFor(5, 6, 2, 0, 0);
 
     expect(watched).not.toBe(bare);
     expect(hasher.hash(state)).not.toBe(watched);
@@ -471,6 +707,32 @@ describe('StateHasher', () => {
     expect(clocked).not.toBe(bare);
     expect(dealt).not.toBe(clocked);
     expect(hasher.hash(state)).not.toBe(dealt);
+  });
+
+  it('changes once the gem erupts, and not before', () => {
+    const { state } = stateWithSoldier();
+    const before = hasher.hash(state);
+    expect(hasher.hash(state)).toBe(before);
+
+    state.match.eruptGem('greater-boss');
+
+    expect(hasher.hash(state)).not.toBe(before);
+  });
+
+  it('changes with a last enemy hit and with each of its fields (DEC-346)', () => {
+    const { state, soldier } = stateWithSoldier();
+    const bare = hasher.hash(state);
+    const last = new LastEnemyHit('entity-7', 5);
+    soldier.addComponent(last);
+    const hit = hasher.hash(state);
+    last.record('entity-8', 5);
+    const byAnother = hasher.hash(state);
+
+    last.record('entity-8', 6);
+
+    expect(hit).not.toBe(bare);
+    expect(byAnother).not.toBe(hit);
+    expect(hasher.hash(state)).not.toBe(byAnother);
   });
 
   it('hashes an aim point only while one is set, and tells aim points apart (DEC-184)', () => {
@@ -565,20 +827,63 @@ describe('StateHasher', () => {
     expect(hasher.hash(state)).toBe(before);
   });
 
-  it('changes with a last enemy hit and with each of its fields (DEC-346)', () => {
+  it("changes with a team's last Legend hitter, with which Legend, and with each team (DEC-416)", () => {
     const { state, soldier } = stateWithSoldier();
     const bare = hasher.hash(state);
-    const last = new LastEnemyHit('entity-7', 5);
-    soldier.addComponent(last);
-    const hit = hasher.hash(state);
-    last.record('entity-8', 5);
+    const hits = new LastLegendHits();
+    soldier.addComponent(hits);
+    hits.record('light', 'entity-7');
+    const light = hasher.hash(state);
+    hits.record('light', 'entity-8');
     const byAnother = hasher.hash(state);
 
-    last.record('entity-8', 6);
+    hits.record('dark', 'entity-9');
 
-    expect(hit).not.toBe(bare);
-    expect(byAnother).not.toBe(hit);
+    expect(light).not.toBe(bare);
+    expect(byAnother).not.toBe(light);
     expect(hasher.hash(state)).not.toBe(byAnother);
+  });
+
+  it('changes when only the levels a waiting Legend is owed differ (DEC-371 E8a)', () => {
+    // A flat share's XP is unbounded, so its `levels` alone tells two owed shares apart.
+    const owedLevels = (levels: number): number => {
+      const state = new GameState(createDefaultGameConfig(), 1);
+      const soldier = new Soldier('entity-1', 'soldier-definition');
+      soldier.spawn({});
+      state.respawns.add(soldier as unknown as Legend, 'light', 300);
+      state.respawns.owe(soldier.id, {
+        cause: 'team-kill',
+        victimId: 'entity-8',
+        victimTeam: 'neutral',
+        xp: Number.POSITIVE_INFINITY,
+        levels,
+      });
+      return hasher.hash(state);
+    };
+
+    expect(owedLevels(5)).not.toBe(owedLevels(2.5));
+  });
+
+  it('hashes a jump only while its key is held or it flies, then with each field (DEC-390)', () => {
+    const { state, soldier } = stateWithSoldier();
+    const bare = hasher.hash(state);
+    const jump = new Jump();
+    soldier.addComponent(jump);
+    const grounded = hasher.hash(state);
+    jump.hold(true);
+    const held = hasher.hash(state);
+    jump.takeOff({ x: 1, y: 0 });
+    const flying = hasher.hash(state);
+    jump.advance({ airTicks: 5, peakHeight: 1 });
+    const higher = hasher.hash(state);
+
+    jump.reset();
+
+    expect(grounded).toBe(bare);
+    expect(held).not.toBe(grounded);
+    expect(flying).not.toBe(held);
+    expect(higher).not.toBe(flying);
+    expect(hasher.hash(state)).toBe(bare);
   });
 
   it('differs between seeds', () => {
@@ -629,6 +934,12 @@ describe('StateHasher', () => {
       'progression',
       (scout) => {
         scout.getComponent(Progression).addXp(1, { id: 'test', cap: 2, xpToNext: [10] });
+      },
+    ],
+    [
+      'the weapon in hand (DEC-303)',
+      (scout) => {
+        scout.getComponent(Loadout).swap();
       },
     ],
   ])('changes when %s changes on an entity that has it', (_, change) => {
@@ -1113,6 +1424,34 @@ describe('StateHasher', () => {
 
       expect(hasher.hash(state)).toBe(none);
       expect(new Set(hashes).size).toBe(5);
+    });
+  });
+
+  describe('Legend hits (DEC-335)', () => {
+    const withHits = (...ticks: readonly number[]): number => {
+      const { state } = stateWithSoldier();
+      for (const entity of [new Champion('light-1', 'light'), new Champion('dark-1', 'dark')]) {
+        entity.spawn({});
+        state.entities.add(entity);
+      }
+      for (const tick of ticks) {
+        while (state.tick < tick) state.advanceTick();
+        state.events.emit('damage-applied', {
+          targetId: 'light-1',
+          amount: 1,
+          absorbed: 0,
+          source: { attackerId: 'dark-1', kind: 'weapon', definitionId: 'sword' },
+        });
+      }
+      while (state.tick < 10) state.advanceTick();
+      return hasher.hash(state);
+    };
+
+    it('hashes a recorded Legend hit, and the tick of it', () => {
+      const hashes = [withHits(), withHits(5), withHits(6)];
+
+      expect(new Set(hashes).size).toBe(3);
+      expect(withHits(5)).toBe(withHits(5));
     });
   });
 });

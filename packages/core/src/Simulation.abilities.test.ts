@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { abilityMatch } from './abilities/__fixtures__/abilityMatch';
 import { TEST_KIT, unitsWithWarriorKit } from './abilities/__fixtures__/casterState';
 import {
+  shippedOnHitEffects,
   shippedRegistryWithUnbuilt,
-  statusOnHitEffects,
   testAbilityRegistry,
 } from './abilities/__fixtures__/fakeAbilities';
 import { RecordingEffect } from './abilities/__fixtures__/RecordingEffect';
@@ -53,7 +53,7 @@ const castingMatch = (seed = 3) => {
     seed,
     logger: new NullLogger(),
     content: unitsWithWarriorKit(TEST_KIT),
-    abilities: testAbilityRegistry([new RecordingEffect('fake-strike'), ...statusOnHitEffects()]),
+    abilities: testAbilityRegistry([new RecordingEffect('fake-strike'), ...shippedOnHitEffects()]),
   });
   const events: string[] = [];
   sim.on('ability-cast', ({ casterId, abilityId }) => events.push(`cast ${casterId} ${abilityId}`));

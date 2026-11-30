@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { isMinion, MARCHING_ONLY, STRONGHOLDS_ONLY } from '../../__fixtures__/hordeMatches';
+import {
+  isMinion,
+  MARCHING_ONLY,
+  STRONGHOLDS_ONLY,
+  UNARMED_STRUCTURES,
+} from '../../__fixtures__/hordeMatches';
 import { Health } from '../../components/Health';
 import type { GameState } from '../../state/GameState';
 import type { EntitySnapshot } from '../../state/Snapshot.types';
@@ -16,8 +21,9 @@ import { abilityMatch, type ScenarioSpawn } from '../__fixtures__/abilityMatch';
  * for both teams and any attack damages it. A Sentinel keeps at most 2: a 3rd removes the oldest,
  * and a destroyed one frees its place. It stays when the Sentinel is gone. 40 aether, 18 s.
  * The Sentinel stands at (110, 54), between the two-lane map's lane-1 (y 40) and its edge (y 60),
- * away from towers; minions only march (`MARCHING_ONLY`). Aimed east, its wall covers x 112.5 to
- * 113.5 and y 52 to 56.
+ * away from towers; minions only march (`MARCHING_ONLY`) and lane towers do not shoot them
+ * (`UNARMED_STRUCTURES`, DEC-302), so nothing but the walls leaves the match. Aimed east, its wall
+ * covers x 112.5 to 113.5 and y 52 to 56.
  */
 const SENTINEL: ScenarioSpawn = { kind: 'sentinel', team: 'light', at: { x: 110, y: 54 } };
 const EAST = { x: 130, y: 54 };
@@ -32,6 +38,7 @@ const SLACK = 1e-6;
 const wallMatch = (others: readonly ScenarioSpawn[] = []) => {
   const match = abilityMatch([SENTINEL, ...others], {
     content: MARCHING_ONLY,
+    structures: UNARMED_STRUCTURES,
     world: { map: TWO_LANE_MAP, mapObjects: [] },
   });
   const removed: string[] = [];
@@ -208,6 +215,7 @@ describe('Shield Wall (scenario)', () => {
     const build = (spawns: readonly ScenarioSpawn[]) => {
       const built = abilityMatch(spawns, {
         content: MARCHING_ONLY,
+        structures: UNARMED_STRUCTURES,
         world: { map: TWO_LANE_MAP, mapObjects: [] },
       });
       const id = (spawn: ScenarioSpawn): string => built.ids[spawns.indexOf(spawn)] ?? '';

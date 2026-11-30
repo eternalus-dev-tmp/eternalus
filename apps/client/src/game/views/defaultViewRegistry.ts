@@ -1,3 +1,4 @@
+import { AirborneView } from './AirborneView';
 import type { EntityView } from './EntityView.types';
 import { CapturePointView } from './CapturePointView';
 import { CathedralGemView } from './CathedralGemView';
@@ -15,7 +16,8 @@ import { ViewRegistry } from './ViewRegistry';
  * view on purpose: it draws a body's outline (a placed Shield Wall); map objects are scenery.
  *
  * @param onUnknownKind - Told once per kind drawn with the default view.
- * @param legend - The view for Legends, in place of the default `LegendView` (the sprite view).
+ * @param legend - The Legend family's view (the match passes its sprite view from
+ *   `LegendSprites`); the ordinary `LegendView` when left out.
  */
 export const createDefaultViewRegistry = (
   onUnknownKind?: (kind: string) => void,
@@ -24,7 +26,7 @@ export const createDefaultViewRegistry = (
   const defaultView = new DefaultEntityView();
   const registry = new ViewRegistry(defaultView, onUnknownKind);
   registry.registerFamily('obstacle', defaultView);
-  registry.registerFamily('legend', legend ?? new LegendView());
+  registry.registerFamily('legend', new AirborneView(legend ?? new LegendView()));
   registry.registerFamily('mob', new MobView());
   registry.registerKind('light-mob', new MinionView('light'));
   registry.registerKind('medium-mob', new MinionView('medium'));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { loadWeapons } from '../content/weapons/loadWeapons';
 import { NullLogger } from '../diagnostics/NullLogger';
@@ -8,6 +9,8 @@ import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
 import { EntityFactory } from '../entities/EntityFactory';
 import { CombatSystem } from '../systems/CombatSystem';
 import { engagingOn, setUp } from './__fixtures__/minionControllerSetup';
+import { AreaHitQuery } from '../state/AreaHitQuery';
+import { ReachQuery } from '../state/ReachQuery';
 
 /*
  * The owner's HC-Q77 note, end to end: "Player do attack and hit enemy. Enemy hurt. Enemy fight
@@ -18,7 +21,8 @@ import { engagingOn, setUp } from './__fixtures__/minionControllerSetup';
 
 /**
  * A light horde (minions at 50, 56 and 63) and a dark Warrior at 57: 7 from the minion at 50 and
- * 6 from the one at 63, past their 5.4 reach and inside their 8.625 call for help.
+ * 6 from the one at 63, past the `short-reach` 5.4 m reach (the lane minion's reach before DEC-323
+ * (2)) and inside their 8.625 call for help.
  */
 const scene = () => {
   const fixture = setUp();
@@ -36,7 +40,9 @@ const scene = () => {
     progress: 40,
   });
   const combat = new CombatSystem({
-    damage: new DamagePipeline(),
+    areas: new AreaHitQuery(),
+    reach: new ReachQuery(),
+    damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
     factory: new EntityFactory(
       createDefaultEntityRegistry(),
       loadDefaultContent(30),
@@ -57,13 +63,13 @@ describe('LeashBehaviour scenarios: the AI sees aimed hits, and a busy minion fi
   it('a player aims and hits a minion: its idle horde-mate answers, with no lock on the player (DEC-322 (2))', () => {
     const { state, decide, self, mate, player, click } = scene();
     const mateHealth = (): number => state.entities.healthFractionOf(mate) ?? 1;
-    expect(decide(self).commands).toEqual([]);
+    expect(decide(self, {}, 'short-reach').commands).toEqual([]);
 
     click({ x: 56, y: 20 });
 
     expect(mateHealth()).toBeLessThan(1);
     expect(state.entities.attackTargetOf(player)).toBeNull();
-    expect(decide(self).commands).toEqual([
+    expect(decide(self, {}, 'short-reach').commands).toEqual([
       { type: 'attack-target', actorId: self, targetId: player },
     ]);
   });

@@ -34,10 +34,14 @@ export type AbilityRejectReason =
 
 /**
  * Which kind of slot an ability fills (05 §2). `granted`: only a status grants it, for as long as
- * it lasts (the `granted` slot; a kit may not name it). `gadget`, `default-action` and `passive`
- * join when the first ability of that kind is built.
+ * it lasts (the `granted` slot; a kit may not name it). `passive`: a Legend spec's `passiveId`
+ * or a class's `defaultPassiveId` names it (`passiveOf`); it is on no bar slot and is never cast,
+ * and its steps run when the Legend spawns and again after each reset (`LegendReset`: a respawn
+ * or a Duel round; 05 §7). `gadget`: an artifact (05 §11) on `gadget-1` or `gadget-2`, named by a
+ * Legend spec's `artifacts`.
+ * `default-action` joins when the first ability of that kind is built.
  */
-type AbilitySlotKind = 'ability' | 'ultimate' | 'granted';
+type AbilitySlotKind = 'ability' | 'ultimate' | 'granted' | 'passive' | 'gadget';
 
 /**
  * How a cast is aimed (05 §2): `self` acts around the caster; `directional` follows the aim vector
@@ -190,6 +194,12 @@ type AuthoredDashSpec = {
 export type DashSpec = InTicks<AuthoredDashSpec>;
 
 /**
+ * Puts the caster's other weapon in its hand (DEC-303: the Zealot's talons and bow): the weapons
+ * are the caster's `Loadout`, so the step has no fields.
+ */
+export type SwapWeaponSpec = { readonly kind: 'swap-weapon' };
+
+/**
  * Throws a shot along the cast's direction (05 §3 `ProjectileEffect`). `projectileId` names its
  * flight (speed, width, range: the `ProjectileDefinition`, one place for them, as a weapon's shot,
  * DEC-314 (5)); `onHit` runs on the first enemy body it touches (the `hit` shape). Seconds as
@@ -225,6 +235,7 @@ export type AuthoredEffectSpec =
   | AuthoredShapedEffectSpec
   | AuthoredDashSpec
   | AuthoredBuffSpec
+  | SwapWeaponSpec
   | AuthoredProjectileSpec
   | SummonSpec;
 
@@ -270,6 +281,11 @@ export type AbilityBase = {
   readonly restrictions: readonly AbilityRestrictionSpec[];
   /** Per-level growth of a spec field, e.g. `{ amount: { perLevel: 0.04 } }` (05 §2, §13). */
   readonly scaling: Readonly<Record<string, { readonly perLevel: number }>>;
+  /**
+   * Whether a bot may cast it; absent means it may. `false` for an ability the bots leave alone:
+   * the Zealot's Weapon Swap, so bots keep the talons (`INBOX.md` HC-Q83, option A).
+   */
+  readonly canBotCast?: boolean;
 };
 
 /** An ability as authored whose effect steps are `Step`: times in seconds. */

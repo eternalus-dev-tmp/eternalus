@@ -67,7 +67,7 @@ describe('Obstacle', () => {
     });
 
     expect(wall.getComponent(Transform).facing).toEqual({ x: 0, y: -1 });
-    expect(wall.getComponent(Footprint).isWalkOn).toBe(false);
+    expect(wall.getComponent(Footprint).walkOn).toEqual([]);
     expect(wall.getComponent(Footprint).polygons).toEqual([
       [
         { x: 8, y: 10.5 },

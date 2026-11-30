@@ -14,9 +14,9 @@ import { isCollisionMover } from './isCollisionMover';
  * Puts a summoned body into the match through the match's one `EntityFactory` (architecture 05 §3
  * `summon`): the definition at the placement, facing its way, with its owner (`Summoned`, added
  * before the body joins the store), added to the store and announced (`entity-spawned`, on its
- * team or `neutral`). A body with a solid outline (`Footprint`, not
- * walk-on: a Shield Wall) becomes a wall at once (`GameState.walls`), and every unit its outline
- * overlaps is pushed out of the walls by the match's one push-out rule
+ * team or `neutral`). The solid polygons of a body's outline (`Footprint.solid`, not
+ * walk-on: a Shield Wall) become a wall at once (`GameState.walls`), and every unit they
+ * overlap is pushed out of the walls by the match's one push-out rule
  * (`GameState.collisions.pushOut`, which `BodySizeSystem` also uses; DEC-363), so no unit starts a
  * move inside a wall (`CollisionResolver`'s precondition), with one exception. The push never
  * moves a unit into a map object or another wall, and it does not search for free ground (at
@@ -50,9 +50,9 @@ export class EntitySummoner implements Summoner {
     state.entities.add(body);
     const outline = body.findComponent(Footprint);
     let pinnedIds: readonly EntityId[] = [];
-    if (outline !== undefined && !outline.isWalkOn && state.walls !== null) {
-      state.walls.add(body.id, outline.polygons);
-      pinnedIds = EntitySummoner.pushOut(state, outline.polygons);
+    if (outline !== undefined && outline.solid.length > 0 && state.walls !== null) {
+      state.walls.add(body.id, outline.solid);
+      pinnedIds = EntitySummoner.pushOut(state, outline.solid);
     }
     const team = body.findComponent(TeamMembership)?.team ?? 'neutral';
     state.events.emit('entity-spawned', { entityId: body.id, kind, team });

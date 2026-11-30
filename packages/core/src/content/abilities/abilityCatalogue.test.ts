@@ -1,21 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
+import { ARTIFACTS } from '../artifacts/artifactCatalogue';
 import { LEGEND_CLASSES } from '../legends/legendCatalogue';
 import { STATUS_EFFECTS } from '../status-effects/statusEffectCatalogue';
 import { ABILITIES } from './abilityCatalogue';
 import type { AuthoredAbility, AuthoredEffectSpec } from './AbilityDefinition.types';
 import { loadAbilities } from './loadAbilities';
 
-/** Cost and cooldown of the three abilities with no effects yet: balancing.md "Aether costs and cooldowns" (0 / 0 for an ultimate: the meter gates it). */
+/** Cost and cooldown of the abilities with no effects yet: balancing.md "Aether costs and cooldowns" (0 / 0 for an ultimate: the meter gates it; 0 / 0 for a passive: it is never cast). */
 const UNBUILT = {
+  'wrecking-run': { cooldownSeconds: 0, aetherCost: 0, slot: 'passive' },
   sanctuary: { cooldownSeconds: 22, aetherCost: 60, slot: 'ability' },
   imbue: { cooldownSeconds: 20, aetherCost: 45, slot: 'ability' },
   'death-ray': { cooldownSeconds: 0, aetherCost: 0, slot: 'ultimate' },
 } as const;
 
 /**
- * Every effect kind the framework builds (05 §3): PR 1's, Fury's `buff`, Hamstring's `projectile`,
- * Shield Wall's `summon`, Rip & Tear's `execute`; a new kind is added here with its effect class.
+ * Every effect kind the framework builds (05 §3): PR 1's, Fury's `buff`, the Zealot's `swap-weapon`,
+ * Hamstring's `projectile`, Shield Wall's `summon`, Rip & Tear's `execute`; a new kind is added
+ * here with its effect class.
  */
 const BUILT_EFFECT_KINDS = [
   'damage',
@@ -23,13 +26,14 @@ const BUILT_EFFECT_KINDS = [
   'dash',
   'knockback',
   'buff',
+  'swap-weapon',
   'projectile',
   'summon',
   'execute',
 ];
 
 describe('ABILITIES', () => {
-  it('lists the twelve kit abilities in class order, abilities before the ultimate, then what the ultimate grants', () => {
+  it('lists the twelve kit abilities in class order, abilities before the ultimate, then the passives, then what the ultimate grants, then the artifacts', () => {
     expect(ABILITIES.ids).toEqual([
       'blade-runner',
       'veil',
@@ -40,10 +44,14 @@ describe('ABILITIES', () => {
       'rip-and-tear',
       'shield-wall',
       'berserk',
+      'wrecking-run',
       'shockwave',
       'sanctuary',
       'imbue',
       'death-ray',
+      'erudition',
+      'necromancy',
+      'weapon-swap',
     ]);
   });
 
@@ -148,7 +156,7 @@ describe('ABILITIES', () => {
     expect(['blade-runner', 'slam', 'shockwave'].map(structureMultiplierOf)).toEqual([0.3, 2, 1]);
   });
 
-  it('prices the five abilities not built yet from balancing.md and gives them no effects', () => {
+  it('prices the abilities not built yet from balancing.md and gives them no effects; Wrecking Run has none (its movement is the class momentum)', () => {
     const unbuilt = ABILITIES.all().filter((ability) => ability.effects.length === 0);
 
     expect(unbuilt.map((ability) => ability.id)).toEqual(Object.keys(UNBUILT));
@@ -191,14 +199,51 @@ describe('ABILITIES', () => {
     }
   });
 
-  it("puts every kit ability in its class's pool and every pool entry in the catalogue", () => {
-    for (const legend of LEGEND_CLASSES.all()) {
-      const ofClass = ABILITIES.all()
-        .filter((ability) => ability.classId === legend.id && ability.slot !== 'granted')
+  it("puts every kit ability in its class's pool, every passive in its passive options, and every entry of both in the catalogue; artifacts are in no pool (05 §11)", () => {
+    const idsOf = (classId: string, isPassive: boolean): string[] =>
+      ABILITIES.all()
+        .filter(
+          (ability) =>
+            ability.classId === classId &&
+            ability.slot !== 'granted' &&
+            ability.slot !== 'gadget' &&
+            (ability.slot === 'passive') === isPassive,
+        )
         .map((ability) => ability.id);
 
-      expect(legend.abilityPool).toEqual(ofClass);
+    for (const legend of LEGEND_CLASSES.all()) {
+      expect(legend.abilityPool).toEqual(idsOf(legend.id, false));
+      expect(legend.passiveOptions).toEqual(idsOf(legend.id, true));
     }
+  });
+
+  it('gives the Magus passives the numbers the owner chose (DEC-330) as permanent statuses put on at spawn', () => {
+    for (const id of ['erudition', 'necromancy']) {
+      expect(ABILITIES.get(id)).toMatchObject({
+        classId: 'magus',
+        slot: 'passive',
+        aetherCost: 0,
+        cooldownSeconds: 0,
+        targeting: { kind: 'self' },
+        effects: [{ kind: 'buff', statusId: id }],
+      });
+      expect(STATUS_EFFECTS.get(id)).toMatchObject({ durationSeconds: null, polarity: 'buff' });
+    }
+    expect(STATUS_EFFECTS.get('erudition').modifiers).toEqual([
+      { stat: 'abilityDuration', op: 'mul', value: 1.2 },
+      { stat: 'abilityPotency', op: 'mul', value: 1.1 },
+      { stat: 'ultimateGain', op: 'mul', value: 1.25 },
+    ]);
+    expect(STATUS_EFFECTS.get('necromancy').modifiers).toEqual([
+      { stat: 'damageDealt', op: 'mul', value: 1.3, byLostHealth: { fullAt: 0.15 } },
+      { stat: 'damageTaken', op: 'mul', value: 0.85, byLostHealth: { fullAt: 0.15 } },
+    ]);
+  });
+
+  it('takes every gadget from the artifact catalogue, so each artifact is authored in content/artifacts/ (17 R10)', () => {
+    const gadgets = ABILITIES.all().filter((ability) => ability.slot === 'gadget');
+
+    expect(gadgets.map(({ id }) => id)).toEqual(ARTIFACTS.map(({ id }) => id));
   });
 
   it('leaves a granted ability out of every pool: only a status grants it (DEC-270)', () => {

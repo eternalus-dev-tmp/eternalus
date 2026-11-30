@@ -50,4 +50,10 @@ export type DuelProgressionRules = {
    * other abilities start ready, as everywhere (no cooldown before a cast).
    */
   readonly ultimateStartCharge: number;
+  /**
+   * Whether anything earns match XP (DEC-380 (1)): `false` in a Duel, so no kill, destroyed
+   * structure, cleared camp, cleared checkpoint set or respawn pays any. Profile XP, once built, is
+   * apart from this.
+   */
+  readonly hasMatchXp: boolean;
 };

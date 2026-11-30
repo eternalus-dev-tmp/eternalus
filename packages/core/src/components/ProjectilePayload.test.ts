@@ -18,6 +18,7 @@ describe('ProjectilePayload', () => {
     const payload = new ProjectilePayload({
       ownerId: 'entity-1',
       team: 'light',
+      ownerLevel: 1,
       source: { attackerId: 'entity-1', kind: 'weapon', definitionId: 'magus-staff' },
       targetId: 'entity-2',
       impact: { kind: 'weapon', attack: ATTACK },
@@ -32,11 +33,31 @@ describe('ProjectilePayload', () => {
     expect(payload.impact).toEqual({ kind: 'weapon', attack: ATTACK });
   });
 
+  it("names its blast radius from its attack's splash, and null for a shot with no blast (DEC-342)", () => {
+    const payloadOf = (attack: RangedAttack) =>
+      new ProjectilePayload({
+        ownerId: 'tower',
+        team: 'light',
+        ownerLevel: 1,
+        source: { attackerId: 'tower', kind: 'weapon', definitionId: 'spawner-tower' },
+        targetId: null,
+        impact: { kind: 'weapon', attack },
+        origin: { x: 0, y: 0 },
+      });
+    const splash = { radius: 3, edgeMultiplier: 0.5 };
+
+    expect(payloadOf({ ...ATTACK, projectile: { ...ATTACK.projectile, splash } }).blastRadius).toBe(
+      3,
+    );
+    expect(payloadOf(ATTACK).blastRadius).toBeNull();
+  });
+
   it('lists its hashed fields in a fixed order; an ability shot adds its cast level', () => {
     const shot = (impact: ProjectilePayloadData['impact']): ProjectilePayload =>
       new ProjectilePayload({
         ownerId: 'entity-1',
         team: 'light',
+        ownerLevel: 1,
         source: { attackerId: 'entity-1', kind: impact.kind, definitionId: 'source-1' },
         targetId: 'entity-2',
         impact,

@@ -63,6 +63,7 @@ describe('ProjectileEffect', () => {
         payload: {
           ownerId: caster.id,
           team: 'light',
+          ownerLevel: 3,
           source: { attackerId: caster.id, kind: 'ability', definitionId: 'test-cast' },
           targetId: null,
           impact: {

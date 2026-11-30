@@ -1,5 +1,6 @@
 import { ChaseWatch } from '../components/ChaseWatch';
 import { Combat } from '../components/Combat';
+import { CombatHitbox } from '../components/CombatHitbox';
 import { Deploying } from '../components/Deploying';
 import { Movement } from '../components/Movement';
 import { StatusEffects } from '../components/StatusEffects';
@@ -15,12 +16,12 @@ import type { LaneFlowFields } from '../map/LaneFlowFields';
 import type { WorldMap } from '../map/WorldMap';
 import { formationSlot } from '../state/formationSlot';
 import { guardOutward } from '../state/guardOutward';
-import { ReachQuery } from '../state/ReachQuery';
+import type { ReachQuery } from '../state/ReachQuery';
 import type { SpaceQuery } from '../state/SpaceQuery.types';
 import { isPointInRect } from '../utils/geometry';
 import type { Rect, Vec2 } from '../utils/geometry.types';
 import type { MutableVec2 } from '../utils/vec2.types';
-import type { PathingWorld } from './PathingSystem.types';
+import type { CourtMove, PathingWorld } from './PathingSystem.types';
 import type { System, SystemContext } from './System.types';
 
 /**
@@ -38,17 +39,25 @@ import type { System, SystemContext } from './System.types';
  * A chase that `StuckSystem` found stuck heads for its `ChaseWatch` waypoint instead, the A\* way
  * round to its target (owner 2026-11-05, DEC-193), so blocked terrain holds it only until then.
  *
+ * A marching horde member inside a lane tower's court follows its lane field, which runs through
+ * the court by the west and east doorways (DEC-315). Any other mob there (`WorldMap.isCourtSideAt`:
+ * court ground, or a wall cell beside it) that does not chase a target inside the same fort box
+ * leaves by the court's doorways (DEC-217 (15)): it heads for its `ChaseWatch` waypoint, or else
+ * for `AStarPathfinder.exitWaypoint`, and steers by no lane field. Other blocked ground in a fort
+ * box (the palace's) is not a court.
+ *
  * A guard back at its post with nothing to chase faces outward again, on guard (DEC-220 (3)).
  */
 export class PathingSystem implements System {
   public readonly name = 'pathing';
   private readonly target: MutableVec2 = { x: 0, y: 0 };
-  private readonly reach = new ReachQuery();
   private readonly out: MutableVec2 = { x: 0, y: 0 };
   private readonly forward: MutableVec2 = { x: 0, y: 0 };
   private readonly anchor: MutableVec2 = { x: 0, y: 0 };
   /** Scratch for the way a guard at its post faces (`guardOutward`). */
   private readonly outward: MutableVec2 = { x: 0, y: 0 };
+  /** Scratch for the lane field's direction under a mob in a court (`courtMove`). */
+  private readonly heading: MutableVec2 = { x: 0, y: 0 };
   /** The last `chase`'s target blocked depth (`chase`). */
   private depth = 0;
   private found = new Int32Array(0);
@@ -59,6 +68,8 @@ export class PathingSystem implements System {
    * @param strategies - Every movement strategy by id; a mob's `Movement.strategyId` picks one.
    * @param formations - Every formation, by id.
    * @param slotArrivalRadius - A mob this close to its formation slot is there.
+   * @param reach - The match's one aim rule (`Simulation`'s): the point a chase heads for, and
+   *   whether a big boss already reaches its target (DEC-421).
    * @param world - The lane flow fields and the fort boxes (`PathingWorld`); none of either by
    *   default.
    */
@@ -66,6 +77,7 @@ export class PathingSystem implements System {
     private readonly strategies: StrategyRegistry['movement'],
     private readonly formations: Readonly<Record<string, FormationDefinition>>,
     private readonly slotArrivalRadius: number,
+    private readonly reach: Pick<ReachQuery, 'aimPointOf' | 'isInReach'>,
     { flowFields = null, forts = [] }: PathingWorld = {},
   ) {
     this.flowFields = flowFields;
@@ -77,13 +89,15 @@ export class PathingSystem implements System {
    * from it at which the target is in reach; `undefined` when it attacks nothing or its target is
    * untargetable (Veil, DEC-266: no chase after a unit it cannot pick). The target point
    * is `ReachQuery.aimPointOf`'s, the one `isInReach` measures to: on the outline of a target that
-   * has one (a map object; a lane tower's fort or the Stronghold's palace, DEC-185), or the unit's
-   * own position when it stands inside that outline, so it holds there (DEC-234), else its
-   * centre. For an outline, and for a unit standing inside a fort's box, `depth` is how far the
-   * blocked nav ground under the target reaches back toward the attacker: the grid blocks a fort's
-   * whole court, but its walls stop no one at the doorways (owner 2026-11-04: units may enter
-   * towers). Otherwise `depth` is 0. A stuck chase's detour waypoint (DEC-193) replaces the
-   * target, reached like a slot.
+   * has one (a map object; a lane tower's fort or the Stronghold's outer walls and throne,
+   * DEC-185), or the unit's own position when it stands inside that outline, so it holds there
+   * (DEC-234), else its centre. For an outline, and for a unit standing inside a fort's box,
+   * `depth` is how far the blocked nav ground under the target reaches back toward the attacker:
+   * the grid blocks a fort's whole court, but its walls stop no one at the doorways (owner
+   * 2026-11-04: units may enter towers). Otherwise `depth` is 0. A stuck chase's detour waypoint
+   * (DEC-193) replaces the target, reached like a slot. A unit with a body shape (a big boss) holds
+   * once the target is in reach of its drawn body (`ReachQuery.isInReach`, DEC-421), so it does not
+   * walk on to its feet circle.
    */
   private chase(state: SystemContext['state'], memberId: string): number | undefined {
     const attacker = state.entities.get(memberId);
@@ -112,24 +126,62 @@ export class PathingSystem implements System {
     if (aimed === null) {
       return undefined;
     }
+    if (
+      attacker?.hasComponent(CombatHitbox) === true &&
+      this.reach.isInReach(state.entities, memberId, targetId)
+    ) {
+      return Number.POSITIVE_INFINITY; // a big boss hits from its drawn body: it holds (DEC-421)
+    }
     const { x, y } = self.position;
     const grid = state.world?.grid;
     if (aimed !== 'centre') {
       this.depth = grid?.blockedRun(this.target.x, this.target.y, x, y) ?? 0;
       return self.radius + combat.attack.reach;
     }
-    if (grid !== undefined && this.isInsideFort(other.position)) {
+    if (grid !== undefined && this.fortAt(other.position) !== undefined) {
       this.depth = grid.blockedRun(this.target.x, this.target.y, x, y);
     }
     return self.radius + other.radius + combat.attack.reach;
   }
 
   /**
-   * Whether `point` lies in a fort box (`PathingWorld.forts`: a lane tower's fort, the palace,
-   * DEC-217 (16)).
+   * The first fort box `point` lies in (`PathingWorld.forts`: a lane tower's fort, the box round
+   * the Stronghold's outer walls and throne, DEC-217 (16)), or `undefined`.
    */
-  private isInsideFort(point: Vec2): boolean {
-    return this.forts.some((box) => isPointInRect(point, box));
+  private fortAt(point: Vec2): Rect | undefined {
+    return this.forts.find((box) => isPointInRect(point, box));
+  }
+
+  /**
+   * How mob `id` moves if it stands in a fort court (`CourtMove`, DEC-217 (15)). A march whose lane
+   * field `flow` has a direction where it stands stays on it: court ground is routable, so the
+   * field leads through the court by its doorways (DEC-315). For `exit`, writes the court's way out
+   * into `this.target`; `this.target` otherwise holds what `chase` or the caller set (the chased
+   * point, a waypoint, the slot or post).
+   */
+  private courtMove(
+    state: SystemContext['state'],
+    id: string,
+    isChasing: boolean,
+    flow: FlowQuery | null,
+  ): CourtMove {
+    const entity = state.entities.get(id);
+    const self = entity?.findComponent(Transform)?.position;
+    const grid = state.world?.grid;
+    const box = self === undefined ? undefined : this.fortAt(self);
+    if (self === undefined || box === undefined || grid?.isCourtSideAt(self.x, self.y) !== true) {
+      return 'stay';
+    }
+    if (entity?.findComponent(ChaseWatch)?.waypoint != null) {
+      return 'waypoint';
+    }
+    if (!isChasing && flow?.directionAt(self.x, self.y, this.heading) === true) {
+      return 'stay';
+    }
+    if (isChasing && isPointInRect(this.target, box)) {
+      return 'stay';
+    }
+    return state.paths?.exitWaypoint(self, this.target) === true ? 'exit' : 'stay';
   }
 
   /**
@@ -149,7 +201,16 @@ export class PathingSystem implements System {
     context.arrivalRadius = reach ?? this.slotArrivalRadius;
     context.isChasing = reach !== undefined;
     context.targetBlockedDepth = this.depth;
+    const move = this.courtMove(state, id, context.isChasing, context.flow);
+    if (move === 'exit') {
+      context.arrivalRadius = this.slotArrivalRadius;
+      context.isChasing = false;
+      context.targetBlockedDepth = 0;
+    }
+    const { flow } = context;
+    context.flow = move === 'stay' ? flow : null;
     movement.steer(strategy.desiredVelocity(index, context));
+    context.flow = flow;
   }
 
   /**
@@ -266,6 +327,7 @@ export class PathingSystem implements System {
 
   /**
    * Steers every guard (18 §7) toward the unit it chases, or its post; never along a lane field.
+   * Only `GuardController`'s: a boss holding a post steers itself.
    * A guard at its post with nothing to chase turns to face outward, on guard again after a chase
    * or a leash return (DEC-220 (3)): at its post as the strategy's arrival counts it. A guard that
    * cannot move (stunned) does not turn (DEC-216 (7)).

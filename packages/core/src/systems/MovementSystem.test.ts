@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { Jump } from '../components/Jump';
 import { Movement } from '../components/Movement';
 import { StatusEffects } from '../components/StatusEffects';
 import { Transform } from '../components/Transform';
@@ -73,6 +74,21 @@ const setUp = (): { context: SystemContext; dummy: Entity } => {
 };
 
 describe('MovementSystem', () => {
+  it('moves a pushed unit by the push once, without turning it', () => {
+    const { context, dummy } = setUp();
+    const transform = dummy.getComponent(Transform);
+    const facing = { ...transform.facing };
+    dummy.getComponent(Movement).pushBy({ x: 0, y: 3 });
+    const system = new MovementSystem();
+
+    system.update(context);
+    expect(transform.position).toEqual({ x: 0, y: 3 });
+    expect(transform.previousPosition).toEqual({ x: 0, y: 0 });
+    expect(transform.facing).toEqual(facing);
+    system.update(context);
+    expect(transform.position).toEqual({ x: 0, y: 3 });
+  });
+
   it('brings a dummy to maxSpeed after maxSpeed / acceleration ticks, never above', () => {
     const { context, dummy } = setUp();
     const movement = dummy.getComponent(Movement);
@@ -88,6 +104,65 @@ describe('MovementSystem', () => {
     expect(movement.speed).toBe(movement.maxSpeed);
     system.update(context);
     expect(movement.speed).toBe(movement.maxSpeed);
+  });
+
+  it('moves and faces an airborne entity by its takeoff velocity, not its steering (DEC-390)', () => {
+    const { context, dummy } = setUp();
+    const jump = new Jump();
+    dummy.addComponent(jump);
+    jump.takeOff({ x: -0.25, y: 0 });
+    const movement = dummy.getComponent(Movement);
+    movement.steer({ x: 0, y: 1 });
+
+    new MovementSystem().update(context);
+
+    const transform = dummy.getComponent(Transform);
+    expect(transform.position).toEqual({ x: -0.25, y: 0 });
+    expect(transform.facing).toEqual({ x: -1, y: 0 });
+    // Movement still follows the input, so the next takeoff uses it.
+    expect(movement.velocity).toEqual({ x: 0, y: movement.acceleration });
+  });
+
+  it('keeps the takeoff velocity when a slow (concussion) lands in the air (DEC-420)', () => {
+    const { context, dummy } = setUp();
+    const jump = new Jump();
+    dummy.addComponent(jump);
+    jump.takeOff({ x: 0.25, y: 0 });
+    const concussion = loadStatusEffects(createDefaultGameConfig().tickRate, 2).get('concussion');
+    dummy.getComponent(StatusEffects).apply(concussion, null, 0);
+
+    new MovementSystem().update(context);
+
+    const transform = dummy.getComponent(Transform);
+    expect(transform.position).toEqual({ x: 0.25, y: 0 });
+    expect(transform.facing).toEqual({ x: 1, y: 0 });
+  });
+
+  it('adds a pending push to an airborne step once and faces the takeoff velocity', () => {
+    const { context, dummy } = setUp();
+    const jump = new Jump();
+    dummy.addComponent(jump);
+    jump.takeOff({ x: 0.25, y: 0 });
+    dummy.getComponent(Movement).pushBy({ x: 0, y: 3 });
+    const system = new MovementSystem();
+    const transform = dummy.getComponent(Transform);
+
+    system.update(context);
+    expect(transform.position).toEqual({ x: 0.25, y: 3 });
+    expect(transform.facing).toEqual({ x: 1, y: 0 });
+    system.update(context);
+    expect(transform.position).toEqual({ x: 0.5, y: 3 });
+  });
+
+  it('moves a grounded entity with Jump by its own velocity', () => {
+    const { context, dummy } = setUp();
+    dummy.addComponent(new Jump());
+    dummy.getComponent(Movement).steer({ x: 0, y: 1 });
+
+    new MovementSystem().update(context);
+
+    const { acceleration } = dummy.getComponent(Movement);
+    expect(dummy.getComponent(Transform).position).toEqual({ x: 0, y: acceleration });
   });
 
   it('moves the transform by the velocity each tick', () => {
@@ -186,12 +261,13 @@ describe('MovementSystem', () => {
     const topSpeedOnly = sentinelWith('top-speed-only', 10);
     const system = new MovementSystem();
 
-    for (let tick = 0; tick < 30; tick += 1) {
+    for (let tick = 0; tick < 20; tick += 1) {
       system.update({ state, logger: new NullLogger() });
     }
 
-    // Far below either top speed: the Sentinel speeds up very slowly (content/legends/sentinel.ts).
-    expect(topSpeedOnly.speed).toBeCloseTo(30 * topSpeedOnly.acceleration, 12);
+    // Below the walk speed, where the Sentinel's fast build-up (Wrecking Run's momentum) stops
+    // (content/legends/sentinel.ts): 20 ticks, so the Berserk Sentinel does not reach it either.
+    expect(topSpeedOnly.speed).toBeCloseTo(20 * topSpeedOnly.acceleration, 12);
     expect(berserk.speed).toBeGreaterThan(topSpeedOnly.speed);
     expect(berserk.speed / topSpeedOnly.speed).toBeCloseTo(1.2, 12);
   });
@@ -237,6 +313,44 @@ describe('MovementSystem', () => {
     context.state.match.holdIdle(false);
     system.update(context);
     expect(transform.position.x).toBeGreaterThan(0);
+  });
+
+  it('slides a stunned Sentinel at top speed about 5 m to a stop, but the countdown hold stops it at once (DEC-330, F3)', () => {
+    const config = createDefaultGameConfig();
+    /** A Sentinel run east to its top speed: walk speed in about 1 s, then the 20 s ramp. */
+    const atTopSpeed = () => {
+      const context = { state: new GameState(config, 1), logger: new NullLogger() };
+      const sentinel = new EntityFactory(
+        createDefaultEntityRegistry(),
+        UNIT_DEFINITIONS,
+        undefined,
+        loadWeapons(config.tickRate),
+      ).create('sentinel', 'sentinel', { team: 'light', position: { x: 0, y: 0 } });
+      context.state.entities.add(sentinel);
+      const movement = sentinel.getComponent(Movement);
+      movement.steer({ x: 1, y: 0 });
+      for (let tick = 0; tick < 22 * config.tickRate; tick += 1)
+        new MovementSystem().update(context);
+      expect(movement.speed).toBe(movement.maxSpeed);
+      return { context, sentinel, movement };
+    };
+    const stunned = atTopSpeed();
+    const start = stunned.sentinel.getComponent(Transform).position.x;
+    stunned.sentinel
+      .getComponent(StatusEffects)
+      .apply(loadStatusEffects(config.tickRate, 2).get('stun'), null, stunned.context.state.tick);
+    let ticks = 0;
+    while (stunned.movement.speed > 0 && ticks < 10 * config.tickRate) {
+      new MovementSystem().update(stunned.context);
+      ticks += 1;
+    }
+    const held = atTopSpeed();
+    held.context.state.match.holdIdle(true);
+    new MovementSystem().update(held.context);
+
+    expect(stunned.sentinel.getComponent(Transform).position.x - start).toBeCloseTo(5, 0);
+    expect(ticks / config.tickRate).toBeCloseTo(1.1, 1);
+    expect(held.movement.speed).toBe(0);
   });
 
   it('adds forced motion to the walking step, and moves a stunned entity that cannot walk', () => {

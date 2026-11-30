@@ -83,7 +83,14 @@ describe('loadDisplayContent', () => {
 
   it('publishes every projectile id, in catalogue order', () => {
     expect(load().projectileIds).toEqual(PROJECTILES.all().map(({ id }) => id));
-    expect(load().projectileIds).toEqual(['magus-bolt', 'arrow', 'hamstring-blade']);
+    expect(load().projectileIds).toEqual([
+      'magus-bolt',
+      'arrow',
+      'hamstring-blade',
+      'turret-bolt',
+      'turret-heavy-bolt',
+      'tower-orb',
+    ]);
   });
 
   it('carries each feature kind with its name', () => {
@@ -195,7 +202,7 @@ describe('loadDisplayContent', () => {
     );
   });
 
-  it('marks exactly the ten built abilities available; the others have no steps', () => {
+  it('marks exactly the eleven built abilities and the two Magus passives available; the others have no steps', () => {
     const { abilities } = load();
 
     expect(abilities.filter((ability) => ability.isAvailable).map((ability) => ability.id)).toEqual(
@@ -210,6 +217,9 @@ describe('loadDisplayContent', () => {
         'shield-wall',
         'berserk',
         'shockwave',
+        'erudition',
+        'necromancy',
+        'weapon-swap',
       ],
     );
     for (const ability of abilities.filter((entry) => !entry.isAvailable)) {

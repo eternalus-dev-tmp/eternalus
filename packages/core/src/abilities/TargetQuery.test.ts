@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { loadTurrets } from '../content/structures/loadTurrets';
 import { Collider } from '../components/Collider';
 import { Footprint } from '../components/Footprint';
 import { Health } from '../components/Health';
@@ -19,6 +20,7 @@ import type { Polygon, Vec2 } from '../utils/geometry.types';
 import { casterState, unitsWithWarriorKit } from './__fixtures__/casterState';
 import { testAbilityRegistry } from './__fixtures__/fakeAbilities';
 import { TargetQuery } from './TargetQuery';
+import { AreaHitQuery } from '../state/AreaHitQuery';
 
 const DISC = { kind: 'circle', radius: 5 } as const;
 const ON_CASTER = { from: { x: 0, y: 0 }, to: { x: 0, y: 0 } };
@@ -37,7 +39,7 @@ const setUp = () => {
     state.entities.add(entity);
     return entity;
   };
-  const query = new TargetQuery(testAbilityRegistry([]));
+  const query = new TargetQuery(testAbilityRegistry([]), new AreaHitQuery());
   return { state, caster, add, query };
 };
 
@@ -71,6 +73,8 @@ const withHouse = (house: MapObject) => {
     },
     undefined,
     loadWeapons(30),
+    null,
+    loadTurrets(30).ammo,
   );
   const state = new GameState(createDefaultGameConfig(), 1);
   const caster = factory.create('warrior', 'warrior', { position: { x: 0, y: 0 }, team: 'light' });
@@ -82,7 +86,7 @@ const withHouse = (house: MapObject) => {
     definitions: MAP_OBJECT_DEFINITIONS,
   });
   const houseId = world.snapshot()[0]?.entityId;
-  const query = new TargetQuery(testAbilityRegistry([]));
+  const query = new TargetQuery(testAbilityRegistry([]), new AreaHitQuery());
   const hits = (shape: EffectShape, from: Vec2, to: Vec2, targetId?: string) =>
     query.find(
       state,

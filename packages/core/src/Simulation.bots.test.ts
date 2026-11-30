@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { clearCheckpointDefenders } from './__fixtures__/clearCheckpointDefenders';
 import { TEST_DEBUG_CONFIG } from './diagnostics/InvariantRunner.constants';
 
 import { createDefaultGameConfig } from './config/defaultGameConfig';
@@ -13,6 +14,7 @@ import type { RosterSlot } from './Simulation.types';
 import { AiState } from './state/AiState';
 import { GameEvents } from './state/GameEvents';
 import { TWO_LANE_MAP } from './state/__fixtures__/twoLaneMap';
+import { UNARMED_STRUCTURES } from './__fixtures__/hordeMatches';
 
 const laners = (team: 'light' | 'dark', count: number): RosterSlot[] =>
   Array.from({ length: count }, () => ({
@@ -28,6 +30,7 @@ const match = (
   withMap = true,
   legendsPerTeam = createDefaultGameConfig().match.legendsPerTeam,
   map: MapDefinition = TWO_LANE_MAP,
+  areTowersArmed = true,
 ) =>
   new Simulation({
     config: createDefaultGameConfig({
@@ -37,6 +40,7 @@ const match = (
     logger: new MemoryLogger(),
     debug: TEST_DEBUG_CONFIG,
     ...(withMap ? { map } : {}),
+    ...(areTowersArmed ? {} : { structures: UNARMED_STRUCTURES }),
     roster,
   });
 
@@ -78,7 +82,8 @@ describe('Simulation with bot laners (minion plan M3)', () => {
       ...TWO_LANE_MAP,
       features: TWO_LANE_MAP.features.filter(({ kind }) => kind !== 'cathedral'),
     };
-    const simulation = match(laners('light', 2), true, undefined, noCathedral);
+    // Unarmed towers: this test is about the push, not the tower's orbs (DEC-302).
+    const simulation = match(laners('light', 2), true, undefined, noCathedral, false);
     const structures = new Set(
       simulation
         .snapshot()
@@ -91,6 +96,9 @@ describe('Simulation with bot laners (minion plan M3)', () => {
         .entities.filter(({ kind }) => kind === 'warrior')
         .map(({ id }) => id),
     );
+    // A horde held by a capture point's defenders would not reach the structures (they have their
+    // own tests).
+    clearCheckpointDefenders(simulation);
     let botHits = 0;
     simulation.on('damage-applied', ({ targetId, source }) => {
       botHits += structures.has(targetId) && bots.has(source.attackerId ?? '') ? 1 : 0;
@@ -258,7 +266,8 @@ describe('Simulation with bot laners (minion plan M3)', () => {
         simulation.step();
       }
       const cached = stored.mock.calls.filter(
-        ([, { memory }]) => typeof memory.pathGoalX === 'number',
+        ([, { memory }]) =>
+          typeof memory.pathGoalX === 'number' && typeof memory.pathVersion === 'number',
       ).length;
       stored.mockRestore();
       return { cached, hash: simulation.hash() };

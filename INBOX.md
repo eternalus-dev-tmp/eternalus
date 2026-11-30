@@ -13,15 +13,63 @@ review comments under "Feedback". Answered decisions are recorded in
 
 ## Decisions needed from Sam
 
-- [ ] **Minion strength port (PR #82, 2026-11-25): sign off `LaneProgressOf`.** Built: `combat/`
+- [ ] **Boss body parts: the built defaults (DEC-381, `feat/boss-hit-area` on PR #160,
+      2026-11-27).** You said: build defaults, then ask with options. Built: the Greater Boss's
+      body outline (from #161's colossus art) counts for clicks and attack reach. A hit from
+      behind (a 120-degree zone) does 15% more damage. A shot to the head does 25% more. When both
+      hold, only the larger applies. "Behind" is the side the art shows the boss's back. A bleed
+      or burn tick gets no bonus. A melee hit gets no head bonus. Each number is `TUNE` in
+      `content/mobs/bodyPartBonus.ts`. Sam answered cards (1) to (7) on 2026-11-27 (DEC-381 row).
+      Sam answered cards HC-B60 and HC-B61 on 2026-11-27 (DEC-421): a shot is a head shot when
+      its line of flight crosses the head (A, as built), and the boss hits from its whole drawn
+      body (B, built).
+      Open, for the agents (no answer needed): (a) no projectile deals damage yet. When ranged
+      attacks (#148, `feat/ranged-attacks`) and this branch are both on phase/3, the later PR
+      passes `{ origin: hit.origin, impactPoint: hit.point }` to `DamagePipeline.apply` in
+      `WeaponImpact`, and feeds `CombatHitbox` into #148's `Outline` (B2 below). Until then only
+      the tests reach the head bonus. (b) Play test: players now hit the boss from up to about
+      20 m (the outline's edge), and the boss hits players up to 1.5 m past the same outline
+      (DEC-421; DEC-371 E2 keeps the 1.5 m). (c) The outlines fit the idle art. When
+      #161's art lands (Unit 2), check that its other frames draw on the same anchor. (d) Interim
+      gap: until #161's view lands (Unit 2), `MobView` draws the boss as a disc of about 3.5 m,
+      but clicks and hits count on the outline of about 40 m.
+      Better than the design (the branch critic's items B1 to B4; sign-off asked): B1 (built) the
+      unit definition has one `bodyShape` (`outline`, `head`) in place of two loose polygons. B2
+      (not built; at #148's merge) `CombatHitbox` gives #148's `Outline` its world polygon, its
+      bounds and "not walkable", so a shot stops on the body shape, not the circle. B3 (part
+      built) a hit's path goes to `DamagePipeline.apply` as one object (`HitPath`); one object
+      for the whole hit is not built, because it changes every caller. B4 (built) a hit says
+      where it came from (`HitPath.origin`), so the bonus step needs no attacker lookup and no
+      status check: a hit without a path gets no bonus. From the pre-PR critic (2026-11-27,
+      sign-off asked): B5 (built) `HitPath` lives in `state/` beside `DamageSource`, so the
+      `entities/` damage port uses the same type and does not copy it. B6 (built) a content rule
+      (`BodyShapeRule`) checks every body shape at load (at least 3 finite corners, the head inside
+      the outline), so a bad shape fails at boot, not when the boss spawns in a match. B7 (not
+      built; `ponytail:` note) `EntityStore.outlineOf` builds a new body polygon on each call;
+      08 §9 says profile first, so it stays until a profile shows the cost. B6 also checks (DEC-421
+      critic, built) that the outline holds the whole footprint circle: the boss walks on its
+      circle but hits from its outline, so a circle past the outline would stop its chase short of
+      its reach. From the DEC-421 critic (2026-11-27, not built, sign-off asked): B8
+      `CombatHitbox.gapTo` works out the reach gap in local space, as `isHeadShot` does, so it
+      allocates nothing and the mirror rule stays in one class; one `utils/geometry` helper serves
+      the same "0 inside, else the nearest edge" pattern in `EntityStore` and a scenario test. B9
+      one "reach gap" query on `EntityStore`, used by every chase, so chase and hit share one rule
+      (04 §3) and `PathingSystem` needs no boss case; it costs one aim computation per chaser a
+      tick (profile first). B10 the reach and aim geometry (`isInReach`, `outlineOf`,
+      `aimPointOf`, about 120 lines) moves out of `EntityStore` into its own `state/` class, which
+      brings `EntityStore` under 300 lines; a `refactor(core)` change of its own.
+
+- [x] **Minion strength port (PR #82, 2026-11-25): sign off `LaneProgressOf`.** Built: `combat/`
       reads lane progress through a new port, `LaneProgressOf = (laneId, team, position) => number
 | null` (`MinionStrengthStep.types.ts`), which `LaneFlowFields.progress` implements and
       `DefaultSystemPipeline` injects. It keeps `combat/` from importing `map/` (core folder
       rules); DEC-280 fixes what it returns (`t` from the home gate, 0, to the enemy gate, 1). No DEC
       names the port itself (CodeRabbit, PR #82). Approve as built, or say what to change. HC-B45
       below asks whether the polyline fallback should become a second implementation of it.
+  - **Answered 2026-11-26 by DEC-384** (Owner Calls page v98, with HC-B45 below): "B: accept it,
+    and also build the critic's clean-up in this PR". The port is signed off as built.
 
-- [ ] **HC-B45 — Better than the design, not built, sign-off asked: minion strength depends only
+- [x] **HC-B45 — Better than the design, not built, sign-off asked: minion strength depends only
       on its lane-progress port** (PR #82 critic, 2026-11-22). Today `MinionStrengthStep` knows two
       ways to measure `t`: the injected `LaneProgressOf` (the lane flow field, DEC-280) and a
       built-in fallback to the `LaneRoutes` polyline; `createDefaultDamageSteps`, `DamagePipeline`
@@ -31,6 +79,132 @@ review comments under "Feedback". Answered decisions are recorded in
       the wiring by injection instead of the `vi.mock` in `DefaultSystemPipeline.strength.test.ts`
       (the only `vi.mock` in core). No gameplay number or behaviour changes. Approve (built in its
       own PR) or drop.
+  - **Answered 2026-11-26 by DEC-384** (Owner Calls page v98): "B: accept it, and also build the
+    critic's clean-up in this PR". PR #82 merged before the build was pushed, so it is built in
+    the follow-up PR from `refactor/lane-progress-port`: `LaneRoutes.progress`,
+    `DefaultSystemPipeline.laneProgressOf` composes "field, else polyline", the port is required
+    (`DamagePipeline` has no default steps), and the wiring test injects fake sources.
+
+- [ ] **HC-Q158 — An ability started on the ground, then a jump (DEC-420 (4), #123 step D,
+      2026-11-30).** You said a Legend attacks in the air but casts no ability in the air. #123
+      builds it: a cast in the air is refused with "Cannot cast". Some abilities have parts that
+      come a moment after the press. Built as A: the ability was cast on the ground, so its later
+      parts still happen while the Legend is in the air. B: a jump stops the rest of the ability.
+      Today no shipped ability meets this case: only the Fury dash has a later part, and its
+      wind-up stops a jump from starting. So the answer matters only for later abilities.
+      Delayed steps (`delayTicks`) run through `AbilitySystem.advance` and `fireDue`, which do not
+      ask `CastValidator.blockedBy` again. Keep A, or say B.
+
+- [ ] **HC-Q159 — The Fury dash in the air (DEC-420 (4), #123 step D, 2026-11-30).** The Fury
+      dash is an ability that the Fury status gives (key Q, DEC-420 (7)). Built as A: in the air,
+      pressing Q does nothing, and no message shows (the Fury dash has no slot on the HUD bar).
+      B: pressing Q in the air ends the jump at once (the dash's wind-up holds the Legend in
+      place, and your HC-Q133 answer ends a jump for that), and then the Legend dashes. The
+      granted slot goes through `CastValidator` like every slot; B needs one exception for that
+      slot. Keep A, or say B. (Corrected 2026-11-30, Owner Calls v119: the first text said a
+      "Cannot cast" message shows. It does not.)
+
+- [ ] **HC-Q167 — Gadgets in the air (DEC-420 (4), #123 step D critic, 2026-11-30).** You said a
+      Legend attacks in the air but casts no ability in the air. #123 also refuses gadgets in the
+      air. Today the only gadget is the Zealot's Weapon Swap (key Z). Built as A: in the air, the
+      Zealot cannot swap weapons, and the gadget slot shows "Cannot cast". B: gadgets work in the
+      air, as the basic attack does; abilities stay refused. Gadgets go through
+      `CastValidator.blockedBy` like every slot; B needs one exception for the gadget slots. Keep
+      A, or say B.
+
+- [ ] **HC-B74 — Better than the design, not built, sign-off asked: one place removes a fallen
+      wall** (#123 step D merge critic, 2026-11-30). No gameplay number or behaviour changes. When
+      a tower or a wall falls, two parts of the code remove it: `MapDestructionSystem` opens the
+      path grid for `ruins.fallen(id)`, and a `Simulation` listener removes it from the collision
+      index by `destroyedIds`. Each part has its own rule for "what fell", and the second part
+      works only because it runs after the first. Proposal: give `MapDestructionSystem` a small
+      port (`remove(objectId)`) and do both in its one loop over `ruins.fallen`. Approve (built in
+      its own PR after #123) or drop.
+
+- [ ] **HC-B75 — Better than the design, not built, sign-off asked: one clock for drawing units**
+      (#123 step D merge critic, 2026-11-30). No gameplay number or behaviour changes.
+      `EntityDrawState` (`apps/client/src/game/views/EntityView.types.ts`) now has three clocks:
+      `tick` (the snapshot tick), `frameTick` (the snapshot tick plus the part-tick, #188) and
+      `time` (the previous tick plus interpolation, #98). `tick` is `Math.floor(frameTick)`.
+      Proposal: keep one or two clocks and let every view read the same one, so two animations on
+      one unit cannot drift apart. It is the same idea as HC-B66 (4) (DEC-458) in a different
+      place, so the damage-numbers follow-up PR can do both. Approve or drop.
+
+- [ ] **HC-B76 — Better than the design, not built, sign-off asked: a Duel removes only the
+      pieces of the buildings it removes** (#123 step D merge critic, 2026-11-30). No gameplay
+      number or behaviour changes. `duelArena.ts` `isKept` drops every object with `partOf` (a
+      lane tower's fort walls, the Stronghold's outer walls and throne). This is right today,
+      because a Duel removes all of those buildings. If a later Duel map keeps one of them, its
+      walls go without a warning. Proposal: drop a piece only when its `partOf` building is one
+      the Duel omits (DEC-348). Today the result is the same. Approve (built in its own PR after
+      #123) or drop.
+
+- [ ] **HC-B78 — Better than the design, built, sign-off asked: one rule for a piece of a lane
+      tower's fort** (#123 step D merge critic, 2026-11-30, built in `a62ea8d2`). After the merge,
+      a Legend in the Stronghold's outer court got the inside-building bonus (DEC-324) on the
+      palace walls; DEC-324 (3) gives it only from inside the palace. Cause: the Stronghold's outer
+      walls and throne are now parts of the Stronghold (DEC-386 (1)), and
+      `WorldObjectStore.buildInterior` took every part of a building as a fort wall (the merge had
+      already fixed the same cause in `InteriorAttackStep.buildingOf`). Built: one named rule,
+      `content/maps/isFortPiece.ts` (a part with a fort role), used by both places, so the next
+      building with parts cannot cause the same bug. Test: `InteriorAttackStep.test.ts` (outer
+      court 100, palace floor 125). Sign off as built, or say "check in each place" (same result
+      today).
+
+- [ ] **HC-B79 — Better than the design, not built, sign-off asked: a unit leaves a closed
+      pocket on the side of its target** (#123 step D critic, 2026-11-30). DEC-436 lets a stuck
+      unit that the path grid shut in a pocket head out of it first. It takes the nearest open
+      cell outside the pocket, so it can leave on a side away from its target (in the test, it
+      goes north while the target is east). Proposal: one search that starts from every open cell
+      outside the pocket within the snap distance (cost = the distance from the unit). Then the
+      unit takes the exit with the shortest way to its target, and every exit is tried, not only
+      one. Approve (built in its own PR after #123) or drop.
+
+- [ ] **HC-B80 — Better than the design, not built, sign-off asked: a target inside a closed
+      pocket** (#123 step D critic, 2026-11-30). DEC-436 covers a chaser that the path grid shut
+      in a pocket. It does not cover the other case: the target stands in such a pocket, and the
+      chaser is outside. On the match map the chaser's search runs out of its budget before it
+      covers the open ground, so it finds no way and chases straight, as before DEC-436.
+      Proposal: when the chaser's search runs out of budget, also search from the target. If the
+      target's ground is a small closed pocket, the chaser aims at the nearest open cell outside
+      it. Approve (built in its own PR after #123) or drop.
+
+- [ ] **HC-B81 — Better than the design, built, sign-off asked: the Greater Boss's leash check
+      allows 7.5 m** (#150 join on #123 step D, 2026-11-30). Nothing changes for the player: the
+      boss moves and fights as before. A debug check reports a guard that strays too far from its
+      post. For the Greater Boss it allowed 7 m. A Berserk Sentinel is 1.3 times as wide, so a
+      Greater Boss that fights one can stand 7.12 m from its post (the DEC-181 sum:
+      16 × 2.8 / 30 + 2.5 + 1.625 + 1.5 m), and the check then reports a fault that is not one.
+      Built: the check allows 7.5 m, marked `TUNE` (DEC-305 standing rule for proposed
+      distances). It is the same change as HC-B43 (5) (DEC-364 (1), 5.5 m to 6 m) for the other
+      guards. Only the check (`GuardWithinLeashInvariant`) reads the value
+      (`content/structures/guardPlans.ts`, `cathedral-capture-point.leashTolerance`). Sign off as
+      built, or give a value.
+
+- [ ] **HC-B68 — Better than the design, not built, sign-off asked: three tidy-ups to the
+      2-level limit tests (DEC-423)** (critic on `feat/corner-camp-clear-bonus`, 2026-11-27). No
+      gameplay number or behaviour changes. (a) One `Progression` method, for example
+      `cappedXp(xp, maxLevels, curve)`, holds the level-limit cap; `ProgressionSystem` and both
+      level-limit tests in `xpSources.test.ts` call it, so a test cannot drift from the game.
+      (b) The DEC-423 test takes each camp and its mini boss from `GUARD_PLANS` instead of naming
+      `corner-boss` and `corner-camp`, so a new camp is tested without a test edit. (c)
+      Architecture 05 §13 (Progression) states DEC-423 as a design rule: the 2-level limit of a
+      mini boss kill includes the camp clear bonus (your design text). Approve all three (built in
+      one follow-up PR after the demo), name the ones you want, or drop.
+
+- [ ] **HC-B66 — Better than the design, not built, sign-off asked: five clean-ups around the
+      damage numbers** (W5, DEC-410, `feat/damage-numbers` critics, 2026-11-27). No gameplay number
+      or behaviour changes. Approve each (built in its own PR) or drop it.
+      (1) `Match` repeats "observe after the first snapshot, observe after each step, destroy" for
+      the health bars, the damage numbers and the Legend bodies. One `DamageNumbers` collaborator,
+      or a `SnapshotObserver` list, removes the repeats and makes `Match.ts` (about 342 lines)
+      shorter. (2) Live settings reach a running match two ways: `MatchHost` pushes the key
+      bindings on the bus `settings` event, and `Match` pulls `SettingsController.current` for the
+      damage numbers. Pick one way for both. (3) Key the badge-kind map on the damage source kind,
+      so a later `environment` hazard (lava, camp fire) needs one entry. (4) One frame clock:
+      `Match.render` and `DamageBadgeLayer.show` each compute the frame tick; pass it in.
+      (5) `SettingsController` owns the rule "Reduce motion setting OR the system's
+      `prefers-reduced-motion`"; today the CSS and `matchSettingReaders` each hold it.
 
 Each item below lists only what your 2026-10-09 answer left open, with your answer kept under it.
 Reply inline (`Decision: …`).
@@ -476,6 +650,45 @@ Reply inline (`Decision: …`).
       Also noted, acceptable: only an ability's top-level steps may wait (05 §3 says every spec
       may); no content needs nested delays, and the `Delayed<Step>` type refuses them.
       Keep all six, or name the ones to change?
+- [x] **HC-B52 — Three findings from the PR #136 critics after DEC-380: two built, one planned
+      (`feat/vanguard-kit`, 2026-11-26; DEC-380 critic D380-2 and D380-9, merge critic M136-5).**
+      (1) **After a Duel round, only the Legend that died gets its abilities back (built).**
+      FR-117: abilities other than the ultimate "reset to fully cooled down upon death".
+      `DuelRoundSystem` now does this for each fallen seat. The survivor keeps its cooldowns, and
+      both keep their ultimate meters (DEC-295 (1)). Keep it, or give both Legends their
+      abilities back at each round (HC-Q55 has the same note)?
+      (2) **One record for the Duel's level and meter rules (built, better than the design).**
+      `DUEL_RULES.progression` (`DuelProgressionRules`) holds the max-level start and the
+      ultimate's start share, and `ProgressionSystem` reads it as `ProgressionContent.duel`. A
+      new Duel progression rule is one more field there: `feat/legend-level-damage` adds
+      `hasMatchXp` to it when it merges. 05 §13 and the doc 12 Duel note now name it. Keep it,
+      or undo it? Added 2026-11-26 (critic r3 R3-4, better than the design, not built): the
+      slice can be made mode-neutral (`ProgressionContent.modeRules`, a `ModeProgressionRules`
+      type in `content/progression/`), so a later mode with a start share does not fill a field
+      named `duel`. Planned in the branch that merges second and adds `hasMatchXp` (it changes the
+      slice anyway and has its own critic); #136 has had its three critic rounds.
+      (3) **A Legend's statuses end when it dies (planned, better than the design).** Today
+      `LegendReset` removes them without events when the Legend returns, so Fury does not end
+      "at death" as its text says, and two places empty the `granted` slot. Better:
+      `RespawnSystem` ends the dying Legend's statuses through `StatusEffectApplier` (one
+      `endAll`), so each end emits `status-expired`, and `LegendReset` loses its loop and
+      `hold(null)`. It touches every death, so it goes in a small follow-up PR after #136, not
+      in #136 (DEC-380 (2) must be in the MVP tonight). Build it in that follow-up, or leave it?
+  - Answered 2026-11-27 (DEC-411, Owner Calls v103): (1) "B: both Legends": built in #136;
+    (2) "A: keep it (built, recommended)"; (3) "A: follow-up PR after #136 (recommended)":
+    combat lane A builds it after #136. The R3-4 plan under (2) (a mode-neutral slice) stays
+    planned with `hasMatchXp`.
+- [x] **HC-Q121 — Does killing the corner boss fill your ultimate meter? (`feat/vanguard-kit`,
+      2026-11-26; merge critic M136-2).** You kill the corner boss and your ultimate meter gains
+      1 point of 100; the capture point boss fills it. The corner boss came with #123 (DEC-236,
+      DEC-296). The meter's boss lists (`content/progression/ultimateCharge.ts`: `bossKill`,
+      `bossDamagePerPercent`) name only the capture point boss, so the corner boss counts as a
+      heavy camp mob (DEC-273). DEC-283 (1) says "killing a boss fills your ultimate meter".
+      Options: (A) like the capture point boss: a kill fills the meter, and each 1% of its
+      health gives 1 point; (B) keep it as a heavy camp mob; (C) a kill fills the meter, and
+      damage gives nothing. Recommendation: A. No number is added until you answer.
+  - Answered 2026-11-27 (DEC-412, Owner Calls v103): "A: like the capture point boss
+    (recommended)". Built in #136.
 - [x] **HC-Q75 — "veil-held-attack": does the enemy player's attack on a Vanguard who Veils
       survive the Veil? (`feat/vanguard-veil-hamstring`, 2026-11-21; Owner Calls card
       "veil-held-attack"; DEC-266).** DEC-266 says what bots, mobs and turrets do, not the human
@@ -978,6 +1191,8 @@ Reply inline (`Decision: …`).
   - Answered 2026-11-20 (DEC-307): "MVP-if-time: after the abilities (PR 8), Wrecking Run first",
     with a note: momentum exists but needs a physics feel (turns that slide, a Shield Wall-type
     ability that stops a Sentinel, barging through objects and buildings).
+  - Built 2026-11-23 (DEC-330, `feat/magus-passives`): Erudition (was Studious) and Necromancy,
+    with the owner's numbers; the sub-class sets the passive.
 - [x] **HC-Q74 — Magus staff: keep a melee attack when it turns ranged? (combat audit,
       COMBAT-WEAPONS-ABILITIES-35, 2026-11-20; asked on the Owner Calls page).** Your weapon
       ruling (DEC-64): "Mages all have staves, which have ranged attacks (default) and melee
@@ -1141,14 +1356,17 @@ Reply inline (`Decision: …`).
       (DEC-326 (2)): "A: a busy minion finishes its own fight; only minions that are not fighting
       come to help". Built in PR 2 (`LeashBehaviour.engage`).
 
-- [ ] **Owner Calls card `busy-minion-building` — Minions hitting a tower: do they come to help?
+- [x] **Owner Calls card `busy-minion-building` — Minions hitting a tower: do they come to help?
       (`feat/melee-sweeps`, PR 2).** Asked on Owner Calls v54, 2026-11-22, by
       COMBAT-WEAPONS-ABILITIES-55. Does a minion that hits an enemy tower or Stronghold count as
       "fighting" under DEC-326 (2)? A (built now): no, it leaves the building and helps; only a
       minion that fights a unit stays. B: yes, it keeps hitting the building. The rule also
       reaches guards and forest-camp mobs (DEC-144 (C)). Recorded as a reading in DEC-326 (2).
+  - Answered 2026-11-23 (DEC-344 (1), Owner Calls v68): "Yes: hitting a building is not a fight.
+    The minion leaves the tower and helps. Only a minion that fights a unit (a minion, a Legend or
+    a mob) stays in its fight". This is A, as built; no change.
 
-- [ ] **HC-B35 — Better than the design, built under your standing rule (DEC-223), sign-off
+- [x] **HC-B35 — Better than the design, built under your standing rule (DEC-223), sign-off
       asked: the hit record and the takes-no-damage rule move onto `EntityStore`
       (`feat/melee-sweeps`, PR 2, pre-PR gate round 2, 2026-11-22; COMBAT-WEAPONS-ABILITIES-58).**
       Built and tested; recorded as DEC-333. Nothing waits on you. (1) The record of whom a unit
@@ -1168,8 +1386,24 @@ Reply inline (`Decision: …`).
       it is `takesNoDamage`, except that a hit on the Cathedral gem lands (DEC-292).
       `takesNoDamage` stays the rule for the damage step (`BreakabilityStep`) and the bots' line
       of fire (`LineOfFire`). DEC-333 has the same note.
+  - Answered 2026-11-23 (DEC-344 (3), Owner Calls v68): "B: sign off, and build the two skipped
+    suggestions in a follow-up". (1) and (2) stay. Lane A builds R2-A8 and R2-A10 in its next PR
+    after PR 2.
 
-- [ ] **HC-Q87 — Inside the enemy palace, your weapon never hits the Stronghold
+- [x] **HC-B39 — Better than the design, built under your standing rule (DEC-223), sign-off
+      asked: two more code tidy-ups in the HC-B35 follow-up (`refactor/query-injection`,
+      pre-PR gate round 1, 2026-11-23; COMBAT-WEAPONS-ABILITIES-61).** Built and tested;
+      recorded as DEC-359. Nothing waits on you. No change for the player. (1) The match makes
+      one copy of the rule that finds what an ability hits (`TargetQuery`) and gives it to the
+      two places that use it (`HitEffects`, `AbilitySystem`). Before, each made its own copy.
+      (2) Each class that uses the shared reach rule or hit rule asks only for the one or two
+      functions it calls (`Pick<ReachQuery, ...>`, `Pick<AreaHitQuery, ...>`). Say "no" to
+      either and it goes back.
+  - Answered 2026-11-26 (Owner Calls v98): "A: sign off both (built) — if a critic agrees". An
+    independent critic agreed on both items (2026-11-26). Its should-fix and nits are built
+    (DEC-359 addendum 2026-11-26).
+
+- [x] **HC-Q87 — Inside the enemy palace, your weapon never hits the Stronghold
       (`feat/melee-sweeps`, PR 2, critic R2-A2).** Confirm. Your answer to HC-Q76 was "A: aim at
       it to hit it". Your HC-Q78 note says a swing inside a room should not bring the roof down
       on the swinger. So the game does this: when you stand inside the enemy palace, your sword
@@ -1178,14 +1412,85 @@ Reply inline (`Decision: …`).
       built; (B) a weapon also hits the Stronghold from inside the palace when you aim at bare
       floor (the text of option A of HC-Q76). Code names: `AreaHitQuery` rule 1,
       `isOnOutlineFromOutside`; recorded in DEC-322 (1).
+  - Answered 2026-11-23 (DEC-344 (4), Owner Calls v68), "Other (note)": "Hitting the walls of the
+    stronghold damage hit. Attacking the throne does too. Floors do not count towards the health
+    pool, neither does furniture. However, it should be noted that the stronghold is not the
+    end-game target; the Emperor is. ... He is not built. Gurshaan or Aryan are supposed to
+    handle this." Not built yet: which walls count is asked as HC-Q104 (Owner Calls v71). Lane A
+    builds the answer in its own PR on PR 2. Tick this item when that PR is built.
+  - Built 2026-11-26 in `feat/palace-stronghold-pool` (DEC-386 (1) addendum and its correction of
+    2026-11-26): a hit on an outer wall or on the throne takes the Stronghold's health, also from
+    inside the palace. A hit on the palace floor never does, from inside or from outside: the
+    floor is the palace map object's, with its own health. The inner ring, the room walls and the
+    other furniture keep their own health.
 
-- [ ] **HC-Q88 — An ability hit counts as attacking for the AI (`feat/melee-sweeps`, PR 2,
+- [x] **HC-Q88 — An ability hit counts as attacking for the AI (`feat/melee-sweeps`, PR 2,
       critic R2-A3).** Confirm. When a Legend hits an enemy with an ability, the AI treats it
       like a basic attack: the enemy's guards and minions turn on that Legend, and a call for
       help can fire. Your Veil note says "whether via basic attack casting or ability casting",
       which supports this. Options: (A, recommended) keep it as built; (B) only a basic attack
       counts. Code names: `CastInstance` records its targets as hits (`EntityStore.recordHits`);
       recorded in DEC-322 (2), correction 2026-11-22.
+  - Answered 2026-11-23 (DEC-344 (2), Owner Calls v68): "A: keep it (built): ability hits count
+    as attacks". No change.
+
+- [x] **HC-Q104 — Do all the palace walls and the throne share the Stronghold's health?
+      (`feat/melee-sweeps` stack, follow-up to HC-Q87, DEC-344 (4)).** Asked on Owner Calls v71,
+      2026-11-23, by COMBAT-WEAPONS-ABILITIES-59. Your HC-Q87 note: a hit on the Stronghold's
+      walls or its throne damages the Stronghold; floors and furniture do not. Today each palace
+      wall has its own health (2,000) and breaks on its own, and the throne is furniture with 100
+      health. Options: (A, recommended) every palace wall (outer walls, inner ring, room walls)
+      and the throne become part of the Stronghold, as a tower's fort walls are part of the
+      tower: a hit on any of them takes the Stronghold's health, and they no longer break on
+      their own; (B) only the outer walls and the throne; room walls keep their own health;
+      (C) walls keep their own health and also pass the damage on. This changes DEC-217 (13)
+      and part of DEC-322 (1). Lane A builds the answer in its own PR on PR 2. Code names:
+      `Simulation.spawnStructures` (one body object per structure today), `WorldObjectStore`,
+      `AreaHitQuery` rule 1.
+  - Answered 2026-11-26 (DEC-386 (1), Owner Calls v98): "B: only the outer walls and the throne;
+    room walls keep their own health". The palace's inner ring keeps its own health too (DEC-386
+    (1) reading). Lane A builds it in `feat/palace-stronghold-pool`. Tick this item when that
+    branch is built.
+  - Built 2026-11-26 in `feat/palace-stronghold-pool` (DEC-386 (1) addendum): the outer walls
+    and the throne are part of the Stronghold's body (`MapObject.partOf`) and have no health of
+    their own; the inner ring and the room walls keep their own health and break on their own.
+
+- [x] **HC-Q122 — After the Stronghold falls, what happens to its outer walls and its throne?
+      (`feat/palace-stronghold-pool`, follow-up to HC-Q104, DEC-386 (1); critic r1 Q104-1).**
+      Card for Owner Calls v101, 2026-11-26, by COMBAT-WEAPONS-ABILITIES-70 (number from
+      PR-REVIEW-COORDINATION-49). The enemy Stronghold falls, and the match goes on: the
+      Stronghold is a container, not a win condition (ADR 0021, DEC-71), and the Emperor is the
+      target (your HC-Q87 note). Each Stronghold has 58 outer wall pieces and a throne. Built now:
+      they all stay standing as ruins for the rest of the match. They block units and shots, and
+      nothing can break them. Options: (A) keep that (built); (B) the rule for a lane tower's fort
+      (DEC-217 (12), built in PR #98): the piece that took the killing hit falls with the
+      Stronghold, and each other piece stands with health of its own and breaks on its own; (C)
+      they all fall with the Stronghold. Records: A follows the wall turret answer (DEC-341: the
+      pylon "stays as a ruin and blocks"). B follows your fort answer, and DEC-71 says the
+      Stronghold's walls "can be destroyed, one segment at a time". No record supports C. No
+      recommendation: the records support A and B. If you choose B, say in a note if each piece
+      gets half health, as fort walls do. The game keeps A until you answer. Code names:
+      `MapObject.partOf`, `WorldObjectStore.removed` (`isRuined`). PR #98's
+      `StructureRuins.fallen` reads `partOf` and gives each piece fort tuning, so the #98 merge
+      needs a rule per structure definition whatever the answer (DEC-341 merge note).
+  - Answered 2026-11-27 (DEC-408, Owner Calls v103): "B: the fort rule: the struck piece
+    falls, the others break on their own". It comes with the merge where PR #98
+    (`StructureRuins`) meets this branch; the second of the two to reach phase/3 proves it with
+    a test. Until then the pieces stay as ruins.
+
+- [ ] **FYI, and one better-than-design item: the Stronghold's fort box
+      (`feat/palace-stronghold-pool`, critic r1 Q104-3 and Q104-11, 2026-11-26;
+      COMBAT-WEAPONS-ABILITIES-70).** (1) FYI, nothing to decide: the chase rule's fort box of the
+      Stronghold (DEC-217 (16), "the Stronghold palace box") is now the box round its outer walls
+      and throne, as a lane tower's fort box is the box round its fort. Before HC-Q104 it was the
+      box round the palace floor. The box grew by 11 to 14 m on each side, so a unit in the court
+      between the palace and the outer walls now counts as inside the fort. A test pins the box
+      (`Simulation.strongholdBody.test.ts`). (2) Better than the design, not built: one box does
+      two jobs, the quick first test of the Stronghold's outline and its fort box. So the fort box
+      moved when the outline grew, and nobody chose it. A separate fort box, built from the
+      polygons that the structure's definition names, would keep the two jobs apart. Say "build
+      it" and lane A builds it; else nothing changes. Code names: `Footprint.bounds`,
+      `DefaultSystemPipeline.fortBoxesOf`, `HealingZones` `fort-box`.
 
 - [ ] **FYI for Samarjit (minion AI owner): three changes to minion AI in PR 2
       (`feat/melee-sweeps`).** Nothing to decide. (1) DEC-326 (2): a minion that is already
@@ -1199,47 +1504,363 @@ Reply inline (`Decision: …`).
       for the larger of the attack interval and the slowed cooldown (DEC-333 (1)). (3) Rule (1) is in `LeashBehaviour`, so it
       also reaches tower and Stronghold guards, forest-camp mobs and the capture point guards
       (guards follow the minion rules, DEC-144 (C)). A minion that hits its lane objective is not
-      "fighting" and still turns to help (Owner Calls card `busy-minion-building`, open).
+      "fighting" and still turns to help (Owner Calls card `busy-minion-building`, answered
+      2026-11-23: DEC-344 (1)).
       Architecture 18 §6.1 changes to match. Tick this item when Samarjit has read it.
-- [x] **HC-B52 — Three findings from the PR #136 critics after DEC-380: two built, one planned
-      (`feat/vanguard-kit`, 2026-11-26; DEC-380 critic D380-2 and D380-9, merge critic M136-5).**
-      (1) **After a Duel round, only the Legend that died gets its abilities back (built).**
-      FR-117: abilities other than the ultimate "reset to fully cooled down upon death".
-      `DuelRoundSystem` now does this for each fallen seat. The survivor keeps its cooldowns, and
-      both keep their ultimate meters (DEC-295 (1)). Keep it, or give both Legends their
-      abilities back at each round (HC-Q55 has the same note)?
-      (2) **One record for the Duel's level and meter rules (built, better than the design).**
-      `DUEL_RULES.progression` (`DuelProgressionRules`) holds the max-level start and the
-      ultimate's start share, and `ProgressionSystem` reads it as `ProgressionContent.duel`. A
-      new Duel progression rule is one more field there: `feat/legend-level-damage` adds
-      `hasMatchXp` to it when it merges. 05 §13 and the doc 12 Duel note now name it. Keep it,
-      or undo it? Added 2026-11-26 (critic r3 R3-4, better than the design, not built): the
-      slice can be made mode-neutral (`ProgressionContent.modeRules`, a `ModeProgressionRules`
-      type in `content/progression/`), so a later mode with a start share does not fill a field
-      named `duel`. Planned in the branch that merges second and adds `hasMatchXp` (it changes the
-      slice anyway and has its own critic); #136 has had its three critic rounds.
-      (3) **A Legend's statuses end when it dies (planned, better than the design).** Today
-      `LegendReset` removes them without events when the Legend returns, so Fury does not end
-      "at death" as its text says, and two places empty the `granted` slot. Better:
-      `RespawnSystem` ends the dying Legend's statuses through `StatusEffectApplier` (one
-      `endAll`), so each end emits `status-expired`, and `LegendReset` loses its loop and
-      `hold(null)`. It touches every death, so it goes in a small follow-up PR after #136, not
-      in #136 (DEC-380 (2) must be in the MVP tonight). Build it in that follow-up, or leave it?
-  - Answered 2026-11-27 (DEC-411, Owner Calls v103): (1) "B: both Legends": built in #136;
-    (2) "A: keep it (built, recommended)"; (3) "A: follow-up PR after #136 (recommended)":
-    combat lane A builds it after #136. The R3-4 plan under (2) (a mode-neutral slice) stays
-    planned with `hasMatchXp`.
-- [x] **HC-Q121 — Does killing the corner boss fill your ultimate meter? (`feat/vanguard-kit`,
-      2026-11-26; merge critic M136-2).** You kill the corner boss and your ultimate meter gains
-      1 point of 100; the capture point boss fills it. The corner boss came with #123 (DEC-236,
-      DEC-296). The meter's boss lists (`content/progression/ultimateCharge.ts`: `bossKill`,
-      `bossDamagePerPercent`) name only the capture point boss, so the corner boss counts as a
-      heavy camp mob (DEC-273). DEC-283 (1) says "killing a boss fills your ultimate meter".
-      Options: (A) like the capture point boss: a kill fills the meter, and each 1% of its
-      health gives 1 point; (B) keep it as a heavy camp mob; (C) a kill fills the meter, and
-      damage gives nothing. Recommendation: A. No number is added until you answer.
-  - Answered 2026-11-27 (DEC-412, Owner Calls v103): "A: like the capture point boss
-    (recommended)". Built in #136.
+
+- [x] **HC-Q89 — Shots over lakes and lava rivers (`feat/wall-turrets`, PR 4).** Asked on Owner
+      Calls v63, 2026-11-22, from the wall turret work. Can arrows and orbs fly over lakes and
+      lava rivers? Built then as option A (they stop there, as at any blocking shape).
+  - Answered 2026-11-23 (DEC-345, Owner Calls v68): "B: shots fly over lakes and lava rivers —
+    Arrows shot over lava/fire catch fire and apply burn." Built in `feat/shots-over-lava`.
+
+- [x] **HC-Q105 — Does an arrow fly over a camp fire and catch fire? (`feat/shots-over-lava`,
+      follow-up to HC-Q89, DEC-345 (3)).** Asked on Owner Calls v71, 2026-11-23, by
+      COMBAT-WEAPONS-ABILITIES-59. Your HC-Q89 note: "Arrows shot over lava/fire catch fire and
+      apply burn." The only fires on the map are the camp fires in the forest camps. A camp fire
+      sits in a ring of stones that blocks units and stops shots, so today an arrow catches fire
+      only over a lava river. Options: (A, recommended) shots fly over a camp fire, as over lava,
+      and an arrow that crosses one catches fire; units still cannot walk through it; (B) camp
+      fires stop shots as today; only lava lights an arrow. Code names: camp fire = furniture
+      object `<camp>-fire` (`MapSceneryBuilder`).
+  - Updated 2026-11-23 (Owner Calls v83, after pre-PR gate round 1): the burn is now the one in
+    the reference table of status effects (`docs/reference/suggestions/more-abilities.md` §7):
+    10 damage a second for 3 s. Please also confirm three readings of your HC-Q89 note (built
+    this way): (1) only the bow's arrows catch fire; magic orbs, turret bolts and thrown blades
+    fly over lava but do not light. (2) A lit arrow stays lit until it lands; flying over a lake
+    does not put it out. (3) A lit arrow burns units only; towers and walls take no burn. The
+    reference table says buildings take burn too, but buildings have no status effects yet.
+  - Answered 2026-11-26 (DEC-386 (2), Owner Calls v98): "A: yes, shots fly over camp fires and
+    arrows catch fire there". Built in `feat/shots-over-lava`. The three readings above got no
+    note, so they stay as built. The palace kitchen hearths are not camp fires and still stop
+    shots (DEC-386 (2)).
+  - Correction 2026-11-26 (critic Q105-C-1, C-2; DEC-386 correction): the first build set only the
+    flags, so the fire's own body and the forest camp's home still stopped shots; now a shot not
+    aimed at them flies over both (HC-Q115, HC-Q116).
+
+- [x] **HC-Q115 — Does an arrow fly over the middle of a camp fire too? (`feat/shots-over-lava`,
+      follow-up to HC-Q105, DEC-386 correction 2026-11-26).** Asked on Owner Calls v100,
+      2026-11-26, by COMBAT-WEAPONS-ABILITIES-67. Each forest camp has an unseen home at the middle
+      of its camp fire. It takes no damage, and a body that takes no damage stopped every shot
+      (DEC-317 addendum (5), HC-Q77). Options: (A, built in this rework) an arrow that is not aimed
+      at the camp flies over the whole fire, middle included, and catches fire; an arrow aimed at
+      the camp still stops there, with no damage; (B) the arrow stops in the middle of the fire, as
+      before. Code names: `canShotsFlyOver` on the `forest-camp-*` structure definitions
+      (`structureCatalogue.ts`), `Collider.canShotsFlyOver`, `AreaHitQuery.stopsShot`.
+  - Answered 2026-11-27 (DEC-409 (1), Owner Calls v103): "A: the arrow flies over the whole
+    fire (being built, recommended)". Built as A; nothing changes.
+
+- [x] **HC-Q116 — Do the fires in the palace kitchens also light arrows? (`feat/shots-over-lava`,
+      follow-up to HC-Q105).** Asked 2026-11-26 by COMBAT-WEAPONS-ABILITIES-67. Options: (A, today,
+      recommended) a kitchen hearth is furniture: it stops arrows and does not light them; (B) a
+      hearth works like a camp fire: shots fly over it, and an arrow catches fire there. Note: the
+      HC-Q105 card said that the camp fires were the only fires on the map. That was wrong: each
+      palace kitchen has a hearth. Not built either way; today's behaviour stays until you answer.
+      Code names: `<team>-palace-interior-kitchen-hearth` (`MapPalaceRoomsBuilder`).
+  - Answered 2026-11-27 (DEC-409 (2), Owner Calls v103): "if theres a visual "wall" in the
+    hearth, then the wall would stop it. if its a bare fire, it makes sense that it would also
+    light an arrow." The hearth is a stone block with its fire inside it, so the stone stops
+    the arrow. Nothing changes.
+
+- [x] **HC-Q139 — Corner camps: the stone altar sits where the fire goes (`chore/ranged-attacks-fold`,
+      follow-up to HC-Q105 and DEC-409, owner call 10).** Card by COMBAT-WEAPONS-ABILITIES-91, 2026-11-27,
+      put to the owner by PR-REVIEW-COORDINATION-67 (number from -67). The camp fires come back
+      at the centre of every camp on the new camp art. At each of the 4 corner camps, the stone
+      altar stands at the centre, where the fire goes. The altar stops arrows, as a kitchen
+      hearth's stone does (DEC-409 (2)). Options: (A) the fire sits on the altar; the altar stops
+      the arrow, so a corner camp's fire lights no arrow; (B) the fire sits in front of the altar,
+      where an arrow can cross it and catch fire; (C) arrows fly over the altar too, so they cross
+      the fire and catch fire. Forest camps do not change (DEC-409 (1)). Code names:
+      `MapSceneryBuilder.campFire`, `CAMP_FIRE_SIZES` (`campScenery.ts`), the altar foot in
+      `campShrineArt.ts`, the `corner-camp` structure.
+  - Answered 2026-11-27 (DEC-428): "A", in chat to PR-REVIEW-COORDINATION-67 at about 21:10Z.
+    Built as A: the corner camp's fire sits on the altar; the altar stops arrows; the corner
+    fire has no `canLightShots` (`CAMP_FIRE_TRAITS`), so no arrow lights there from any side.
+
+- [ ] **HC-B53 — Better than the design, not built: one place describes a body to the shot rule
+      (`feat/shots-over-lava`, #169, critic finding R3-2, 2026-11-26; COMBAT-WEAPONS-ABILITIES-70).**
+      No change for the player. To decide if a shot stops at a body, the game first writes down
+      what the body is (its shape, its collider, its team). Five places write that the same way:
+      two in the game and three in tests. Better: one function writes it, and the five places
+      call it; it can also hand over only "can shots fly over this body", not the whole collider.
+      Not built in #169: it changes the code's structure, and #169 has had its three critic
+      rounds. Build it in a small follow-up PR after #169 (A, recommended), or leave it (B)?
+      Code names: `ShotStopBody`, `ProjectileSystem.gather`, `LineOfFire.isBlocked`, a factory
+      such as `AreaHitQuery.bodyOf`.
+
+- [x] **HC-B41 — Better than the design, built under your standing rule (DEC-223), sign-off
+      asked: two code tidy-ups in the shots-over-lava work (`feat/shots-over-lava`, HC-Q89,
+      pre-PR gate round 1, 2026-11-23; COMBAT-WEAPONS-ABILITIES-62).** Built and tested;
+      recorded as DEC-360. Nothing waits on you. No change for the player. (1) Each map shape
+      says what it does to a shot: "shots fly over it" and "a shot that flies over it catches
+      fire". Before, the flags named the ground ("low ground", "fire"). So if you say yes to
+      camp fires in HC-Q105, the change is two flags in one place. (2) One rule decides whether
+      a map shape stops a shot, and both places that check it use that rule. Before, each had
+      its own copy, and the two copies disagreed over lakes (the critic found it). Code names:
+      `canShotsCross`, `canLightShots`, `CollisionQuery.lightsShot`, `doesShapeStopShot`. Say
+      "no" to either and it goes back.
+  - Added 2026-11-23 (pre-PR gate round 2, DEC-360 addendum): (3) a shot and a moving unit now
+    ask the map two different questions: "how far can this shot fly?" and "how far can this unit
+    move?". Before, one question with an optional extra part served both, so a later shot that
+    left out the extra part would be stopped by a lake. No change for the player. Code names:
+    `CollisionQuery.reach` (units, dashes) and `CollisionQuery.shotReach` (shots).
+  - Added 2026-11-23 (pre-PR gate round 3, DEC-360 addendum): (4) two checks now share one piece
+    of code for bridge decks: "where does this unit or shot first touch a map shape?" and "does
+    this shot touch lava?". Before, each check had its own copy. No change for the player. Code
+    names: `CollisionResolver.contactWith`, used by `firstContact` and `touches`.
+  - Signed off 2026-11-26 (DEC-360, Owner Calls v98): "A: sign off all four (built)".
+
+- [ ] **HC-Q92 — Does destroying a wall turret pay a reward? (`feat/wall-turrets`, PR 4,
+      Owner Calls card "WT destroyed reward").** Options: (A, built) yes: structure XP and points,
+      like the other structures; (B) no reward. Code names: `StructureDestroyedRule`,
+      `ProgressionSystem` (no turret-only code). FYI: a turret that kills a unit gives no kill
+      points, XP or ultimate charge to anyone, and assists still count (DEC-79: a non-Legend last
+      hit gives no kill).
+  - Answered 2026-11-23 (DEC-341): "Only the one who destroys it gets the XP. Its like killing 2
+    or 3 heavy minions." Built on `feat/wall-turrets`: 300 XP (`TUNE`) to the Legend that lands
+    the killing hit, no team-wide structure XP. Still open: your note names XP only, so the turret
+    still gives its team 5 points and counts as a destroyed structure (DEC-212). Say if a turret
+    should give no points.
+    The level question moved to HC-Q106.
+
+- [x] **HC-Q106 — Does one wall turret lift a Legend by 2 levels? (`feat/wall-turrets`, PR 4).**
+      One turret lifts a Legend by 2 levels at every level from 1 to 20. The old rule (DEC-190)
+      was at most 1 level. Options: (A, built) keep 2 levels; (B) cap it at 1 level, as the boss
+      reward is capped (DEC-237). Also: when a minion lands the last hit, no one gets the XP.
+  - Answered 2026-11-26 (DEC-389): "A: keep 2 levels (built)". Nothing changes on
+    `feat/wall-turrets`.
+
+- [x] **HC-Q118 — What type of weapon are the Colossus's Bastions? (`feat/start-weapons`, PR 3
+      W3, Owner Calls v100).** You said yes to the Bastions at 120 damage every 1.6 s (DEC-387).
+      They are not built yet, because each weapon has one weapon type and reference 07 gives the
+      Bastions none. Until you answer, the Colossus starts with the Wuuthrad battle axe. The type
+      does not change how a weapon hits. Options: (A, recommended) a new type, Shield, because the
+      Bastions are walls on the arms; (B) Glove, like the Raptor Talons. Either way the Bastions
+      are one weapon file and one line in the Colossus spec. Code names: `WeaponClass` in
+      `content/weapons/weapons.types.ts`; DEC-387 (7).
+  - Answered 2026-11-27 (DEC-407, Owner Calls v103): "A: a new weapon type, Shield" and the
+    Bastions are dual-wielded, like the dual blades. Built in `feat/shots-over-lava` (fold
+    unit U1): `content/weapons/bastions.ts`, and the Colossus starts with them.
+
+- [ ] **HC-B48 — Better than the design, sign-off asked: 3 code ideas from the critic
+      (`feat/start-weapons`, PR 3, critic rounds 1 to 3, 2026-11-26;
+      COMBAT-WEAPONS-ABILITIES-68 and -72).** Nothing changes in play.
+      (1) Read a Legend's sub-class once when it spawns. Not built yet. Today a Legend
+      that spawns reads its sub-class twice: once for its start weapon and once for its
+      abilities. Better: one step reads the sub-class once and gives the abilities, the start
+      weapon and, after PR #156, the second weapon. When: in PR #156's loadout code, after #156
+      merges. Say "no" and the two reads stay. Code names: `loadoutOf(spec, legend)` replaces
+      `kitOf`, `primaryWeaponIdOf` and #156's inline `spec?.secondaryWeaponId ?? null`, in the
+      `Loadout` construction of `Legend`; DEC-387.
+      (2) Built (critic round 2): one check now decides which Legend classes may hold a weapon.
+      It runs on each sub-class's start weapon and each class's default weapon (and, after #156
+      merges, the second weapon). Before, only the start weapon was checked, and that check had
+      its own copy of the rule. Every sub-class and class in the game today passes it. Say "no"
+      and the check goes back to the start weapon only. Code names:
+      `content/weapons/isWeaponAllowedFor.ts`, `SpecWeaponAllowedRule`,
+      `DefaultWeaponAllowedRule`, #156's `SecondaryWeaponRule`; DEC-387 (10).
+      (3) Not built (critic round 3, after the last critic loop): the check in (2) runs in two
+      content rules, one for sub-classes and one for classes. Better: one rule that first finds
+      the weapon to check for a class or a sub-class, as the abilities check already does. Then
+      #156's second weapon adds one field, not a third rule. The gain is small: the two rules
+      already share the check itself. Options: (A) do it in a follow-up PR; (B) leave it as it
+      is. Code names: one `WeaponAllowedRule` (the 05 §12 name) with a
+      `weaponSubjectOf(definition, legends)` resolver, as `KitInPoolRule` + `kitSubjectOf`.
+
+- [x] **HC-B38 — Better than the design, sign-off asked: 5 code ideas from the critic
+      (`feat/wall-turrets`, PR 4, critic rounds 4 and 5, 2026-11-23; PR-REVIEW-ASSIST-38/39).**
+      Nothing changes in play. Say "no" to a built item and it goes back.
+      (1) Built (coordinator ruling): the `structure-destroyed` event names the structure's
+      content id (`definitionId`), so the XP code does not look the structure up in the store.
+      (2) Not built yet: a setting per structure for what its body leaves (a ruin that blocks, or
+      open ground). Today every body leaves a ruin that blocks, so the setting has one value. It
+      goes in when the tower-ruins work (#98) merges (the merge note in DEC-341 (2)).
+      (3) Not built: one state field (standing, ruin, destroyed) on each map object in place of
+      `isDestroyed` and `isRuined`. It changes the golden replay hashes of every open PR.
+      (4) Not better: one table for the team-kill XP and the destroyer-only XP. They pay different
+      people on different events and share no data.
+      (5) Built (critic round 5): the map view picks one ruin look per fallen object (one ruin over
+      the whole box, or one ruin per wall piece) and uses it both to cull and to draw.
+  - Answered 2026-11-26 (DEC-389): "A: sign off (1) to (5) as above — build 3 if we can somehow
+    get it in cleaner." (1), (4) and (5) stay as built; (2) waits for #98. (3) is built on
+    `feat/wall-turrets`: `MapObjectSnapshot.condition` (standing, ruin, destroyed). No pinned
+    replay hash covers map objects, so no golden hash changed.
+
+- [x] **HC-B42 — Better than the design, sign-off asked: 4 code ideas from the tower-orb
+      critic, built (`feat/tower-orbs`, critic rounds 1 to 3, 2026-11-23; DEC-362;
+      PR-REVIEW-ASSIST-41 to -43).** Nothing changes in play. Say "no" to a built item and it goes
+      back. (1) The orb blast uses the one shared rule for "which bodies does an area hit"
+      (`AreaHitQuery`, with a family filter). So a unit that cannot take damage would not be
+      hit either. No unit is in that state today. (2) The game refuses bad turret and orb data
+      at load: a turret with no ammo, ammo on a structure that is not a turret, an arc shot
+      that slows down before its end. One shared check loop runs these rules, and the shot id
+      check uses the shared id rule (critic round 3). (3) The client picks how a shot looks in the air (streak or orb) from its own
+      table. (4) The blast size reaches the screen from the shot itself. (5) Not built: one
+      "flight" object for all arc-shot code (each place does a different job in a different
+      code layer, and the flight part needs code that two of those layers may not use); a
+      turret shot that names its target unit (it cannot aim at an enemy palace or gate, which
+      are too far away; when two units stand where a shot lands, the first in the game's list
+      takes the hit, because the shot lands on a point, not on a unit); two small code
+      clean-ups that save little (DEC-362 (7)).
+  - Answered 2026-11-26 (DEC-362): "A: sign off all four (built)" (Owner Calls version 98).
+
+- [x] **HC-Q93 — Where does a wall turret's bolt stop? (`feat/wall-turrets`, PR 4, Owner Calls
+      card "WT bolt stop").** A turret aims where its target will be. Options: (A, recommended,
+      not built yet) the bolt stops at that point and damages what is there; your HC-Q77 note
+      ("A tower shoots at where its target is or is about to be") and game design 03 ("fire at
+      destination") support it; (B, built now) the bolt flies on to its full range and hits the
+      first body it touches. A is a content flag and a few lines where the bolt is made. Code
+      names: `content/projectiles/turretBolt.ts`, `turretHeavyBolt.ts` (`range`, `TUNE`).
+  - Answered 2026-11-23 (DEC-341): an arc shot from above, with a ground shadow, that lands where
+    the target would be and lodges in the ground. Built in the tower-orb PR (DEC-342),
+    stacked on #163, for the turret bolts and the tower orbs.
+
+- [x] **HC-Q96 — How far does a lane tower shoot? (`feat/tower-orbs`, Owner Calls v70, card "ORB
+      range").** Both lane towers (production and buff) use the same range. All distances count
+      from the tower centre. Options: (A, built) 26 m, about 10 m outside the fort wall: the
+      tower covers its fort and the ground in front of it; (B) 22 m, a narrow strip; (C) 30 m,
+      a wide area that is hard to enter without minions. Built as option A, marked `TUNE`; the
+      orb PR waits for the answer. Code names: `LANE_TOWER_REACH_FROM_CENTRE` in
+      `content/ai/turret.ts`.
+  - Answered 2026-11-26 (DEC-366): "30 m: about 14 m outside the fort wall" (option C, not the
+    built option A). The code changed from 26 m to 30 m.
+
+- [x] **HC-Q97 — How hard and how fast does a lane tower hit? (`feat/tower-orbs`, card "ORB
+      damage").** This is the damage of one orb on the unit it aims at, and the time between two
+      orbs. Options: (A, built) 120 damage every 2 s: a light minion dies to 2 orbs, a level-1
+      Warrior alone under the tower dies in about 9 s; (B) 200 damage every 3 s: a light minion
+      dies to 1 orb, a level-1 Warrior in about 7 s; (C) 80 damage every 1.5 s: steady damage,
+      weaker on clumps. Built as option A, marked `TUNE`; the orb PR waits for the answer. Code
+      names: `damage` and `interval` of the `tower-orb` entry in
+      `content/structures/turretAmmo.ts`.
+  - Answered 2026-11-26 (DEC-366): "120 damage every 2 s" (A, built).
+
+- [x] **HC-Q98 — How big is the orb blast? (`feat/tower-orbs`, card "ORB splash").** Each enemy
+      unit in the blast takes damage. Your own team and buildings take none. Options: (A, built)
+      3 m blast, full damage at the centre and half at the edge; (B) 3 m blast, full damage
+      everywhere in it; (C) 2 m blast, full damage everywhere in it. Built as option A, marked
+      `TUNE`; the orb PR waits for the answer. Code names: `splash` (`radius`,
+      `edgeMultiplier`) of the `tower-orb` entry in `content/structures/turretAmmo.ts`.
+  - Answered 2026-11-26 (DEC-366): "3 m blast: full damage at the centre, half damage at the edge"
+    (A, built).
+
+- [x] **HC-Q99 — How does the orb fly? (`feat/tower-orbs`, card "ORB flight").** Options: (A,
+      built) like the wall turret bolt: from above in an arc, with a shadow on the ground; it
+      bursts where it lands; walls and units on the way do not stop it; speed 20 m/s. At 26 m it
+      flies about 1.3 s, so a Legend that turns can dodge it, and the tower can hit an enemy
+      inside its own fort court; (B) straight: it flies flat and bursts on the first unit or
+      wall it touches, so a minion in front of a Legend takes the orb and a fort wall can block
+      it. Built as option A, marked `TUNE`; the orb PR waits for the answer. A change to B
+      changes how the orb moves, not only a number. Code names: `isArc` and `maxSpeed` in
+      `content/projectiles/towerOrb.ts`.
+  - Card "ORB flight over cliffs" (Owner Calls v86, part of HC-Q99): do the bolts and orbs also
+    fly over cliffs, mountains and the map edge? (A, built) yes: nothing on the way stops an arc
+    shot; (B) a cliff or a mountain on the way stops the shot (a code change: the arc shot
+    checks the ground on its way). DEC-342 (2) marks the built behaviour as a reading.
+  - Answered 2026-11-26 (DEC-366): "Like the bolt: from above in an arc, with a shadow; it explodes
+    where it lands; walls and units on the way do not stop it. Speed 20 m/s" (A, built). Card
+    "ORB flight over cliffs": "Yes: nothing on the way stops an arc shot, also cliffs, mountains
+    and the map edge (built)" (A, built).
+
+- [x] **HC-Q100 — Which enemy does a lane tower shoot first? (`feat/tower-orbs`, card "ORB
+      targets").** The tower shoots enemy units only. Options: (A, built) as the wall turrets: if
+      an enemy Legend hit one of your Legends near the tower in the last 3 s, shoot it at once;
+      else the nearest enemy; (B) minions first: Legends only when no enemy minion is in range,
+      or when one hits your Legend; (C) Legends first: always an enemy Legend in range before
+      any minion. Built as option A, marked `TUNE`; the orb PR waits for the answer. Code
+      names: `priority` of `LANE_TOWER` in `content/ai/turret.ts`. Options B and C each need
+      one new priority entry (a `TurretTargetPriority` member and its line in
+      `ai/turretTarget.ts`), not only a content change.
+  - Answered 2026-11-26 (DEC-366): "As the wall turrets: if an enemy Legend hit one of your Legends
+    near the tower in the last 3 s, shoot it at once; else the nearest enemy" (A, built).
+
+- [x] **HC-Q114 — May a tower orb hit a Legend who runs out past 30 m? (`feat/tower-orbs`, card
+      "HC-Q114 orb lands past 30 m", tower-orb critic round 4 S3, 2026-11-26;
+      PR-REVIEW-ASSIST-46).** A lane tower picks targets only inside 30 m of its centre
+      (DEC-366). It aims an orb at the place where the target will be when the orb lands. When a
+      Legend at the edge runs straight away, that place is past 30 m, and the orb flies there, up
+      to its range cap (the reach plus the lead margin). Options: (A, built) the orb follows a
+      runner past 30 m, as the wall turret bolts do; (B) the orb never lands past 30 m, so a
+      Legend at the edge who runs straight away escapes the shot. The orb PR does not wait on the
+      answer: A needs no change, B changes one number. Code names: `range` of `TOWER_ORB` in
+      `content/projectiles/towerOrb.ts` (B sets it to the reach); `ai/predictiveAim.ts`.
+  - Answered 2026-11-27 (DEC-400): "A: the orb follows a runner past 30 m (built)" (Owner Calls
+    version 103). The code does not change.
+
+- [ ] **HC-B67 — Better than the design, sign-off asked: one shared search grid
+      (`fix/tower-orbs-windows-timeout`, the #168 speed fix, pre-PR critic, 2026-11-27;
+      PLAYER-STACK-FOLD-2; Owner Calls v109 card "HC-B67 one shared search grid").** Nothing
+      changes in play. The speed fix gave the map-object check its own search grid. The collision
+      code already has a grid built the same way (same cell size, same cell loop). The collision
+      grid also has no guard against a box at infinity, so one bad position can make a query
+      loop without end. Options: (A, recommended) after the demo, one follow-up PR moves both
+      grids onto one shared helper, so the grid code exists once and has the guard; (B) keep the
+      two grids. Not built tonight: it touches the collision code on demo night. Code names:
+      `WorldObjectStore.blockingAt` (`state/`), `physics/StaticCollisionIndex`, a new
+      `utils/BoxGrid.ts`; architecture 10 §5 and the 02 key-files list change.
+
+- [ ] **HC-B70 — Better than the design, sign-off asked: two tidy-ups where arc shots and lit
+      shots meet (`chore/wall-turrets-fold`, the wall-turrets fold, pre-PR critic, 2026-11-27;
+      PLAYER-STACK-FOLD-5).** Nothing changes in play today. The fold joins two features: arc
+      shots, which fly over walls and units (tower orbs, turret bolts, DEC-342), and shots that
+      catch fire over lava (DEC-345). (1) An arc shot never catches fire: it flies over
+      everything, so the lava check never runs for it. No arc shot ships with a fire effect, so
+      nothing is lost now. But if someone gives an arc shot a fire effect, the game loads it and
+      the fire never happens. Options: (A, recommended) a content check refuses an arc shot with
+      a fire effect, so the mistake shows when the game loads; (B) arc shots catch fire over lava
+      too (new play, your call). (2) Code only: the shot's flight state takes "is it an arc
+      shot" as a bare true or false before the fire effect, so a reader sees `false` with no
+      name. Options: (A, recommended) named options; (B) keep it. Not built in the fold: a fold
+      only joins branches, and (1) B is your call. Code names: the `ProjectileFlight`
+      constructor (`components/`), a new `ArcShotLitRule` next to `ArcShotSpeedRule`
+      (`content/validation/`), `isArc` and `litOnHit` in `content/projectiles/projectiles.types.ts`.
+
+- [ ] **HC-B71 — Cathedral gem: a shot test to add and three code ideas from the player-stack
+      fold critics (fold U5, `chore/ranged-attacks-fold`, merge critics, 2026-11-27;
+      COMBAT-WEAPONS-ABILITIES-85, -86 and -87).** Finding only, not built: no new work on demo
+      night. (1) Not verified: an earlier critic read that a held-attack shot (a bow or staff
+      shot aimed at the gem) can stop on the stone under the gem, so the gem does not strike
+      back. A second reading says no: the stone is inside the gem's hit circle, and a shot that
+      meets a body and a wall at the same distance hits the body. A test decides. A weapon sweep,
+      a straight shot and a damaging ability area that touch the gem reach it (DEC-292). (2) The
+      old client gem pick (`findGemAt`) has no caller now, so it can go. (3) Code idea: the
+      Legend drawing code draws the swing wedge in two places; one base method can draw it once
+      and let the sprite look replace only the figure. (4) Code idea (also HC-B69 (1), lane B):
+      the check "the gem answers a hit" looks for the gem's own component; a flag on the
+      structure's content would let a second such body work without a code change. Code names:
+      (1) `ProjectileSystem.firstBody`, `isTouchedBeforeWall`, `CathedralInteriorBuilder`
+      (`gemPlinth`); (2) `findGemAt` (`state/`, exported from `index.ts`); (3) `LegendView.draw`,
+      `LegendSpriteView.draw`, `drawSwingWedge`; (4) `EntityStore.ignoresHits`,
+      `CathedralGemState`. Architecture 07 (the Cathedral gem status note) points here.
+
+- [ ] **HC-B36 — Better than the design, built under your standing rule (DEC-223), sign-off
+      asked: one health pool for a wall turret, and the wall turret code layout
+      (`feat/wall-turrets`, PR 4, pre-PR gate round 1, 2026-11-22; PR-REVIEW-ASSIST-34).**
+      Built and tested. Nothing waits on you. Say "no" to an item and it goes back.
+      (1) DEC-332: a wall turret and the pylon under it have one health bar and die together,
+      like a lane tower and its fort. This changes your DEC-217 (13) text, "Only towers share one
+      health pool with their fort". (2) DEC-335: only the code layout changes, so the game plays
+      the same. A turret fires through the same attack code as Legends and mobs. Its target rules
+      are a list in its content file. It checks its line of fire with the ammo it will fire.
+      One critic item was rejected: keeping the launch shapes' ids
+      on each bolt gives the same result as the built rule (DEC-334) and adds saved state.
+      FYI for Samarjit (minion AI owner): a lane minion does not yet treat an enemy wall turret
+      that shoots an allied minion as a target (architecture 11 §4.3, priority (4)). The minion
+      aggro entry `turret-attacking-ally-minion` never matches, because `unitClassOf` does not map
+      the `turret` kind (`content/ai/unitClasses.ts`). Map `turret` there to turn it on. Tick
+      this part when Samarjit has read it.
+  - Answered 2026-11-26 (DEC-388): "B: give the pylon its own health bar". It replaces DEC-332
+    (1); DEC-335 (2) stays signed off. Built on `feat/wall-turrets`: the pylon and the turret
+    each have a health bar; the pylon's fall takes the turret with it, and the turret's fall
+    leaves the pylon. The pylon's health and the reward when it takes the turret are defaults on
+    a new card (DEC-388 (4)). Only the FYI for Samarjit stays open: tick this item when he has
+    read it.
+
+- [x] **HC-Q120 — Wall turret pylon defaults (DEC-388; `feat/wall-turrets`, PR 4).** Owner card
+      HC-Q120 on Owner Calls v101. (1) The pylon's health is 600, provisional. (2) The turret's
+      XP goes to the pylon's destroyer. (3) The pylon takes the turret's breakability rule.
+      Built as these defaults. Say "no" to an item and it goes back.
+  - Answered 2026-11-27 (DEC-396): (1) B, 2,000; (2) A; (3) A.
 
 - [ ] **Better than design: three items from the #136 phase/3 merge critic (2026-11-27). Not
       built; each has a planned place.** (1) After a Duel round and after a respawn, the code
@@ -1254,12 +1875,264 @@ Reply inline (`Decision: …`).
       clear bonus, so both reward helpers have one shape. Planned as a small follow-up PR
       (combat lane A) after the fold. Approve each, or say which to leave.
 
-- [ ] **Why can forest camps never break? (your note on the gem tidy-ups, DEC-346, 2026-11-23).**
+- [x] **HC-B31 — A repair to a guardrail needs only a row in the decisions log (DEC-331 critic,
+      2026-11-22; better than the design, owner sign-off asked).** Owner: sholtzman.
+      `docs/process/guardrails.md` §4 and `docs/process/sdlc.md` §6 ask for an ADR for every
+      change to a guardrail. Three harness fixes did not write one: DEC-254 (CI timeout 25
+      minutes), DEC-276 (Stop hook checks only changed files) and DEC-331 (hook scripts named
+      from the project root). The owner waived the ADR for DEC-254 and DEC-276 one at a time;
+      the DEC-331 waiver is pending. Proposal: add one rule to both docs. A repair that makes a
+      guardrail do again what the docs already say needs only a row in the decisions log. A
+      change to what a guardrail does still needs an ADR. If signed off, this rule also covers
+      DEC-331.
+  - Answered 2026-11-23 (Owner Calls page, DEC-352): "A rule for all such repairs: a repair
+    that makes a guardrail do again what the docs say needs only a decisions-log row. A change
+    to what a guardrail does still needs an ADR. The rule also covers this fix". Applied on
+    `fix/hook-project-dir` (PR #155): the rule is in `docs/process/guardrails.md` §4 and
+    `docs/process/sdlc.md` §6, and the DEC-331 row cites DEC-352 in place of the pending waiver.
+
+- [x] **Better than design: five Legend sprite items (#170 pre-PR critic, 2026-11-25).** Not
+      built in #170; each would be a small follow-up PR if you agree. Owner Calls cards
+      PR170 (8) to (12) ask the same. (BTD1) Feet in the atlas data: each sheet's ground line
+      goes into the atlas data, and the renderer stands the sprite on it. The views then pass
+      only the unit's position, and `LegendSpriteView` loses its `groundOffset`. (BTD2) One
+      atlas group family: today a new Legend sheet needs a new group name in four files
+      (`AssetManifest.types.ts`, `bridge/events.ts`, `assetsSlice.ts`, `legendSpriteSheets.ts`)
+      and its own manifest group. One group family (load a sheet by its manifest id) needs one
+      manifest line and one table row. The manifest test then checks the real group files;
+      today it gives each sheet a pretend file of its own. (BTD3) A uniform grid: the manifest
+      entry carries `columns` and `rows`, and `SpriteAtlasLoader` checks them, in place of
+      architecture 14 §11's `'image'` type plus a JSON frame table. (BTD4) Scaling at draw time:
+      one `drawImage` with smoothing off scales the cell to the current zoom. Architecture 08 §4
+      pre-scales the frames when the atlas loads, which cannot give 1:1 copies at every zoom.
+      (BTD5) The frame time in `EntityDrawState`: the sprite view reads the frame tick that
+      `Match.render` sets through `LegendSprites.setFrameTick`, a hidden order dependency
+      on `render()`. Decision: …
+      Answered 2026-11-27 (DEC-398): "yes" to each of cards PR170 (8) to (12). BTD3 (card 10) and
+      BTD4 (card 11) were built as answered; BTD1 (card 8), BTD2 (card 9) and BTD5 (card 12) are
+      built in the #170 follow-up PR (`fix/legend-sprites-dec378`), and architecture 08 §4, §8 and
+      14 §11 now say it.
+
+- [x] **Better than design: two more Legend sprite items (#170 critic round 2, 2026-11-26).** Not
+      built in #170. Owner Calls cards PR170 (13) and (14) ask the same. (BTD7)
+      `visualRadiusOf?` serves two queries: the hit radius for pointer targeting and the anchor
+      for the health bar (the top of the art). They are equal for discs and differ for standing
+      sprites. Split it into `visualRadiusOf?` and `visualTopOf?`. It touches PR #90 and
+      PR #170. (BTD8) Architecture 14 §11 plans `get<T>(id): T`, which is an unchecked cast by
+      design. One typed accessor per asset type (as `atlases(group)` in #170) removes the cast.
+      This changes the design text, not the code. Decision: …
+      Answered 2026-11-27 (DEC-398 / DEC-424): BTD7 (card PR170 (13)) "A: keep two separate
+      sizes"; `visualTopOf?` and `visualRadiusOf?` are built in the #170 follow-up PR. BTD8 (card
+      PR170 (14)) "A: one checked lookup per kind of file"; architecture 14 §11 now says it.
+
+- [x] **Licence class of the Magus sprite sheets (#170 pre-PR critic S11, 2026-11-25).** A
+      contributor made the six Magus sheets (Catalyst, Oracle, Heretic; 1x and 2x) with AI from
+      your card art. The manifest gives them the licence `owner` ("Owner-made for Eternalus").
+      ADR 0028 gives contributor-made art its own class. Keep `owner`, or move them to a
+      contributor class (`user-authorised-art` or a new one)? Owner Calls card PR170 (7) asks
+      the same. Decision: …
+      Answered 2026-11-27 (DEC-398): "A: keep them under your licence (as built)". The Magus
+      sheets keep the licence `owner`; nothing changes.
+
+- [x] **The gem eruption and the Greater Boss: choices to confirm (Aryan Walanj, 2026-11-22,
+      `feat/cathedral-eruption-boss`).** Sam (2026-11-15, chat): the boss is in, sprint 3.6 is
+      Aryan's, `GuardController` is the interim. Built: at mid-game (DEC-81, 15:00 of the 30-minute
+      plan) the gem erupts: the gem entity is removed, and one neutral `greater-boss` spawns at the
+      Cathedral's centre, once, with one basic attack and no moves. Every number is `TUNE`; please
+      confirm or replace each.
+      (1) **Cut-scene (Aryan's design, 2026-11-22).** The camera turns to the Cathedral 1.5 s before
+      the eruption, the gem bursts (white flash, two purple rings, a short shake) and the camera holds
+      2.5 s, then returns. The match keeps running, the player keeps control, and a fresh move press
+      skips it. Not in a Duel. (2) **Size.** Footprint radius 2.5 m (Aryan; reference 04 "obscenely
+      massive"). A body that big would widen every guard's DEC-144/DEC-181 leash sum, so the boss
+      counts as no other guard's target: a map test checks that no other guard post reaches its zone.
+      Its own plan has a 7 m tolerance (1.49 m walk + 2.5 + 1.25 + 1.5 m stance). (3) **Health.**
+      balancing.md's 40 × refHealth at level 7, refHealth(L) = 650 × 1.08^(L − 1), so 41,259 (level 7
+      was set for a 20-minute match). (4) **Hit.** One basic attack of 0.45 × refHealth = 464 every
+      2.5 s, reach 1.5 m. (5) **Movement and vision.** The heavy minion's speed (2.8 m/s), acceleration (14) and mass
+      (3.125), and a vision radius of 25 m (the zone's radius): none has a reference value. (6) **Zone.** A 25 m circle
+      around the Cathedral capture zone's centre (balancing.md "centre zone, radius 25 m"); the zone is
+      the boss's guard home. Does it also lock the Cathedral's capture while it lives, as the
+      mini-boss locks its zone? (7) **Respawn.** None. (8) **Reward.** DEC-237's flat 5 levels (see "killer only
+      or whole team?"); it takes 25% of a minion's hit.
+      (9) `boss-summoned` names its kind as `heavy-mob` until the `GreaterBoss` class lands.
+      (10) **Other guards near the boss.** No other guard counts the boss in its leash sum. A map
+      test checks that no other guard post on the default map (seeds 1 to 3) reaches its zone. But
+      a Cathedral checkpoint's defenders (#130) are leashed to the capture zone itself, so they
+      will fight the boss. Is that intended, or should the defenders leave it alone?
+  - **Answered 2026-11-26 by DEC-370 and DEC-371** (PR #160 R5). (1) The cut-scene plays only
+    near the Cathedral; the burst shows on the minimap. (2), (3), (5) and (7) stay as built. (4),
+    (8) and the move order are #164's. (6) The boss locks the Cathedral's capture. (9) is a code
+    interim, no question. (10) No defenders while the boss lives (the lock), and the eruption
+    kills every unit in the Cathedral. Built in `feat/cathedral-eruption-boss`; open follow-ups
+    are the item below.
+
+- [x] **The eruption's blast and the cut-scene's reach: three readings to confirm (Aryan
+      Walanj, 2026-11-26, PR #160 R5).** (1) **Who dies.** "if any defenders or entities are in the
+      cathedral when the boss erupts, they die to the explosion" is built as every unit, Legends
+      too, standing in the Cathedral's capture zone (the whole building, DEC-145), on the tick
+      after the eruption. (2) **Credit.** The blast is no team's: no kill, points or XP for anyone
+      (swholtzman sends you a card for (1) and (2)). (3) **"Near".** The cut-scene plays for a
+      player whose Legend is within 50 m of the gem (twice the 25 m centre zone; `TUNE`, no
+      reference value). A player farther away sees the burst on the minimap only while the
+      Cathedral is on it (the minimap shows 200 m around the player, DEC-182). Confirm or give
+      values.
+  - **Answered 2026-11-27 by DEC-415** (Owner Calls v103). (1) and (2): every unit dies, Legends
+    too, with no kill credit, as built. (3): 50 m, as built.
+
+- [ ] **Better than design: the blast's "kill" hit in the damage design (swholtzman reviewer,
+      2026-11-27, critic on PR #160 R6 S1).** For sign-off. The eruption blast now uses
+      `DamagePipeline.kill`: one hit for the unit's whole health that no damage rule can shrink or
+      block, so a strong minion or a unit with a damage-reduction status still dies. Architecture
+      05 §9 records `kill` only in its "Implementation status" note, and its design text says every
+      hit runs the fixed rule order. (1) Add one line for `kill` to the §9 design text. (2)
+      Optional while `kill` has one caller: split the rules into gates (unbreakable walls, friendly
+      fire), which `kill` would keep, and scalers (statuses, minion strength, boss share), which it
+      skips.
+
+- [ ] **The Greater Boss kill on the scoreboard (PR #164 critic, 2026-11-27).** Today the
+      scoreboard shows no kill and no points for any boss kill (`MobDeathRule` skips
+      `SCORING.bossIds`). DEC-79 says only that bosses "give no personal points"; it does not say
+      whether the kill counts. DEC-416 quotes you: "if the legend is credited with the kill in the
+      scoreboard, they should get the 5." **A** (recommended): keep it as built; a boss kill shows
+      no kill and no points. **B**: the scoreboard shows the boss kill, with 0 points, for the
+      Legend that gets the 5 levels. B also overrides DEC-79's "A non-Legend last hit gives no
+      kill": when a minion or a tower lands the last hit, the kill shows for its team's Legend
+      that hit the boss last. With B, the critic's better design is one last-hitter rule that the
+      scoreboard and the 5 levels both read, so both name the same Legend.
+
+- [ ] **Better than design: `KillCredit` has two jobs (PR #164 critic, 2026-11-27).** For
+      sign-off; not built. `combat/KillCredit` decides who a death by the Cathedral gem counts for
+      (DEC-346), and it also keeps each team's last Legend hitter on a boss (`LastLegendHits`,
+      DEC-416). Proposal: `DamagePipeline` takes a list of hit recorders; the last-Legend-hitter
+      memory becomes its own recorder, and `KillCredit` keeps only the gem credit. Nothing a
+      player sees changes. It changes the `DamagePipeline` constructor that #160 and #164 use, so
+      it waits for both to merge.
+
+- [ ] **Better than design: one "is this a Legend?" test (PR #164 critic round 2, 2026-11-27).**
+      For sign-off; not built. Core answers "is this unit a Legend?" in two ways: a
+      `family === 'legend'` test in seven places (`KillCredit`, `CheckpointAwards` twice,
+      `match/Scoring`, `state/AllyDamageTally`, `OutOfCombatHealingSystem`, `TeamKillAwards`) and
+      `ProgressionSystem.legendOf` (the definition's kind). The Greater Boss award uses both: it
+      pays by `legendOf` and names the last hitter by family. The two agree for every unit a match
+      builds today, but nothing keeps them aligned. Proposal: one type guard (for example
+      `entities/isLegend.ts`, `entity is Legend`) that every place uses. Nothing a player sees
+      changes.
+
+- [ ] **The Greater Boss's BossController: slam and entrance roar (Aryan Walanj, 2026-11-16,
+      `feat/cathedral-boss-controller`).** Built per architecture 11 §4.6 for the Greater Boss
+      only: `entrance → roam → telegraph → execute → recover → roam`, the slam, and the roar as
+      its entrance. balancing.md gives "heavy move 0.45 × refHealth, 2.5 s" and "6 moves (two
+      sweeps, slam, beam, charge, roar)" but none of the numbers below, so each is `TUNE`
+      (`content/ai/bosses/greaterBoss.ts`); please confirm or replace. (1) Slam radius 4 m and
+      start range 4 m (the Sentinel's Slam radius, the only slam radius in the docs). (2) Slam
+      damage: the heavy move, 464. Which of the six moves are heavy and which light (0.15 ×)?
+      (3) Slam knockback and knockup: none yet (the Sentinel's Slam has 3 m and 0.8 s). Add them?
+      (4) Telegraph 1 s, recover 1 s, cooldown 2.5 s (balancing.md's interval, landing to
+      landing). (5) Roam: a new point every 3 s or on arrival (1 m), at least 3 m inside the
+      zone's edge; doc 11 says "every cadence" with no number. (6) Target: the nearest
+      non-neutral unit inside the 25 m zone, minions included. Doc 11 asks for a bias toward the
+      highest recent damage dealer: over what window, and how strong against distance? (7) The
+      slam hits every non-neutral unit whose centre is within 4 m (body edges ignored), never
+      structures or neutral camp mobs. (8) Entrance roar: balancing.md gives the GreaterBoss's roar
+      no effect (the MiniBoss's is a "concussion aura"), so the entrance is the `boss-entrance`
+      event and a 2 s pause with no gameplay effect. Should it knock back, stun or slow, with what
+      radius and length? (9) The boss's old melee `attack` stays in its definition, unused.
+      (10) Can a stun or other `cannot-cast` status stop a boss move? Today nothing stops one.
+
+- [ ] **The Greater Boss's sweep (Aryan Walanj, 2026-11-20, `feat/cathedral-boss-moves`).**
+      balancing.md gives the sweep "cone knockback" (the MiniBoss row) and the GreaterBoss's light
+      moves 0.15 × refHealth (155), nothing else, so these are `TUNE`
+      (`content/ai/bosses/greaterBoss.ts`); please confirm or replace. (1) Cone 6 m long, 60°
+      either side of the boss's facing (120° in all); it starts once the target is within 6 m.
+      (2) Knockback 3 m straight away from the boss (the Sentinel's Slam value, the only
+      knockback in the docs); mass is not read yet. (3) Telegraph 1 s, recover 1 s, cooldown
+      2.5 s (balancing.md gives an interval only for heavy moves). (4) The knockback is a
+      one-step push that stops at walls (doc 10's impulse, mass and friction model is not built);
+      OK as the interim? (5) The cone points where the boss faces when it lands (its last walk,
+      toward its target), so a Legend can sidestep during the telegraph. Should it aim at the
+      target instead?
+  - **(5) and the telegraph in (3) answered 2026-11-26 by DEC-371 E9** (Owner Calls v98). The cone
+    keeps pointing where the boss faces (as built), and the telegraph of both sweeps is 0.5 s.
+    Built in PR #164. The recover and the cooldown in (3) stay open.
+
+- [ ] **The Greater Boss's charge (Aryan Walanj, 2026-11-20, `feat/cathedral-boss-moves`).**
+      balancing.md gives only the heavy move (0.45 × refHealth, 464, every 2.5 s), so these are
+      `TUNE` (`content/ai/bosses/greaterBoss.ts`); please confirm or replace. (1) Length 10 m; it
+      starts once the target is within 10 m. (2) Width: the boss's own body (5 m); a unit whose
+      centre is on that path is hit. (3) The dash is one step (no dash speed in the docs), stops at
+      walls and is cut short at the 25 m zone's edge; hits are taken along the path inside the
+      zone, even past a wall that stops the boss. (4) No knockback on the units it hits. Add one?
+      (5) Telegraph 1 s, recover 1 s.
+
+- [ ] **The Greater Boss's second sweep and beam (Aryan Walanj, 2026-11-20,
+      `feat/cathedral-boss-moves`).** balancing.md names "two sweeps" and a "beam" and nothing
+      more, and doc 11 §4.6 gives only the move fields; so these are `TUNE`
+      (`content/ai/bosses/greaterBoss.ts`). (1) Nothing tells the two sweeps apart: the second is
+      the first with a wider cone, 90° either side (a half circle) instead of 60°. What should
+      the difference be? (2) The beam is the Magus's Death Ray size (30 m × 1.5 m, balancing.md),
+      the only beam in the docs, as one hit (no channel). (3) Is the beam heavy (0.45 ×
+      refHealth, 464, as built) or light (0.15 ×, 155)? (4) Walls do not stop the beam (core has
+      no line-of-sight trace yet). Should they? (5) Telegraph 1 s, recover 1 s; the beam's
+      cooldown is the heavy moves' 2.5 s.
+
+- [ ] **The Greater Boss's move rotation and roar (Aryan Walanj, 2026-11-20,
+      `feat/cathedral-boss-moves`).** At Aryan's request the boss uses its six moves in a fixed
+      rotation: slam, sweep, wide sweep, beam, charge, roar, then again. The next move waits (the
+      boss chases) until a target is in its range and it is off cooldown. (1) Doc 11 §4.6 asks for
+      a utility pick (distance, targets in the area, cooldown) with a seeded weighted pick. Keep
+      the rotation, or build that pick, and with what weights? (2) Which order? balancing.md lists
+      "two sweeps, slam, beam, charge, roar"; the slam comes first here. (3) The roar is a move
+      with no effect (range: the whole 25 m zone; telegraph 1 s, recover 1 s, cooldown 2.5 s, all
+      `TUNE`), as at the entrance. Should it stun, slow or knock back (the MiniBoss's roar is a
+      "concussion aura")?
+
+- [x] **The Greater Boss's kill reward: killer only or whole team? (Aryan Walanj, 2026-11-20,
+      `feat/cathedral-boss-moves`).** DEC-237: "Killing the middle boss puts you up 5 levels from
+      wherever you are, flat". Built as `XP_SOURCES.teamKills['greater-boss'] = { levels: 5 }`:
+      every Legend of the killer's team (killed by a minion too) goes up exactly 5 levels, up to the
+      level cap; the other team gets nothing; it replaces balancing.md's 1,500 XP. Who it goes to
+      is `TUNE`: DEC-237 says "you". Should it be the killer only, or the whole team (as
+      built, like the mini-boss's)? And should a Legend dead at the kill get it on respawn?
+  - **Answered 2026-11-27 by DEC-371 E8a to E8c and DEC-416** (Owner Calls v103). Every Legend of
+    the killer's team goes up 2.5 levels and the last hitter 5 in all, each keeping its share of
+    its level; after a minion's or a tower's last hit, the 5 goes to that team's Legend that hit
+    the boss last. A Legend dead at the kill gets its share when it respawns. Built in PR #164.
+
+- [ ] **Better than design: the BossController (Aryan Walanj, 2026-11-16, critic on
+      `feat/cathedral-boss-controller`).** (B1) Bind the boss to a zone owned by the Cathedral's
+      spawner (`zoneId`, 11 §4.6) instead of a guard post: `PathingSystem` would drop its
+      "controller is not `guard`" exemption, and `StuckSystem` and `VeterancySystem` would stop
+      treating the boss as a guard. (B2) One shared "living units in a circle" query in `physics/`
+      for `BossMoveSystem` and `Perception` (systems may not import `ai/`); `CathedralGemSystem`
+      could use it too. (B3) The boss FSM as a per-state handler table (State pattern, data still
+      in memory), so sweep and charge extend it instead of editing an `if` chain. Adopt any?
+
+- [x] **Better than design: shared boss numbers (Aryan Walanj, 2026-11-22, critic on
+      `feat/cathedral-eruption-boss`).** For sign-off. (1) `greaterBoss.ts` copies balancing.md's
+      Warrior anchor (`650 × 1.08^(L − 1)`) as its own `REF_HEALTH`; a shared `refHealth(level)`
+      helper in `content/`, built from the Warrior's content, would keep every boss in step with a
+      Legend retune (balancing.md: the boss table "never silently detunes"). (2) The Greater Boss and
+      the capture point boss each repeat the heavy minion's movement and reach; a shared heavy-mob
+      base would hold them once. Adopt now, with the boss's moves, or leave?
+  - **Answered 2026-11-26 by DEC-371 E6** ("do it now"). Built in PR #160 as
+    `content/mobs/bossReference.ts`. One reading to confirm: `refHealth` keeps balancing.md's 650
+    anchor and grows 8% per level, compounding (balancing.md); it does not read `warrior.ts`.
+    Built purely on the Warrior's content (600 at level 1, +8% of it per level, added), the
+    Greater Boss would have 35,520 health, not the 41,259 E3 keeps. The capture point boss's
+    health is now `10 × refHealth(4)` = 8,188 (was the rounded 8,200). Better than design (#160
+    critic): the corner boss uses the same MiniBoss row and still has 8,200 (DEC-296); should it
+    move to `10 × refHealth(4)` too, so both MiniBoss-row bosses agree?
+  - **Answered 2026-11-27 by DEC-415** (Owner Calls v103): yes. The corner boss now has
+    `10 × refHealth(4)` = 8,188, the same as the capture point boss (PR #160).
+
+- [x] **Why can forest camps never break? (your note on the gem tidy-ups, DEC-346, 2026-11-23).**
       You asked "what about the forest camps? why can they never break?". Today a camp's body is only
       its group's home (`CAMP_BODY`: "a camp is only its group's home"): the camp's mobs are what
       players fight, and no reference doc gives the camp body health of its own. Should a camp
       become breakable (and if so, what happens to its mobs and respawns)? A breakable camp leaves
       the shared `NEVER_DAMAGED` spread with a one-line change.
+  - **Answered 2026-11-26 by DEC-372** ("Keep it. A forest camp cannot be destroyed"). No change.
 
 - [ ] **Better than design: four Cathedral gem items (#132 pre-PR critic, 2026-11-25).** Not
       built in #132; each would be a small follow-up PR if you agree. (BTD3) One body: the gem's
@@ -1312,6 +2185,39 @@ Reply inline (`Decision: …`).
       fine. Also: PR #118 adds `bridge/selectors/selectIsDuel.ts`; PR #145 carries the same file
       byte for byte, so one selector remains whichever merges first.
 
+- [ ] **BUG-4 / SCRUM-437 (2026-11-13, `feat/developer-menu-sim-mode`) — developer menu, slice 3
+      (sim mode, FR-099) built; decisions for the owner.** (a) `dev-set-controller` takes
+      `player`, a bot's controller id (the Rover's, or `bot-legend` on a lane the game picks) or
+      `null` (the bot the Legend's team lacks); the Sim mode section has a Bot select (Game picks,
+      Lane bot, Rover) next to Remove human (DEC-356 (1)). Any other id is refused
+      `unknown-controller` (a new reject reason). A difficulty picker is out. (b) Making a Legend
+      the human while another one is: the old human becomes the bot its team lacks (DEC-356 (2)).
+      (c) A re-bound bot starts a fresh brain: its old memory is dropped, and a lane bot's memory
+      is the lane the game picks (DEC-356 (2); base doc: 11 section 2 defines brain memory as
+      controller-specific plain data). A bot that already plays the chosen controller keeps its
+      brain. (d) `humanLegendId` gets a second writer, `MatchRecord.reseatHuman`, which throws on
+      a move to the current seat; hashed state is unchanged without the command (follows from
+      DEC-294, which keeps the seat swap). (e) FR-099 is only PARTIALLY met: "a Match with no PlayerController runs to a
+      `MatchResult`" cannot be observed in `Simulation`, because no content marks a `WinObjective`,
+      so no `MatchResult` exists in sim mode. The vitest test runs 900 ticks bot-versus-bot with
+      no invariant violation and the same hash twice instead. Unblocked when a win objective
+      exists in content or a test fixture supplies one. (f) Spectate: with no human, a Follow select makes
+      the camera follow a Legend (your answer (4), Owner Calls page, 2026-11-23: "the developer can
+      choose to tether the camera (follow) any bot legend"); the HUD hides the player block.
+      `Take control` still takes a typed Legend id. Better than design, not built: (g) the menu
+      builds Legend labels from raw ids in `game/`; `ui/` could format them with team and class
+      names; (h) `Take control` could use the same select as Follow. Decision: DEC-294 (2026-11-20, Owner Calls page) answers (b): "Keep the swap;
+      update mechanics-ideas §6 in this PR" (note: "make sure this is architecturally-sound"). The
+      human's controller id is now `player` (PR #112 review S1), and a Legend off `playerTeam` is
+      refused (`not-player-team`, review B1). DEC-356 (2026-11-23 and 2026-11-26, Owner Calls
+      page) answers (a), (c) and (f), and gives the old human of (b) the bot its team lacks, not
+      the Rover. (d) follows the base docs named above; (e) is a status. Open: the proposals (g)
+      and (h); (i) two readings of DEC-356 (1) for the owner to confirm: a picked Rover can be a
+      team's second Rover, and a picked lane bot goes past `legendsPerLane` when every lane is
+      full (in the default 10v10 this is always so when the human leaves the Rover role); (j)
+      better than design (critic, DEC-139): one bot chooser with `null` for the missing role,
+      in a file named for both choosers (`simModeBots.ts`).
+
 - [ ] **BUG-4 / SCRUM-437 (2026-11-13, `feat/developer-menu-legends`) — developer menu, slice 2
       (add/remove Legends, FR-097) built; decisions for the owner.** (a) `dev-spawn-legend` takes
       `{ team, definitionId }`, not the `{ team, definitionId, controllerId, at? }` of 13 section
@@ -1355,6 +2261,21 @@ Reply inline (`Decision: …`).
       (online Duel) match must always keep the menu disabled (`Match.isDeveloperMenuEnabled` is
       optional and off by default, and the online match factory must not pass it), otherwise dev
       commands would be a cheat path.
+
+- [x] **HC-B32 — Better than the design, built under your standing rule (DEC-223), sign-off
+      asked: one queue rule for both path searches (`chore/horde-test-speed`, into PR #152,
+      critic round 1, 2026-11-22; MEMORY-CLEANUP-7); no decision blocks the PR.** Recorded as
+      DEC-357 (owner decisions log). The player sees
+      no difference: bots and hordes take the same paths as before. Two path searches (bot
+      Legends and the lane flow fields) keep a queue of map cells. Each search takes the cell
+      with the lowest sort value first; on a tie, the lower cell index goes first (11 §5). For a
+      bot, the sort value is the cost so far plus the estimate to the goal. Each search had its
+      own copy of that rule. Now the queue (`CellHeap`) keeps each queued cell's sort value and
+      owns the rule, so the rule is in one place. Proof: the match state hashes and the flow
+      fields are the same before and after. No design doc names the queue, so no doc changes.
+      Options: (A) keep it (recommended, built); (B) undo it; (C) other (note). A, B or C?
+  - **Answered 2026-11-23 by DEC-357** (Owner Calls page): "Keep it (built)".
+
 - [ ] **Dependency audit (re-run 2026-11-20): approve one upgrade PR for the `eslint` family and
       `zod`, and say whether to turn on Dependabot alerts.** PR #113 already moved `vite` to 8.3.8
       and `vitest` to 5.1.0. `npm audit` on `phase/3-sprint-3-work` (`5a7cc8dc`) now reports 10
@@ -1372,6 +2293,320 @@ Reply inline (`Decision: …`).
       with `npm run check`)? Also: GitHub answers "Dependabot alerts are disabled for this
       repository" (HTTP 403). Turn them on (repository settings, owner), or keep relying on a manual
       `npm audit`?
+- [x] **HC-B29 — Better than the design, sign-off asked: three parts of the Sentinel's
+      Wrecking Run (`feat/class-passives`, PR 8 critic round 1 and lane B review F1, 2026-11-22;
+      GAME-LOOP-AND-POST-GAME-56 and -57).** Parts (1) and (2) are built under your standing rule
+      (DEC-223) and tested. Part (3) is not built, so it asks you to depart from that rule ("do
+      not allow tech debt where we can eliminate it"): it pays only when a third movement rule
+      comes. Nothing waits on you; name a part to change it. Your answer goes in the PR 8 answers
+      (DEC-330).
+      (1) The Sentinel speeds up slowly but slides out of a turn quickly. It reaches walk speed in
+      about 1 s and top speed 20 s later (balancing.md), but it slides out of a turn in about 1 s.
+      The physics design (10 §2) gives every unit one limit on how fast its velocity changes, in
+      every direction. With one limit, a reverse at top speed slides about 13.5 m, which is longer
+      than every option on the PR 8 grip card (W2). So the Sentinel has a second rate, its slide
+      rate, and its time to top speed is "time to walk speed + ramp", not "top speed ÷
+      acceleration". On sign-off, 10 §2 gets the steps for a unit with momentum. Alternative: one
+      limit for everything. At 3 m/s² the Sentinel reaches top speed in 3 s (no ramp) and a
+      reverse slides 13.5 m. A limit slow enough for the 20 s ramp makes a reverse slide over
+      90 m. Code: the slide rate is `grip` in `content/legends/sentinel.ts`.
+      (2) No change for the player: Wrecking Run is part of the Sentinel's movement numbers, not a
+      status. The ability design (05 §7) applies every passive as a permanent buff status. The
+      classes doc (`docs/reference/game-design/01-classes-and-subclasses.md`, below the passives
+      table) says: "Wrecking Run is the in-fiction name for the Sentinel movement profile below."
+      So its speed numbers sit with the Sentinel's movement numbers, which the movement code reads
+      every tick. The other parts of Wrecking Run (the stun and self damage of a hit at full
+      speed, and barging through walls) get a passive entry when they are built. On sign-off,
+      05 §7 says that a passive can also be a block of movement numbers, and balancing.md's
+      "`wrecking-run.rampSeconds`" becomes the ramp duration in those numbers. Alternative: a
+      `wrecking-run` buff status that carries the speed numbers. Code:
+      `movementProfile.momentum` (`rampDuration`).
+      (3) No change for the player: one shared form for the movement rules is not built. Today
+      there are two rules (turn at once and keep speed; momentum), and the movement code picks one
+      with a "has momentum?" check in four places. A shared interface with one class per rule
+      removes those checks (04 §4, strategies). Recommended: not yet, because it pays when a third
+      rule comes. Alternative: build it in PR 8. Code: `components/Movement`.
+  - Answered 2026-11-23 (DEC-330): (1) "Keep the two rates (built)". (2) "Keep them with the
+    movement numbers (built)". (3) "Not yet: build it when a third rule comes", with a note: the
+    Magus will float on its wings and switch between floating and walking stances, and the
+    Harbinger flies almost all the time (post-MVP); "Please ensure this is, at least, documented."
+    10 §2 ("Movement with momentum", "Movement rules") and 05 §7 now say all three
+    (`feat/class-passives`, the PR 8 follow-up).
+
+- [x] **HC-B33 — Defect, your call on when to fix it: a unit pressed into a wide corner does
+      not stop cleanly, and PR 8 makes it show on the Sentinel (`feat/class-passives`, PR 8 probe
+      D3 and gate round 3, 2026-11-22; GAME-LOOP-AND-POST-GAME-59 to -61).** What the player sees:
+      a unit that walks into a corner whose walls meet at more than 90° (for example 120° or 135°)
+      does not stop cleanly. With PR 8, a Sentinel stays in the corner, but its facing swings by
+      37° to 68°, 11 to 16 times a second (at 150°, every tick: 30 times a second). A push (a
+      knock-back) into such a corner makes it jump about 15 cm each tick while the push lasts. It
+      never gets out of the corner. Other units do not turn, but they shake by up to about 5 cm.
+      Before PR 8, the Sentinel had no momentum and faced steadily in the same corner, so PR 8
+      adds the part that players see. Why: the wall code slides what is left of a move off one
+      wall and then off the next. In a wide corner, this moves the unit a hair out along one wall,
+      and on the next tick it walks back. Fix: slide the whole move against every wall it meets
+      at once, so a unit pressed into a corner stops dead. PR 8 already uses this rule for the
+      Sentinel's speed; the fix moves it into one shared helper that the wall code also uses
+      (critic BTD-6).
+      (A) Recommended: fix the wall code in a small PR of its own before PR 8 merges. Reason:
+      your standing rule (DEC-223: "do not allow tech debt where we can eliminate it"), and PR 8
+      adds the twitch that players see.
+      (B) Fix it after PR 8 merges. This departs from DEC-223. Reason: the fix changes the walls
+      for every unit, so it needs its own PR and tests either way.
+      A row in `docs/plan/bugs.md` needs a Jira task first, and agents cannot make one. Your
+      answer goes in the PR 8 answers (DEC-330). Code: `physics/CollisionResolver.slide` and
+      `components/Momentum.slideOff`; 10 §12 names the defect. Evidence:
+      `eternalus-agent-work/abilities/pr8-passives/probe/probe-obtuse-fix3.txt` and
+      `probe-obtuse-r3-arch.txt`; the 150° and push numbers are from the gate round 3 correctness
+      critic.
+  - Answered 2026-11-23 (DEC-330): "A: fix it in a small PR before PR 8 merges". Built on
+    `fix/wide-corner-slide`, a PR into `feat/class-passives` (2026-11-23, GAME-LOOP-AND-POST-GAME-64):
+    the resolver and `Momentum` share one slide rule, `utils/slideOff.ts` (10 §7). A Sentinel
+    pressed into a 120° or 135° corner now settles and faces one way, and a push into the corner no
+    longer moves it (numbers: `docs/plan/progress/2026-11-23-0900-fix-wide-corner-slide.md`).
+
+- [ ] **HC-B40 — Better than the design, your sign-off: eight small changes that the Magus
+      passives critic proposes (`feat/magus-passives`, architecture critic rounds 1 and 2,
+      2026-11-23; eternalus-149, eternalus-150, eternalus-151).** Nothing that the player sees
+      changes. Seven are built under your standing rule (DEC-223), recorded as DEC-361. One (3) is
+      a follow-up, because two open PRs change the same code. Sign off, or name the ones to undo.
+  - (1) Built. Who puts a passive on. 05 §7 said that the Legend does it when it spawns. The
+    Legend cannot reach the status code, so `AbilitySystem` does it first in its pass, and a Duel
+    round reset makes it due again (DEC-338 (4)). 05 §7 now says so.
+  - (2) Built. A default passive per class (`defaultPassiveId`: Sentinel Wrecking Run; Vanguard
+    and Magus none). A spec's `passiveId: null` now means "the class default", as `kit: null`
+    does (`passiveOf`). A Legend with no spec (a developer spawn) now gets the class default.
+  - (3) Not built: a follow-up after PRs #162 and #163 merge. A passive's cast and a hit's cast
+    both use the `default-action` slot (the basic attack, later Revive). Proposal: a cast says
+    where it comes from (a bar slot, a passive or a hit). #162 and #163 rewrite `HitEffects`.
+    Status 2026-11-27 (player-stack fold): #163 is in the fold (U4, U5); #162 joins at step C.
+    (3) can start when step C is in.
+  - (4) Built. One check per rule: `PassiveInOptionsRule` checks the passive, and
+    `KitInPoolRule` checks only the kit.
+  - (5) Built. At boot, `checkStatusLinks` rejects a passive step that is not a `buff` of a status
+    that lasts until removed, and a buff that waits or has a time of its own.
+  - (6) Built. A status can say that it is never stretched (`hasFixedDuration`). Fury's wind-up
+    has it, because its time matches the dash step. The knock-back statuses need no flag: a
+    knock-back step does not stretch them (DEC-337 (4), on its own card).
+  - (7) Built (round 2). Code only: `castStatsOf` is the one read of a caster's ability stats;
+    `AbilitySystem` and the test fixture both use it, so a test cannot drift from the code.
+  - (8) Built (round 2). Code only: `StatusEffectApplier.durationFor` holds the stretch rule
+    beside the status data. It replaces the methods `durationOf` and `hasFixedDuration`; the
+    status field `hasFixedDuration` stays.
+  - **Answered 2026-11-26 in DEC-361** (Owner Calls page v98): "A: sign off all seven (built)".
+    (3) stays a follow-up, so this item stays open for (3) only; (3) is built after PRs #162 and
+    #163 merge.
+    The DEC-337 (4) card was answered on the same page: "B: stretch them by 20% too", so a
+    knock-back step now stretches its statuses; they still need no flag.
+
+- [ ] **HC-B72 — Three code ideas from the class-passives merge critic (player-stack fold U5,
+      `feat/class-passives` into `chore/ranged-attacks-fold`, 2026-11-27;
+      COMBAT-WEAPONS-ABILITIES-85 and -86).** Findings only, not built: no new work on demo
+      night. Nothing changes in play. (1) A Legend comes back after a respawn or a Duel round.
+      Two places reset it, and then each makes its abilities ready again on its own line
+      (FR-117, DEC-411 (1)). Better: the one reset does both, so the two places cannot drift.
+      (2) The reset makes three separate calls on the ability bar (drop a granted ability, end
+      the casts, make the passive due). Better: one call on the bar, "start a new life", so a
+      later reset cannot forget the passive. (3) A Catalyst or an Oracle starts a Duel with half
+      an ultimate meter, the same as any Legend: its passive (faster charge) is not on yet when
+      the start share is counted (the critic's reading). This agrees with DEC-338 (4), but it
+      comes from the order of the systems, and no test pins it. Options: (A, recommended) build
+      (1) and (2) in one small PR after the demo, and for (3) add a test that pins today's result
+      (half a meter, DEC-338 (4)); (B) leave them. Code names: (1) `LegendReset.apply`,
+      `endCooldownsButUltimate`, `RespawnSystem`, `DuelRoundSystem`; (2) a new
+      `Abilities.resetForNewLife`; (3) `UltimateCharge.queue`, `ultimateGain`, DEC-380 (1),
+      DEC-337 (5).
+
+- [ ] **HC-B73 — Zealot: the bow stays out after a death or a Duel round (player-stack fold U5,
+      `feat/zealot-weapon-swap` (#156) into `chore/ranged-attacks-fold`, 2026-11-27;
+      COMBAT-WEAPONS-ABILITIES-87 and -88).** Finding and one question, not built: no new work on
+      demo night. A Zealot that dies with the bow out comes back with the bow out. In a Duel, a
+      Zealot that ends a round with the bow out starts the next round with the bow. This is not a
+      merge loss: #156 never built a reset. (1) Duel round: DEC-339 (HC-Q84) says "The talons, at
+      the start of each round", and nothing is built until a Duel can seat a Zealot and cast
+      abilities. Duels cast now (HC-Q55, DEC-411). A Duel gets its Legends from the server, and the
+      server's Duel roster is two Warriors with no `specId`
+      (`apps/server/src/match/CoreDuelSimulationFactory.constants.ts`; `git grep specId` in
+      `apps/server` and `packages/protocol` finds nothing). So no Duel seats a Zealot today, and the
+      DEC-339 reset is not due yet. (2) Respawn in a match: no owner decision says which weapon a
+      Zealot holds when it comes back. Options: (A, recommended) the talons, the same as the Duel
+      round rule; (B) the weapon it held when it died; (C) other (note). A, B or C? Code names:
+      `LegendReset.apply` (used by `RespawnSystem` and `DuelRoundSystem`) does not touch `Loadout`.
+      `Loadout` has only `swap()`, so the reset must put the start weapon back and call
+      `Combat.equip` with it, or `weapon-in-hand-matches-combat` fires.
+
+- [x] **HC-Q80 — Zealot: which key swaps between talons and bow? (`feat/zealot-weapon-swap`,
+      PR 9, 2026-11-22; PR-38-HELPER-46; Owner Calls card "PR9 swap key").** Each Legend has two
+      gadget slots, keys Z (first) and C (second); the player can rebind both. You decided that one
+      of the Zealot's gadget slots swaps to the bow (DEC-303). Options: (A) Z, the first gadget slot
+      (recommended, built): the second slot stays free for a Warrior gadget later; (B) C, the second
+      gadget slot; (C) other (note). Note: in aim-then-click mode, Z does not swap at once. The swap
+      happens on the next click, because every self-targeted ability waits for the click in that
+      mode (DEC-209 (3)). A, B or C? _Code: the spec's `artifacts` in
+      `content/legends/specs/assassin.ts`._
+  - **Answered 2026-11-23 by DEC-339** (Owner Calls page): "Z, the first gadget slot — mappable. I
+    may do testing with a mouse that has a few side buttons". As built. The rebind screen already
+    takes the mouse side buttons (Mouse 4 and Mouse 5).
+- [x] **HC-Q81 — Zealot: how fast is the swap? (`feat/zealot-weapon-swap`, PR 9, 2026-11-22;
+      PR-38-HELPER-46; Owner Calls card "PR9 swap timing").** The player presses the swap key and the
+      other weapon comes out. In every option the attack timer carries over, so a swap never gives a
+      faster hit. Options: (A) instant, then 1 s before the next swap (recommended, built; the 1 s
+      is marked TUNE): no swap spam; (B) instant, with no wait between swaps; (C) a 0.5 s draw time
+      with no attacks during it; (D) other (note). A, B, C or D? _Code: `cooldownSeconds` in
+      `content/artifacts/weaponSwap.ts`; `Combat.equip`; `SwapWeaponEffect`._
+  - **Answered 2026-11-23 by DEC-339** (Owner Calls page): "A 0.5 s draw time, with no attacks
+    during it". The code and the docs call it the "swap time", because "bow draw" is the bow string
+    (HC-Q86 (1)). **To build** in PR 9b (stacked on #156 and #163); today the swap is instant, then
+    1 s before the next swap.
+- [x] **HC-Q82 — Zealot: with the bow out, what does the melee key (F) do?
+      (`feat/zealot-weapon-swap`, PR 9, 2026-11-22; PR-38-HELPER-46; Owner Calls card "PR9 bow melee
+      key").** The Magus staff shoots on the attack button and has its melee attack on F (DEC-308).
+      Options: (A) nothing: each weapon has only its own attacks, and to claw the player swaps back
+      to the talons (recommended, built); (B) a talon swipe on F, the same way the staff's melee
+      works; (C) other (note). Note (critic rounds 2 and 3, corrected after the PR 2 merge): with
+      today's numbers the bow hits as hard as the talons and from farther away; the talons hit at
+      once and hit every enemy in their sweep (HC-Q86 (1)). A, B or C?
+      _Code: `Combat.equip` changes the attack mode to the basic attack when the new weapon has no
+      attack for the current mode, and stops a melee aim held through the swap, so F does nothing
+      with the bow out in either key order._
+  - **Answered 2026-11-23 by DEC-339** (Owner Calls page): Note: "it does a melee attack where the
+    legend swings the bow with both hands. the sprite sheet may need to change for this but we can
+    make it work. it does low damage and very small knockback (enough to knock back a light host
+    entity or another zealot a little but heavier ones don't feel it much)". The knockback follows
+    the DEC-208 mass rule. **To build** in PR 9b (stacked on #156 and #163); today F does nothing
+    with the bow out.
+- [x] **HC-Q83 — Zealot: do bot Zealots swap weapons? (`feat/zealot-weapon-swap`, PR 9,
+      2026-11-22; PR-38-HELPER-46; Owner Calls card "PR9 bot swap").** This is about bots only; a
+      player Zealot can always swap. Options: (A) no, for now: bot Zealots keep the talons
+      (recommended, built); (B) yes: the bow when the enemy is far, the talons when it is near (more
+      bot work in PR 9); (C) other (note). A, B or C? _Code: Weapon Swap is authored
+      `canBotCast: false`; `pickReadySlot` asks `SlotReadiness.canBotCast` and skips it._
+  - **Answered 2026-11-23 by DEC-339** (Owner Calls page): "Yes: the bow when the enemy is far, the
+    talons when it is near". **To build** in PR 9b (stacked on #156 and #163); today bot Zealots
+    keep the talons.
+- [x] **HC-Q84 — Zealot: which weapon does it hold when a new Duel round starts?
+      (`feat/zealot-weapon-swap`, PR 9, 2026-11-22; PR-38-HELPER-46; rewritten by PR-38-HELPER-48
+      after critic round 2; Owner Calls card "PR9 Duel reset").** This cannot happen yet. Today a
+      Duel seats two Warriors with no Legend pick, so no Zealot and no bow, and a Duel casts no
+      abilities (HC-Q55). It matters once Duels cast abilities and can seat a Zealot. Then, after
+      each kill, both Legends go back to their start points at full health (DEC-36), and every
+      ability except the ultimate is ready again (FR-117). A Zealot that died with the bow out:
+      options: (A) it starts each round with the talons, the same way FR-117 resets the abilities
+      (recommended; it joins the round-reset list of HC-Q55); (B) it keeps the weapon it had in
+      hand; (C) other (note). The options were re-lettered on 2026-11-22: the old (A), keep the
+      bow, is now (B), and the recommendation changed to (A). A, B or C? _Code: nothing resets the
+      weapon in hand yet; the Duel
+      reset (`DuelRoundSystem`) does not touch `Loadout`. It is built when Duels cast (HC-Q55)._
+  - **Answered 2026-11-23 by DEC-339** (Owner Calls page): "The talons, at the start of each round,
+    the same way FR-117 resets the abilities". It joins the round-reset list of HC-Q55. Nothing is
+    built until a Duel can seat a Zealot and cast abilities.
+- [x] **HC-Q85 — Zealot: what is the swap gadget called, and does it cost aether?
+      (`feat/zealot-weapon-swap`, PR 9 critic round 2, 2026-11-22; PR-38-HELPER-48; new Owner
+      Calls card "PR9 swap name and cost").** The gadget frame of the swap key (Z, as built;
+      HC-Q80) shows the gadget's name. DEC-303 quotes your words "the bow switcher", but no
+      document gives the swap a screen name or a price. (1) Name. Options: (A) "Weapon Swap"
+      (built, a placeholder); (B) "Bow Switcher", your words in DEC-303; (C) another name (note).
+      (2) Aether cost. Options: (A) free (recommended, built): the swap only changes the weapon,
+      and if you keep a wait between swaps (HC-Q81), that wait stops swap spam; (B) it costs
+      aether (note how much); (C) other (note). Answer (1) and (2). _Code:
+      `displayName` and `aetherCost` in `content/artifacts/weaponSwap.ts`._
+  - **Answered 2026-11-23 by DEC-339** (Owner Calls page): (1) "Weapon Swap" (built, a placeholder);
+    (2) "Free" (built). As built.
+- [x] **HC-Q86 — Zealot: the bow is as strong as the talons, and the screen does not show which
+      weapon is out (`feat/zealot-weapon-swap`, PR 9 critic round 2, 2026-11-22; PR-38-HELPER-48;
+      new Owner Calls card "PR9 bow strength and weapon display").** Two facts for HC-Q81 and
+      HC-Q82. (1) Today the bow and the talons each do 45 damage every 0.7 s. The talons reach
+      3 m (their own 1 m plus the Warrior's 2 m, DEC-305) and the bow reaches 50 m. So the bow does
+      the same damage per hit and reaches farther. But an arrow flies to where the target was, so a
+      moving target can dodge it, and a wall or another enemy can stop it. A talon swing lands at
+      once and hits every enemy in a quarter circle in front of the Zealot (DEC-319). Options: (A) keep these numbers for now (built); (B) change the bow's numbers for the Zealot
+      (note which: for example less damage or a slower shot); (C) other (note). (2) Nothing on the
+      screen shows which weapon is in hand. The Zealot's weapon panel stays empty (DEC-114), so
+      the player sees only the gadget cooldown and the arrows. Options: (A) leave it so (built);
+      (B) the weapon panel shows the weapon in hand (more work: art and a snapshot field); (C)
+      other (note). Answer (1) and (2). _Code: `content/weapons/obsidianBow.ts` and
+      `raptorTalons.ts` (DEC-310); the weapon panel: `selectHudKit`, `hudPresentation.ts`._
+  - **Answered 2026-11-23 by DEC-339** (Owner Calls page): (1) "Talons stay as built. Bow damage
+    increases. Balance it. Full draw can one-shot a base-level light minion. There should be a draw
+    time. Max 2 seconds for full damage and range. Less time drawn = less damage and shorter range.
+    Player shoots a bow by holding attack to draw and releasing attack to shoot. switching weapons
+    mid-draw drops the shot and doesn't shoot the arrow. It also resets the draw time, as does using
+    a melee attack with the bow equipped."; (2) "The weapon panel shows the weapon in hand". **To
+    build** in PR 9b (stacked on #156 and #163): the session picks the bow-draw numbers and writes
+    the reason next to them. (2) amends DEC-114 for the Zealot's weapon frame.
+- [x] **HC-B34 — Better than the design, not built, sign-off per item (`feat/zealot-weapon-swap`,
+      PR 9 critic round 2, 2026-11-22; PR-38-HELPER-48).** PR 9 needs none of them. (1) **Swap at
+      once in aim-then-click mode.** Weapon Swap has no area, but every self-targeted ability waits
+      for a click in that mode (DEC-209 (3): "still shows the range overlay"). A swap has no range
+      to show. A new targeting kind for a cast with no area and no aim (one class and one registry
+      line, like `HeadingTargeting`) would swap at once on Z in both cast modes. Quick cast, the
+      default, already swaps at once. Recommended: yes, in its own small PR, because it changes
+      DEC-209 (3) for each ability authored with the new kind. (2) **One call changes both weapon
+      records.** The player sees no difference. Today the swap changes the weapon in hand and the
+      attacks in two steps, and a runtime check catches any mismatch. Recommended: no. The swap
+      has only one code path, and the change ties the two records together. _Code:
+      `Loadout.swap(combat)`; `SwapWeaponEffect`; the `weapon-in-hand-matches-combat` invariant._
+      (3) **One shared list of the gadget-slot order** (first gadget, then second). The player
+      sees no difference. Today the simulation and the screen code each keep their own copy.
+      Recommended: yes, in the next tidy PR; it adds one shared constant. _Code: `gadget-1`,
+      `gadget-2` in `Abilities.ts` and the client's `buildDisplayCatalogue.ts`._ Per item: yes, no
+      or a note.
+  - **Answered 2026-11-23 by DEC-339** (Owner Calls page): (1) "Yes, in its own small PR"; (2) "No:
+    keep the two steps and the check"; (3) "Yes, in the next tidy PR". (1) **To build** in its own
+    PR after PR 9b. (2) As built. (3) **To build** in the next tidy PR.
+- [x] **HC-B30 — WITHDRAWN 2026-11-22 by PR-38-HELPER-48 (PR 9 critic round 2, F3): nothing to
+      answer.** The reason below was false. `ContentCatalogue` takes an array, so
+      `content/artifacts/artifactCatalogue.ts` lists the artifacts and `abilityCatalogue.ts` spreads
+      that list in: one registry and one lookup still. PR 9 now builds the design (17 R10).
+      Original card: **Better than the design, built under your standing rule (DEC-223), sign-off
+      asked: one ability catalogue for artifacts too (`feat/zealot-weapon-swap`, PR 9 critic round
+      1, 2026-11-22; PR-38-HELPER-46).** The player sees no difference. The design adds each artifact
+      (a gadget) to its own `artifactCatalogue.ts` (17 R10). PR 9 lists Weapon Swap, the first
+      artifact, in `abilityCatalogue.ts`, with the abilities. Reason: the ability registry resolves
+      every slot, gadgets too, from one catalogue, so a second catalogue would need a second lookup
+      and a merge for no gain. Options: (A) keep one catalogue (recommended, built): after your
+      sign-off, 05 §11 and 17 R10 say "one catalogue"; (B) a separate `artifactCatalogue.ts`, as
+      designed; (C) other (note). A, B or C?
+
+- [ ] **HC-B49 move `DefinitionSource` to `content/` (`feat/legend-level-damage` critic round 2,
+      2026-11-26; better than the design, owner sign-off pending)** — `DefinitionSource` is the
+      port that looks up a definition by id. It lives in `entities/EntityFactory.types.ts`.
+      `entities/` and `systems/` use it. The level damage step in `combat/` needs the same lookup,
+      but architecture 02 §2 does not let `combat/` import `entities/`. So that branch types it as
+      `Pick<ContentCatalogue<EntityDefinitionBase>, 'has' | 'get'>`, the same shape under a second
+      name. Proposal: move `DefinitionSource` to `content/` (for example beside
+      `ContentCatalogue`), so every layer uses one name and no import rule changes. A later
+      `refactor(core)` PR; it touches files that branch does not. Decision: …
+- [ ] **HC-B59 one award-source list in `ProgressionSystem` (`feat/legend-level-damage` merge
+      critic, 2026-11-27; better than the design, owner sign-off pending)** — (1)
+      `ProgressionSystem.ts` has 346 lines (the limit is about 300). It buffers awards in two ways:
+      four inline listeners (kill, structure, camp, respawn) and `CheckpointAwards` (checkpoint
+      shares). It reads `hasMatchXp` twice, and its `checkpoints` field is nullable. Proposal: an
+      `AwardSource` port (`flush(state): Award[]`, the shape `CheckpointAwards` already has), one
+      implementation for each source, held in one list. A match with no match XP gets an empty
+      list, so the Duel gate is in one place. (2) Optional, low value:
+      `createDefaultDamageSteps(progressOf, units)` has two optional positional parameters, so a
+      caller that gives only `units` must give `null` first. An options object
+      (`{ progressOf?, units? }`) removes that. A later `refactor(core)` PR; no behaviour changes.
+      Decision: …
+- [ ] **HC-B63 one "is this a structure" rule for level damage and scoring
+      (`feat/legend-level-damage` DEC-405 critic, 2026-11-27; better than the design, owner
+      sign-off pending)** — The player sees no change today. (1) A high-level Legend's weapon hit
+      grows less on a structure (DEC-405). To know what is a structure, the code tests the target's
+      family, and for walls, turrets, gates and the palace (still map objects, 07 §13) a list of
+      map-object kinds. Proposal: each target's own definition says what share of the level
+      bonus it takes, as 07 §4 `damageMultipliers` do. Then walls and towers can be tuned apart,
+      and the step has no family test. Cost: a definition source for map-object targets in the
+      damage step. (2) The scoring rule for damage to structures (`defaultScoringRules.ts`,
+      `StructureHitRule`) tests only the `structure` family. So a hit on a wall or turret map
+      object scores no structure damage today. Proposal: one shared "is a structure target"
+      predicate for both. A later `refactor(core)` PR; (2) changes the scores. Decision: …
+- [ ] **`refactor/tower-ruins-followups` critic (2026-11-14), better than the design — one item
+      for the tidy PR (DEC-218), sign-off.** Not built: this branch stays small. (BT2) One `Band`
+      type in `content/maps/maps.types.ts` (`readonly [number, number]`, a stretch of a lane as
+      fractions) serves `MapLayout.laneBands` and `camps.band`, instead of `LaneBand` in
+      `map/laneBandRules.ts` and the repeated tuple types.
+
 - [ ] **`feat/gate-reach` critic (2026-11-13), better than the design — two items for the tidy
       PR (DEC-218), sign-off per item.** Not built: the branch is a split from PR #98 and stays
       small. (G1) `StructureDefinition` has `hasMapFootprint` and `hasFortBox`; `hasFortBox`
@@ -1523,7 +2758,7 @@ Reply inline (`Decision: …`).
       keep them aligned; one interim block on the mob, shaped like 04's planned
       `BossDefinition.rewards`, would make sprint 3.6 a move. (3) **The XP cap in its own type.** A
       `TeamKillAward` with a required `maxLevels` (or `Progression.cappedXp`) instead of the
-      optional field `ProgressionSystem.grant` branches on. (4) **A `GuardStore` query**
+      optional field `TeamKillAwards.cappedXp` branches on. (4) **A `GuardStore` query**
       (`postsOf(homeId)`) instead of `CaptureSystem.lockOf`'s hand-rolled scan of every post.
 
 - [ ] **A named `GuardPlanSource` type (`feat/capture-point-boss` critic round 2 finding 8,
@@ -1588,6 +2823,7 @@ Reply inline (`Decision: …`).
       break. No spec gives the inner walls their own value. Should the `'wall'` features inside the
       Stronghold ring keep the WallSegment value, or get their own (which number)?
   - **Answered 2026-11-13 by DEC-247** (chat, PR #96). Not built yet (BUG-2).
+  - **(3) answered 2026-11-20 by DEC-288** (Owner Calls page). Not built yet (BUG-2).
   - Where it lives: the inner walls are `'wall'` map objects built by
     `packages/core/src/map/MapBuildingInteriorBuilder.ts` (cathedral partitions, chapel and apse
     walls) and `packages/core/src/map/MapPalaceRoomsBuilder.ts` (palace room walls); their health
@@ -1679,6 +2915,94 @@ Reply inline (`Decision: …`).
       `captureSeconds` and `revertSeconds` to ticks in its constructor.
       Build (1) to (4) in PR #123 and (5) in PR #136, in a later PR, or keep the code as it is?
 
+- [ ] **HC-B37 — Better than the design, built under your standing rule, sign-off asked: HC-Q95
+      critic (`feat/map-work-forts-towers`, 2026-11-23); no decision blocks the PR.**
+      Recorded as DEC-358 (owner decisions log). The map scenery is drawn on a 1600 × 900 sketch
+      and then stretched to the world. The scenery builder keeps a sketch copy of the map. In that
+      copy, the building positions were in sketch units, but the building outlines stayed in world
+      units. The outlines are now in sketch units too, so the copy uses one unit everywhere. No
+      scenery moves. The mountains that must stay off the Stronghold wall (HC-Q95) read the wall
+      outlines from that copy. A test on a stretched 2000 × 900 world fails when the outlines stay
+      in world units (deliberate break, recorded). Approve, or say to undo it. _Code:
+      `map/MapSceneryBuilder.ts` (constructor, `wallFootprints`)._
+
+- [x] **HC-Q95 — A corner mountain covers the end of the Stronghold wall
+      (`feat/map-work-forts-towers`, 2026-11-23; found by PR-REVIEW-ASSIST-34 in PR 4 (wall
+      turrets); card by PR-38-HELPER-51; Owner Calls card "HC-Q95 corner mountain on wall").**
+      At each end of the Stronghold wall, one corner mountain can grow over the wall. On every
+      test map (seeds 1 to 8), the north mountain covers the end turret; on 3 of 8 it also
+      covers the centre of the next turret. On some test maps the south mountain touches the
+      other end turret, and on 5 of 8 the north mountain also covers part of the lane 0 gate. The mountain blocks units and shots, so a turret inside it shoots
+      through rock and the lane 0 gate is narrower. Both sides are the same (mirrored). With PR 4,
+      every bolt of a turret that the mountain touches logs one error (seed 2: about one each
+      second for the whole match). In every option the cliffs behind the Stronghold stay, so the
+      back of the base stays closed. Options: (A) leave that mountain out: if a corner mountain
+      would touch the wall, a turret or a gate, the map does not draw it; the cliff behind is
+      still there (recommended; camps use a similar rule: a camp piece that cannot move clear of
+      a fort is left out); (B) make that mountain smaller until it is clear of the wall; (C) cut
+      the mountain in a straight line along the wall (new shape-cutting code, the largest
+      change). A, B or C? _Code: `map/MapMountainBuilder.ts` (`mountain-corner-nw-93-278` and
+      `mountain-corner-sw-93-278` and their mirrors); `MapSceneryBuilder.build` moves art under
+      the wall to the ground layer but keeps its block; the seal is `map/strongholdCliffs.ts`.
+      The bug is also on `phase/3-sprint-3-work`._
+  - **Answered 2026-11-23 by DEC-340** (Owner Calls page): "B: make that mountain smaller".
+    **Built** on `feat/map-work-forts-towers`: a mountain whose blocking mass touches the wall, a
+    turret or a gate is drawn a tenth smaller each time until it is clear. On the test maps (seeds
+    1 to 8, 3 and 5 lanes) a shrunk mountain keeps 40 % to 80 % of its width. A mountain that is
+    still not clear at a tenth of its size is left out; no test map needs this step.
+
+- [ ] **Lane minion acquisition radius raised to the leash (`feat/map-work-forts-towers`,
+      DEC-323 (2), 2026-11-21) — FYI for SamarjitBhogal (minion owner); no decision needed.**
+      Sam's answer on the Owner Calls page asked to raise the bot and minion engage radii ("your
+      decision on exact amount, but current is too restrictive"). `LANE_MINION_AGGRO`
+      `acquisitionRadius` (`content/ai/aggro/laneMinion.ts`) goes from 5.4 to the leash radius
+      (8.625): `LeashBehaviour` takes a target only inside a leash anchored where the minion
+      stands, so a radius larger than the leash takes no unit target from farther out. Effects: the call for help
+      (`callForHelpRadius`, also the leash) no longer reaches farther than the minion's own
+      acquisition; `MinionController` takes the next lane objective when its edge, or the horde's
+      gathering line, is within 8.625 m instead of 5.4 m. Architecture 18 copies no value, so it
+      is unchanged. Tests: `LeashBehaviour.test.ts` "takes an enemy anywhere inside its leash, and
+      none beyond it"; the call-for-help test now runs on a fixture profile that keeps the old
+      5.4 m reach (`short-reach`). Say if you want another number.
+
+- [x] **HC-B24 — Better than the design, built under your standing rule, sign-off asked: map-work
+      critic round 3 (`feat/map-work-forts-towers`, 2026-11-21); no decision blocks the PR.**
+      Recorded as DEC-321 (owner decisions log). Built after the last critic loop, so no critic
+      has reviewed them; each has a test that a deliberate break turned red. (1) A camp's art
+      sizes (clearing, tents, fire, supplies) live in one place in the building geometry content;
+      the camp art and the ground the generator keeps clear for a camp both read it, so they
+      cannot drift apart. No camp moves. (2) The map generator checks every obstacle choice
+      against the map feature definitions before it builds, so a wrong id fails for every seed,
+      not only for a seed that happens to pick it. Approve, or say which to undo.
+  - **Answered 2026-11-22 by DEC-324** (Owner Calls page): "A: sign off (1) and (2) as built".
+    His note asks for a quick mini critic run if nothing waits; it runs with the DEC-324 critic.
+
+- [x] **HC-B23 — Better than the design, built under your standing rule, sign-off asked: map-work
+      critic round 2 (`feat/map-work-forts-towers`, 2026-11-21); no decision blocks the PR.**
+      Recorded as DEC-320 (owner decisions log). (1) A fallen lane tower's banner goes with its
+      own fort object, which is destroyed when the tower falls, so one rule hides all of a fallen
+      tower's art; the separate banner flag and its 2 tests are removed with that code. (2) `Match`
+      feeds each snapshot to the one fallen-structure rule (`RetiredFeatures`); the HUD bridge only
+      reads it. (3) Each fort wall carries a typed role, and the lane corridors pick a fort's wall
+      bands by that role, not by reading wall ids. Approve, or say which to undo.
+  - **Answered 2026-11-22 by DEC-324** (Owner Calls page): "A: sign off (1)-(3) as built".
+
+- [x] **HC-B21 — Better than the design, built under your standing rule, sign-off asked: map-work
+      critic round 1 (`feat/map-work-forts-towers`, 2026-11-21); no decision blocks the PR.**
+      Recorded as DEC-318 (owner decisions log). (1) One `Aura` component holds a structure's
+      whole aura; the aura system and the snapshot (`EntitySnapshot.aura`) read only it.
+      (2) The aura system keeps no state: each pass ends the aura statuses that no living tower
+      covers now, unit by unit in store order. (3) One client rule finds a fallen structure
+      (`RetiredFeatures`, fed by `MatchBridge`). (4) Map generation moves camps clear of the lane
+      forts, so a camp keeps all its pieces. A camp that moves can change its weight class (its
+      class follows its new depth, DISC-42): 6 of 256 camps in 8 seeds on 3 and 5 lanes, all on
+      5-lane maps; card `camp-class-after-move` asks which position the class follows. (5) A
+      building's interior is built once, and the lane
+      corridors read a fort's wall bands from its wall objects. (6) The tower-exit test checks the
+      first tick at which every horde member is out. Approve, or say which to undo.
+  - **Answered 2026-11-22 by DEC-324** (Owner Calls page): "A: sign off (1)-(6) as built".
+    Card `camp-class-after-move` (4): "A: the class of its new position (as built)".
+
 - [x] **Unit facing chevron (DEC-192, feat/unit-facing-chevron, 2026-11-05) — two questions, one
       better-than-design item.**
       (1) Start facing: a unit faces east (`INITIAL_FACING` in `Transform.constants.ts`) until it
@@ -1723,6 +3047,7 @@ Reply inline (`Decision: …`).
     helper for it.
   - **(3) built by PR 2 (`state/ReachQuery`); `outlineOf` stays on `EntityStore`** (R2-A6,
     2026-11-22).
+
 - [ ] **Server image and the connection cap behind a platform proxy (SCRUM-404, 2026-11-13) — owner
       decision before deploying.** `apps/server/Dockerfile` builds the Duel server image (tested:
       it runs, `HEALTHCHECK` is healthy and two bots finish a Duel against it). Open: (1)
@@ -2009,13 +3334,120 @@ Reply inline (`Decision: …`).
       `eternalus-agent-work/playtest-2026-11-04/critic-chevron-r3.md` and
       `eternalus-agent-work/playtest-2026-11-04/session-2383bba1-reports.md`. Approve all,
       approve some, or say no.
-- [ ] **Generated forts overlap when a lane has two or more towers of one kind (map generator).**
+- [x] **Generated forts overlap when a lane has two or more towers of one kind (map generator).**
       Found on `feat/out-of-combat-heal` (2026-11-05). With `spawnTowersPerLane` or
       `buffTowersPerLane` at 2 or more, the generator puts towers of one kind 28 to 38 m apart,
       but a fort box is 32 m wide. The forts and their heal zones then overlap, and DEC-215 (1)
       says an overlap is a bug. The default (one tower of each kind per lane) has no overlap, and
       the heal-zone overlap test covers only the default. Fix the generator now (towers of one
       kind at least one fort box apart), or with the map work? Decision: …
+  - **Answered 2026-11-09 by DEC-227** (question dialog, "Tower-ruins map PR"): fixed on
+    `feat/tower-ruins-and-routes`. `laneStructures.ts` keeps towers of one kind at least a fort
+    box's diagonal apart along the lane (a band too narrow widens round its middle), so two forts
+    never overlap on any lane heading. The fort box is measured in world units (the sketch fort,
+    `BUILDING_GEOMETRY.fort.laneTowerSize`, stretched by the larger world/sketch scale). The
+    generator refuses (`MapGenerationError`) a config whose lane towers of different kinds would
+    come closer than that.
+    `MapGenerator.test.ts` checks every lane tower fort pair at 2 and 3 towers per kind.
+    Correction (critic r2, DEC-239): spacing along the lane does not keep forts apart on a bend or
+    on neighbouring lanes near the gates (critic probe: 3200x900, 7 lanes, 1 + 9 towers, four
+    overlapping pairs). The generator now checks every pair of lane tower forts on the map in
+    world units after placement (`assertLaneFortsApart` in `laneStructures.ts`).
+    Correction (DEC-239 rules critique, 2026-11-13): towers of different kinds only must not
+    overlap (no diagonal gap), and the fort box is stretched per axis (`fortInWorld`), not by the
+    larger scale. Towers of one kind are spaced by the box's diagonal, `hypot(width, height)`;
+    until 2026-11-13 the code used the larger side times root 2, which over-spaced a non-square
+    box (3200x900: 90.5 m for 71.6 m). The neighbouring-lanes probe is now 1 + 11 towers.
+- [x] **Tower-ruins critic round 1 (`feat/tower-ruins-and-routes`, 2026-11-10), better than the
+      design — five items.** (B1) one way-out search per court cell instead of one per court mob
+      per tick; (B2) move the ruin rule out of `WorldObjectStore`; (B3) one owner of the
+      court-or-footprint stamping rule; (B4) one A\* search loop; (B5) one "lane tower fort in
+      world units" helper, with a check that nav cells stay thinner than the fort walls. Full
+      findings: `eternalus-agent-work/tower-ruins-and-routes/critic-r1.md`. Decision: …
+  - **Answered 2026-11-10 by DEC-235** (question dialog for B1 and B2; B3 to B5 under the standing
+    no-tech-debt rule): all five built on `feat/tower-ruins-and-routes`. B1 is an exit field in
+    `AStarPathfinder`, filled on demand and reset when `WorldMap.version` changes; B2 is
+    `state/StructureRuins.ts`, run by `MapDestructionSystem`; B3 is `MatchWorld.build` and
+    `MatchWorld.reopen`; B5 is `map/fortInWorld.ts`. Docs 06 §3 and §6, 07 and 10 §9 updated.
+    Later (critic r2, DEC-239): the B3 stamping rule moved to `map/MatchGrid.ts` and the B1 exit
+    field to `map/CourtExitField.ts`.
+- [x] **Tower-ruins critic round 2 (`feat/tower-ruins-and-routes`, 2026-11-10), better than the
+      design — four items.** (D1) check lane tower forts on the whole map in world units, not
+      per lane in lane fractions; (D2) the stamping rule in a `map/` class, since `state/` may
+      import `map/` as types only; (D3) the court exit field in its own class; (D4) one
+      point-in-rectangle helper. Full findings:
+      `eternalus-agent-work/tower-ruins-and-routes/critic-r2.md`. Decision: …
+  - **Answered 2026-11-10 by DEC-239** (standing no-tech-debt rule, not asked): all four built on
+    `feat/tower-ruins-and-routes`. D1 is `assertLaneFortsApart` in `map/laneStructures.ts`; D2 is
+    `map/MatchGrid.ts`; D3 is `map/CourtExitField.ts`; D4 is `utils/geometry.isPointInRect`.
+    Confirmed by the owner 2026-11-14 (**DEC-246**, "Confirm"), after a critique found the four
+    generator rules within the design.
+    Docs 03, 06 §3, 07 and 10 §9 updated.
+- [x] **Bot A\* search cap on 2.5 m cells (`feat/tower-ruins-and-routes`, 2026-11-10).** With a
+      horde at every lane tower, bot Legends' A\* failed 190 to 273 times in 300 ticks:
+      `map.pathMaxExpansions` 6000 settles too few 2.5 m cells (DEC-227 (Q-A)) for routes of
+      about 470 m, and a failed search stops the bot. (A) raise the cap to 24000; (B) 12000;
+      (C) keep it and add a bot path cache later. Evidence:
+      `eternalus-agent-work/tower-ruins-and-routes/astar-finding-2026-11-10.md`. Decision: …
+  - **Answered 2026-11-10 by DEC-240** (question dialog): A, plus a request for a bot path cache
+    ("Requests for the agent" below). Built on `feat/tower-ruins-and-routes`:
+    `config/defaultGameConfig.ts`, test in `map/AStarPathfinder.test.ts`.
+- [x] **Tower-ruins critic round 3 (`feat/tower-ruins-and-routes`, 2026-11-10), better than the
+      design — four follow-ups, no decision blocks the PR.** (BTD1) Set the A\* cap as a search
+      area in world units (m², divided by `navCellSize`²), or validate the two together, so the
+      next cell-size change cannot shrink the search again (DEC-240 was needed for this reason).
+      (BTD3) Make `DefaultSystemPipelineOptions.ruinWall` required, as the round-1 ruling said:
+      about 12 test call sites add one line, and the type check replaces the run-time throw.
+      (BTD4) One `doRectsOverlap` in `utils/geometry` for `assertLaneFortsApart`,
+      `MapSceneryBuilder`, `StaticCollisionIndex` and two copies in `MapGenerator.test.ts`.
+      (BTD5) `MatchWorld` takes the definition and a `MatchGrid` that another definition could
+      have built: let `MatchGrid` keep its definition and `MatchWorld` take only the grid.
+      Full findings: `eternalus-agent-work/tower-ruins-and-routes/critic-r3.md`. Approve: one
+      follow-up branch builds all four. Decision: …
+  - **Answered 2026-11-14** (question dialog, 2026-11-13 answer 3: "A: follow-up branch now"):
+    BTD3 and BTD5 built on `refactor/tower-ruins-followups` (**DEC-245**), with the layout band
+    rules on the placed towers ("Build now"). BTD1 = DEC-243 on `refactor/astar-search-area`;
+    BTD4 = DEC-244 on `refactor/fort-geometry-helpers`.
+- [x] **Map work has no plan entry (2026-11-20, DEC-311).** Owner rulings send items to "the map
+      work": bigger forts (DEC-185 (A), "bigger forts (b) come when map work resumes") and a
+      walkable inside for houses (DEC-311); the item "Generated forts overlap when a lane has two
+      or more towers of one kind" asks whether the fort-overlap fix goes there too. No phase doc
+      or sprint in `docs/plan/` names the map work, so none of these is scheduled. Which phase or
+      sprint gets the map work? Agents then add its tasks (bigger forts, house insides, and the
+      overlap fix if it goes there) to that phase doc, citing DEC-185 and DEC-311. Decision: …
+  - **Answered 2026-11-20 by DEC-313** (Owner Calls page): bigger forts, the fort-overlap fix and
+    the tower visuals go in the PR of `docs/dec-288-interior-bonus-buildings`, the buff tower's
+    buff and debuff too if time; walkable houses are post-MVP. That PR schedules the work, so no
+    phase doc gets a map-work entry. The question's overlap premise was stale: DEC-227 had
+    already answered the overlap item, and PR #98 builds the fix. To the owner's "any other
+    items?": a search for "map work" in the repository (2026-11-20) finds no other item; the
+    nearest unscheduled item is "Walkable walls — deferred by the owner" (DEC-188). Open
+    questions: the next item.
+- [x] **Map work in the DEC-288 PR (DEC-313): open questions (2026-11-20).** Cards
+      `map-work-branch`, `forts-hordes-court`, `forts-size` and `buff-tower-aura` on the Owner
+      Calls page. (1) Branch: bigger forts need PR #98 (fort spacing, the fort size in
+      `BUILDING_GEOMETRY`, 2.5 m navigation cells), and PR #122 is stacked on #98. Build the forts
+      and tower fixes on a new branch stacked on #122 and keep the DEC-288 PR docs only, stack the
+      DEC-288 PR on #122, or wait for #98 and #122 to merge? (2) Do hordes walk through a bigger
+      fort's court (west and east doorways), or go round it as built? (3) Fort size: 56 m gives
+      corridors 2 navigation cells wide, 48 m gives 1. (4) If time: the buff tower's numbers.
+      FR-029 gives the debuff as −10 % health and damage (`TUNE`);
+      `docs/reference/suggestions/balancing.md` "Auras" recommends a 12 m radius, enemies inside
+      dealing 10 % less damage with 10 % less max health and debuffs on them lasting 25 % longer,
+      and allies inside dealing 10 % more damage and regaining aether 50 % faster. There is no
+      max-health stat, so the card offers +10 % damage taken in its place. Approve, or give
+      numbers. (5) The agent's reading of "fixing the current towers so the visuals match the
+      logic" (correct it if more is meant): a destroyed tower keeps its map glyph and banner
+      (`WorldObjectStore.removed` keeps a dead structure's fort standing, so `MapView` never hides
+      the glyph; PR #98 turns the fort's walls into ruins, and the glyph and banner stay), and the
+      spawner and buff tower glyphs are drawn under the fort court, so the two kinds look the
+      same. Decision: …
+  - **Answered 2026-11-21 by DEC-315** (Owner Calls page): (1) a new branch stacked on PR #122,
+    `feat/map-work-forts-towers`; the DEC-288 PR stays docs only. (2) Hordes go through the court
+    by the west and east doorways. (3) 56 m. (4) The aura as read in DEC-315 (4), if time.
+    (5) No correction, so the fixes are built as read (DEC-315 (5)). A fifth card,
+    `BUG-2-build`, asked on the page (not in this item) whether the same branch builds the ×1.25
+    inside bonus: yes (DEC-315 (6)).
 
 - [x] **Minion M4 done-when, read for objectives (2026-11-02, `chore/minion-full-march-test`) — sign-off.**
       The plan's M4 check "hordes reach the enemy end with 0 stuck units for `numLanes` 3 and 5"
@@ -2190,6 +3622,53 @@ Reply inline (`Decision: …`).
     so a max-level Legend has about 4.9 times its level-1 health against the same damage, and a
     Duel kill takes about 2.5 to 3 times as long as before (the core Duel tests' fights went from
     4–8 s to 12–18 s). Is that the Duel pace you want, or should `killTarget` or damage change?
+  - 2026-11-25 (pre-PR critic on PR #142, better than the design): `DuelOptions` can carry the
+    flag, as the server already passes `DUEL_RULES.killTarget` there
+    (`apps/server/src/match/CoreDuelSimulationFactory.ts`). The replay setup then keeps it, so (3)
+    goes away, and `Simulation` no longer reads `DUEL_RULES` for it. To build in a follow-up to
+    PR #142 if the owner answers A or B on the Owner Calls card "PR142 (1) Duel max level".
+  - 2026-11-26: (4) and (5) answered (DEC-380, Owner Calls v98 "PR142 (1)" and "(2)"). This also
+    answers 2026-11-12 (7). (4) A Duel earns no match XP (`DUEL_RULES.hasMatchXp: false`).
+    (5) Damage grows with level: a Legend's weapon hit by its class's `basicAttackPerLevel`, its
+    abilities by their own `perLevel`. Built in `feat/legend-level-damage`, except ability
+    scaling, which #136, #162 and #175 build (see the DEC-380 row). Three points for you: (a) 0.08 per level is the build's default,
+    not your number. It is the same as `healthPerLevel` (`TUNE`). Confirm it or give another.
+    (b) The scaled weapon hit lands on every target: Legends, mobs, structures, bosses, camps and
+    the Cathedral gem. A tower's, a boss's or the gem's health does not grow to match. So a level-10 Legend hits a tower
+    or a boss 1.72 times as hard as at level 1, and a level-50 Legend 4.92 times. Keep that, or
+    scale only hits on Legends? (Owner Calls card HC-Q119.) (c) Architecture 05 §13 is your design text. It does not name
+    `hasMatchXp` or say that a weapon hit reads the level when it lands. Only the §18 status note
+    says so. Add it to §13 if you want it in the design. Decision: …
+  - 2026-11-27: (b) answered (DEC-405, Owner Calls v103 HC-Q119): full rate on Legends, mobs and
+    bosses; a lower rate on structures (`basicAttackPerLevelOnStructures`, 0.04 per level, `TUNE`,
+    built in `feat/legend-level-damage`). (a) and (c) are still open.
+    A high-level Legend's weapon bonus is smaller against walls (the Cathedral's too), turrets,
+    gates, the palace and the 2 capture-point forts. Against trees, rocks, houses, furniture and
+    camp props it is full. This list is the build's reading of your "etc", not your words. Correct
+    it after playtests if an item is wrong: one `true` or `false` per item in
+    `content/maps/mapObjectDefinitions.ts` (DEC-405 row).
+  - 2026-11-27: HC-Q130 answered (DEC-422, Owner Calls v108): a Legend's ability hit on a tower,
+    gate or wall also grows at the lower structure rate (`basicAttackPerLevelOnStructures`,
+    `TUNE`). Not built yet: ability damage (`DamageEffect`) is in `feat/ability-framework`
+    (PR #123), and the structure rate is in `feat/legend-level-damage`. A small follow-up PR
+    builds it after both are on phase/3. Naming (your call): the field then covers ability hits
+    too, so that PR can rename it to `perLevelOnStructures`. Say if you want the new name.
+- [ ] **HC-B46 — Duel max-level start: two better-than-design items (critic on
+      `chore/duel-max-level-gate-followups`, 2026-11-26; owner sign-off asked).** Owner: sholtzman.
+      (1) Architecture 03 §4 says a listener that must change state defers the change to its own
+      system's pass. `ProgressionSystem` raises a Duel Legend in its `entity-spawned` listener, at
+      once (05 §18): the roster spawns in the `Simulation` constructor, before any pass, so a
+      deferred raise shows level-1 Legends on the first tick. Proposal: 03 §4 allows one
+      exception, a listener may finish the setup of the entity that `entity-spawned` names, and
+      its event table lists this listener. (2) Three Duel rules are read from live content, not
+      from the replay setup: `legendsStartAtMaxLevel`, `arena` and `startOffset`
+      (`Simulation.ts`). A retune then changes old Duel replays. Proposal: `DuelOptions` carries
+      the whole Duel rule set, which the server fills from `DUEL_RULES`, so every rule that
+      changes the simulation is in the replay setup, without one new field per rule. This covers
+      the `DuelOptions` note under DEC-36 above and claudiodh's item (9). Decision: …
+  - 2026-11-27: answered (DEC-406, Owner Calls v103). (1) A: 03 §4 now names the exception, and
+    its event table lists the listener (built in `chore/duel-max-level-gate-followups`). (2) A: a
+    follow-up PR builds the `DuelOptions` rule set. It is not built yet, so this item stays open.
 - [ ] **DEC-11 — still open after your answer** (the approvals are recorded as DEC-11 in
       `docs/reference/game-design/13-owner-decisions-log.md`, 2026-10-10; your chat clarifications
       of 2026-10-10 answered the former (1) and (2), see Done). (3) Your Roar row says Legends only
@@ -3659,6 +5138,8 @@ Reply inline (`Decision: …`).
     too. I see this could be a whole WI. For now we start building out the selection screen. Next
     sprint we do the rest." Recorded in DEC-70. **Waits for:** the next sprint's plan tasks for
     sub-class gameplay, which agents propose, and the backlog row's move.
+  - Part built 2026-11-23 (DEC-330, `feat/magus-passives`): the spec's `passiveId` is the second
+    gameplay field a match reads, after `kit` (architecture 17 R2).
 - [ ] **HC-Q18 — Making roster changes cheap: four decisions (not urgent; they save time later;
       OD-38).** An audit renamed a sub-class title, a Legend name, a class display name and a
       Legend id on scratch copies to see what each change touches. The cheap fixes are now built in
@@ -4105,6 +5586,48 @@ Reply inline (`Decision: …`).
     should key on `setup.mode`; `MatchSetupDraft` could be a union by `mode`, so that "a Duel has
     no rosters" is a type fact. For doc-gardening: the folder table of architecture 02 has no row
     for `game/duel/` and `game/engine/net/`, which import `@eternalus/protocol` (#97).
+- [x] **HC-B47 — #129 merge critic: the Cathedral gem could find its zone by the map feature, not
+      by position (`refactor/map-feature-link`; DEC-139).** The player sees no change today. The
+      gem glows in the colour of the team that holds the Cathedral. To find that team, the gem
+      looks for the capture zone whose area covers the gem's position. After #129, the gem and
+      the Cathedral zone name the same map feature, so the gem can find its zone by that name,
+      as the HUD does since DEC-231. Gain: the gem stays right if the zone's shape ever stops
+      covering it. Cost: a gem made with no map feature (a developer spawn, a unit test) gets no
+      holder. Code: `CathedralGemSystem` (#132) uses `ZoneArea.contains`; it could match
+      `MapFeatureLink`. Not built on #129, because the gem code is #132's. Build it in the next
+      PR that changes the gem (the Duel gem follow-up, DEC-346), or keep the position test?
+      Recommendation: build it then; it is the identity rule of DEC-231.
+  - Answered 2026-11-27 (Owner Calls page v103, DEC-403): "A: build it in the next gem PR
+    (recommended)". Not built yet: the next PR that changes the gem (the Duel gem follow-up,
+    DEC-346) matches the zone by its `MapFeatureLink`.
+- [x] **HC-Q60 — GL-16 critic round 5: one better-than-design item (`refactor/map-feature-link`;
+      DEC-139).** The critic approved the DEC-255 build. `FeatureKeyedGroup` lived in the
+      invariant's companion file, so the client depended on a diagnostic, not on the snapshot
+      contract. Move only the type to `state/Snapshot.types.ts` beside `mapFeatureId` (the list
+      stays in the invariant and is checked against it), move the list into `state/` too (the
+      critic's version), or keep it as it is.
+  - Answered 2026-11-15 in the question dialog (DEC-256): "Type in snapshot (Recommended)", noting
+    "do whichever YOU assess is better"; the session kept that option. Built on GL-16: the type in
+    `state/Snapshot.types.ts`, `FEATURE_GROUPS` `satisfies Record<FeatureKeyedGroup, unknown>`.
+- [x] **HC-Q59 — GL-16 critic round 4: one better-than-design item (`refactor/map-feature-link`;
+      DEC-139).** The groups `map-feature-groups-unique` checks (`FEATURE_GROUPS`) and the
+      closures `MatchBridge.byFeature` takes are two copies, so the bridge could read by feature a
+      group the invariant does not check. Export
+      `type FeatureKeyedGroup = keyof typeof FEATURE_GROUPS` from `@eternalus/core` and type
+      `byFeature(snapshot, group)` with it. Cost: one core API export, 3 bridge call sites, a fifth
+      critic pass. Build now on GL-16, or keep as it is.
+  - Answered 2026-11-15 in chat (DEC-255): "build it". Built on GL-16: `FeatureKeyedGroup`
+    (exported as a type; where it lives: HC-Q60) and the typed `MatchBridge.byFeature`.
+- [x] **HC-Q58 — GL-16 critic round 3: two better-than-design items (`refactor/map-feature-link`;
+      DEC-139).** The critic approved GL-16 after the merge of GL-4 (#93). (1) Nothing in core
+      checks DEC-233's rule that at most one entity of a map feature carries each group a consumer
+      reads by feature id: add an invariant. (2) `Structure` and `Zone` each install
+      `MapFeatureLink` from the placement with the same lines: install it once, in
+      `EntityFactory`. Answer per item: build now on GL-16, or keep as it is.
+  - Answered 2026-11-14 in the question dialog (DEC-252): "Add the core check (Recommended)" and
+    "Build the shared install". Built on GL-16: `MapFeatureGroupsUniqueInvariant`
+    (`map-feature-groups-unique`) and the install in `EntityFactory.create`. The core check takes
+    a fourth critic pass, past the three-loop limit; the owner chose it.
 - [ ] **HC-Q42 — Where do Legends spawn at tick 0: all at their Citadel (DEC-80), or as built (match-director critic).** DEC-80 says "All Legends spawn at their Citadel at tick 0." As built (architecture 18 §8, MS-20), each bot laner spawns at its team's end of its assigned lane, and only the Rovers (the bot Rover and the human's Legend, DEC-173) spawn at their team's Stronghold. Keep the as-built lane start for laners and narrow DEC-80 to respawns, or spawn every Legend at its Citadel and let laners walk to their lanes?
 - [ ] **HC-S7 — Scheduled: split `Simulation.ts` and `SessionController.ts` below the ~300-line
       guide (PR #68 review, follow-up 3).** `Simulation.ts` (461 lines) holds start-up helpers
@@ -4320,6 +5843,11 @@ Reply inline (`Decision: …`).
       `onHit`, heavy and parry wait for the ability framework (4.2). SCRUM-287's "validation
       rejects a class-locked weapon in the wrong loadout" waits for `WeaponAllowedRule`
       (SCRUM-290).
+  - Answered for point (2) (DEC-57, 2026-10-28; built by DEC-387 on `feat/start-weapons`,
+    2026-11-26): each Legend spawns with the start weapon of its sub-class. The Zealot has the
+    Raptor Talons, the Templar the dual blades, the Paladin the great sword, the Bulwark Wuuthrad
+    and every Magus Legend the staff. The Colossus's Bastions wait for HC-Q118. This note does
+    not answer points (1) and (3), so the box stays open.
 - [x] **ObjectPool — pooled `GameEvents` payloads (SCRUM-427, branch `feat/object-pool`).** The
       `ObjectPool` base is built in `utils/` (phase 1 plan, sprint 1.2: "pool resets fields on
       acquire and nulls references on release"). The item's "done when" (high-frequency
@@ -4360,6 +5888,8 @@ Reply inline (`Decision: …`).
       the feature id; they meet when architecture 12 §8 turns `capture-point-owner-changed` into
       `point-taken`. It is a core API change (`EntitySnapshot`). Build it on #64, or later with the
       `point-taken` wiring?
+  - Answered 2026-11-09 (DEC-231): "build now", by the game-loop session. It is plan task GL-16
+    (`refactor/map-feature-link`, stacked on GL-5). Close this item when that PR merges.
 - [ ] **FR-071 still names the `returning` state (PR #56, DEC-155)** (owner: sholtzman,
       `docs/requirements/06-mvp-requirements.md`). FR-071 gives the minion FSM as
       `marching → engaging → returning`. Since DEC-155 it is `marching ⇄ engaging`: a leash break
@@ -4447,16 +5977,53 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
 
 ## Requests for the agent - THESE SESSIONS ARE NO LONGER AROUND; THESE DECISIONS MUST BE MADE BY UPCOMING SESSIONS
 
-- [ ] **Make the tower horde test faster (DEC-289, 2026-11-20).** Owner: to be assigned.
+- [ ] DEC-298 (5), (7) — Selected-subclass portrait follow-up. Carry the credited Juggernaut portrait with its notice intact for the class-project MVP and replace it after delivery. Build the selected, forward-facing character cutouts using the Oracle reference and propose their actual encoded bytes for review. DEC-378 (4) (2026-11-26) adds the five non-Magus sprite sheets of PR #170 (Zealot, Templar, Paladin, Colossus, Bulwark; 1x and 2x): they ship for the class project, and they are replaced after the MVP too.
+- [ ] **Build DEC-420 (4), (7) and (9): no ability casts in the air, the Fury dash on Q, one
+      movement path (2026-11-27).** Owners: (4) the session that merges the second of PR #183
+      (the jump) and PR #123 (the ability framework) into phase/3; (7) and (9) the session that
+      merges the second of PR #183 and PR #136 (the Vanguard kit). (4) A Legend in the air (`Jump`
+      is airborne) casts no ability; attacks stay allowed. Put the check in #123's
+      `CastValidator`, the one place that refuses casts. (7) Space always jumps; the Fury dash
+      (`granted`, PR #136) moves from Space to Q. (9) Jump momentum, the dash and knockback move
+      a Legend through one shared path; build the "held in place" check (the countdown hold or
+      `cannot-move`) once there, as `JumpSystem` and `MovementSystem` now each have their own.
+      The knockback is `Movement.pushBy` (#164): today a push moves a Legend in the air once and
+      the Legend keeps its takeoff velocity (`MovementSystem`). That is today's behaviour, not an
+      owner ruling: the shared path keeps it until doc 10 §3's impulse model or an owner call
+      changes it.
+      Traps: #136 binds `granted: Space` on its own line of `keybindings.ts`, so the merge shows
+      no text conflict and leaves two actions on Space; `InputMapper.test.ts` uses `KeyQ` as its
+      unbound sample key (move the sample to another unbound key; keep the test). **Owner answer
+      needed first:** `knockup` (#123) and `furyWindup` (#136) carry `cannot-move`, so after the
+      merge a knock-up or the Fury windup ends a jump in the air as a stun does (DEC-420 (5)); the
+      owner has not ruled on that. Done when the three are built with tests and the PRs are in
+      phase/3.
+
+- [ ] **Make the tower horde test and the Duel kill-target test faster (DEC-289, 2026-11-20;
+      widened to both slow whole-match tests by DEC-325, 2026-11-22).** Owner: to be assigned.
+      Both core tests build a whole map and match, then play for many ticks.
       `Simulation.mapObjects.test.ts`, "walks every tower horde out of its tower and on up its
-      lane within 10 seconds (DEC-133, seed %i)", builds a whole map and match for each of its
-      three seeds (1, 2, 10), steps the countdown, then 10 s of play. One seed takes about 3 s
-      locally without coverage, but up to 65 s under coverage on the windows-latest CI runner
-      (PR #122, run 44714237495, 2026-11-20). DEC-289 gave this test its own 120 s time limit
-      (`HORDE_WALK_TIMEOUT_MS`) until it is faster. Where the time goes is not measured yet. Done
-      when the test runs well under 60 s on windows-latest CI and `HORDE_WALK_TIMEOUT_MS` is
-      removed, with every assertion and all three seeds kept (seed 10 covers critic round 3,
-      M-A).
+      lane within 12 seconds (DEC-133, seed %i)", does this for each of its three seeds (1, 2,
+      10): the countdown, then up to 12 s of play. One seed takes about 3 s locally without coverage,
+      but up to 65 s under coverage on the windows-latest CI runner (PR #122, run 44714237495,
+      2026-11-20). `Simulation.duel.test.ts`, "ends the match for the first team to reach the
+      kill target", fights a Duel to two kills; it took up to 61.7 s under coverage on the
+      ubuntu-latest runner (PR #122, run 44872612846, 2026-11-21). DEC-289 and DEC-325 gave the
+      two tests their own 120 s time limits (`HORDE_WALK_TIMEOUT_MS`, `KILL_TARGET_TIMEOUT_MS`)
+      until they are faster. A CPU profile of the slow Duel tests (2026-11-21) puts most of the
+      time in building the map: `WorldMap.stampFootprint` and `cellsInside`, and
+      `LaneFlowFields`; DEC-227's 2.5 m nav cells made that build about 3 times slower. Done when
+      both tests run well under 60 s on both CI runners and both constants are removed, with every
+      assertion kept, all three horde seeds kept (seed 10 covers critic round 3, M-A) and the Duel
+      still fought to its kill target.
+  - **2026-11-22, horde test step 1 done (`chore/horde-test-speed`, into PR #152):** the A\*
+    queue keeps each queued cell's estimate, so a queue compare no longer computes the heuristic
+    again (HC-B32 moved that key into the shared queue); state hashes do not change. Horde test,
+    local, with coverage, per seed: 12.2-12.6 s before, 8.6-9.0 s after. The rest of the cost:
+    after the tower hordes spawn, no straight line is clear, so every bot Legend decision runs an
+    A\* search to its goal. Next step: remove `HORDE_WALK_TIMEOUT_MS` after PR #84 (bot A\*
+    waypoint cache) reaches PR #152's line (both together: 5.0-5.1 s locally), with CI times on
+    both runners as the proof. The Duel test part is not started.
 - [ ] **PR #30 renderer follow-up** — Owner: Gurshaan. Separate caching/batching and close-view
       material detail from the map PR; retain all renderer-specific tests with that change.
       Keep draw order inside SceneView, address renderer file length and the capture layer,
@@ -4484,10 +6051,13 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
       PR only if it is assured to happen: its PR opens after GL-4's and merges right after it.
       Close this item when that PR merges.
 - [ ] **GL-16 map-feature link (DEC-221 (3); GL-5 critic round 3, B1)** — Owner: sholtzman,
-      `refactor/map-feature-link` (base: the phase branch after GL-5 merges). A `MapFeatureLink`
+      `refactor/map-feature-link` (base `feat/results-flow`; built now, DEC-231). A `MapFeatureLink`
       component, set from a placement's map feature id, on structures and capture zones. The
       snapshots read it instead of `instanceof Structure`, and `MatchBridge` binds a capture site
       to its zone by that id, not by position. Close this item when its PR merges.
+      Its critic round 1 better-than-design items (one feature may back several entities; one
+      `MatchBridge.byFeature` helper) were answered 2026-11-09 (DEC-233): "A: build both
+      (Recommended)", built in GL-16.
 - [ ] **GL-17 entity component query (DEC-229; GL-15 critic round 2, better than the design)** —
       Owner: sholtzman, `refactor/entity-component-query` (base: the phase branch after #79 and
       #85 merge; they change `EntityStore`). A read-only query port on `EntityStore` for the
@@ -4495,22 +6065,6 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
       `CaptureHoldRule` takes it instead of the whole `GameState`, and the capture-point lookups
       of `CaptureHoldRule`, `CaptureProgressBoundsInvariant` and `CaptureSystem` move to it. Close
       this item when its PR merges.
-- [ ] **Rule 7 frame latency (DEC-299 (3))** — Owner: sholtzman, after PR #138 is pushed; it does
-      not block that merge. The match-start overlay's performance runs (ui-enhancements-plan §2
-      rule 7) read a frame-interval p95 of 16.7 to 16.8 ms and a maximum of 16.8 ms in every
-      condition, the controls with every enhancement off included, with no frame over 33 ms; the
-      12 rule-7 re-runs on the DEC-299 (2) tree read the same. One diagnostic re-run on that tree
-      (the ui-off control at CPU ×4, `perf-lt.mjs`) read one 33.3 ms interval, one dropped frame
-      (`over33` counts only intervals over 33.4 ms). The owner passed rule 7 and asked: "we
-      should find out why theres latency whenever we have time". Find why the intervals read
-      16.8 ms and not 16.7 (the browser's frame clock, the headless display, the measuring script
-      or the game) and record the answer in `docs/plan/PROGRESS.md` and here. With it: at CPU ×4
-      the re-runs count three long tasks of about 58 ms per run, all during page load before the
-      measured frames, on the commit before DEC-299 too and with every enhancement off, where the
-      first runs counted none with the same script; find what differs. The runs:
-      `eternalus-agent-work/game-loop-plan/ue-shots-2026-11-20/` (`run.sh` perf_run, `perf.mjs`,
-      `report.py`; the re-run: `perf-dec299.sh`, `perf-lt.mjs`, `perf-dec299/NOTE.md`; the
-      diagnostic runs: `perf-dec299-lt/`, `perf-33bcdcf6-lt/`).
 
 - [ ] **Session C → Sam (2026-10-08, `feat/player-input`):** the keyboard now produces an
       `InputIntent`, but core's `intent` command is still `UnsupportedCommandHandler`
@@ -4592,6 +6146,8 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
       the code).
   - (1) `passiveOptions`: a class chooses between passives (Magus: Studious or Necromancy),
     while 04 §5 has a single `passiveId`.
+    Update 2026-11-23 (DEC-330): a spec now has one `passiveId`, taken from its class's
+    `passiveOptions` (Studious is now Erudition).
   - (2) `obstacleType`: `ObstacleDefinition.kind` stays `'obstacle'` (the entity class) and
     tree/rock/bridge go to `obstacleType`. It fixes the conflict between 04 §1/§5 and 07 §9.
   - (3) `Collider` fields: 04 §3 → 10 §4's `isStatic`/`isEnabled`/`isUnbreakable`.
@@ -4713,6 +6269,18 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
       sign-off pending). Update the docs check row in `docs/process/guardrails.md`. Close this
       item when its PR merges.
 
+- [ ] **Bot path cache (DEC-240, 2026-11-10)** — Owner: unassigned, own branch. A bot searches
+      A\* again on each blocked decision. On 2.5 m cells (DEC-227 (Q-A)) a search costs about 4
+      times what it cost on 5 m cells: with a horde at every lane tower, 13.6 ms a tick against
+      5.2 ms (a full normal match shows no change). Keep each bot's path and re-plan only when its
+      goal moves or `WorldMap.version` changes (architecture 11 §6 names this as the next step).
+      Note: on seed 1, nine routes of 650 to 810 m between tower forts on opposite sides of the map
+      still settle more than 24000 cells; no bot took such a route in the test. Also (critic r3
+      BTD2): one A\* work budget a tick, counted in searched cells and shared by bot searches and
+      `StuckSystem` plans; `maxDecisionsPerTick` and `STUCK_DETECTION.maxPlansPerTick` count
+      searches, and DEC-240 makes one failed search up to 4 times dearer. Evidence:
+      `eternalus-agent-work/tower-ruins-and-routes/astar-finding-2026-11-10.md`.
+
 ## Feedback
 
 - [ ] Answered below questions, or called out in section header.
@@ -4738,11 +6306,66 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
 
 ## Done
 
+- 2026-11-27 — **Your answer HC-Q131: the 2-level limit of a mini boss kill includes the corner
+  camp's clear bonus (DEC-423)** (`feat/corner-camp-clear-bonus`, with DEC-393): nothing changes
+  in play. A new test in `xpSources.test.ts` fails if a later tuning lets the corner boss's XP
+  plus the corner camp's bonus give a Legend a third level. Decision: DEC-423.
+
+- 2026-11-27 — **Your answers HC-B55 and PR153 (1b), (2b) and (2c): the corner camp pays the clear
+  bonus too (DEC-393)** (`feat/corner-camp-clear-bonus`, a follow-up to PR #153): DEC-375 stands
+  (only the Legend that killed the camp's last mob gets the bonus), and the corner camp now pays
+  it like a forest camp. Its mini boss still pays its XP to the whole team. Your "near the camp"
+  defaults (PR153 (1b)) are recorded; under DEC-375 they change nothing. Decision: DEC-393.
+
+- 2026-11-27 — **Your answers HC-B54 and HC-B50: a unit plans again when the map changes
+  (DEC-379, DEC-392)** (`fix/bot-replan-on-map-change`, a follow-up to PR #84): your v98 answer
+  on the bot path cache stands over DEC-373 (HC-B54 A), and stuck detours follow the same rule
+  (HC-B50 B). A bot's cached waypoint and a stuck unit's detour waypoint both keep the map's
+  version, and a new version plans the way again. Replaces DEC-373. Decision: DEC-379, DEC-392.
+
+- 2026-11-27 — **HC-B64: the snapshot names the jump height `elevation` (DEC-420)** (`feat/legend-jump`,
+  PR #183): you chose B, rename now. The snapshot group is `elevation: { height }`; the `jump`
+  command, the `Jump` component and the `jump` input action keep their names. Decision: DEC-420.
+
+- 2026-11-27 — **HC-B65: one movement path for jump, dash and knockback (DEC-420)**
+  (`feat/legend-jump`, PR #183): you chose A. The second of PR #183 and PR #136 to merge builds
+  the one shared path. Decision: DEC-420.
+
+- 2026-11-27 — **Your answer on HC-B58: the corner boss levels (DEC-402)**
+  (`fix/corner-boss-levels`): "A: the corner boss levels, like the other neutral mobs". The
+  `corner-camp` guard plan now has `canLevel: true`, so the corner boss gains veteran levels from
+  its kills of minions, guards and camp mobs, as the other neutral mobs do. This changes (d) of
+  DEC-376 (next entry). Design doc changed: architecture 18 (the minion XP rules and the M6c
+  paragraph). Decision: DEC-402.
+
+- 2026-11-27 — **Your answers on HC-Q132: Avalanche, three cases (DEC-425)** (`feat/class-passives`):
+  (1) "B: the building loses 5%; the Sentinel is not stunned and loses no health"; (2) "A: full
+  speed until Avalanche ends (6 s) — tuneable post game-testing"; (3) "A: it bounces back 3 m and
+  is not stunned". During Avalanche, a hit on a tower or the Stronghold takes 5% of its health, and
+  the Sentinel is not stunned and loses no health. After a wall breaks, the Sentinel keeps full
+  speed until Avalanche ends (6 s, a tuning value). A wall that cannot break bounces it back 3 m,
+  with no stun. Not built yet: Avalanche comes with the Sentinel ultimates. Decision: DEC-425.
+
+- 2026-11-27 — **Your pick on HC-B51, one way for an ability step to put on a status**
+  (`feat/magus-passives`, PR #166): "A: keep it (built, recommended)", recorded as DEC-419. A step
+  puts on a status only through `CastContext.applyStatus`, which credits the caster and always
+  stretches the time. Architecture 05 §18 now says signed off.
+
+- 2026-11-27 — **Your answer on HC-Q117: Avalanche at a wall (DEC-404)** (`feat/class-passives`):
+  "A: Avalanche breaks the wall segment or gate at once and goes through. The Sentinel loses no
+  health". During Avalanche, a hit on a breakable wall segment or gate breaks it at once, and the
+  Sentinel goes through. That hit costs the Sentinel no health. Outside Avalanche, the DEC-367 rules
+  apply. Not built yet: Avalanche comes with the Sentinel ultimates. Decision: DEC-404.
+  Still open (the card did not ask): tower and Stronghold hits during Avalanche; the speed after
+  the breach; a hit on a wall that cannot break. Owner Calls card HC-Q132 asked them: see the
+  DEC-425 entry.
+
 - 2026-11-26 — **Minion M6c interpretations approved as built (DEC-376)**
   (`feat/minion-m6c-defender-followups`, PR #173): you approved (a) to (g) as built (the 10 m from
   where the last defender fell, the damage-biased share with an even split when Legends dealt
   none, the clearing team by the last killer, no corner-boss levelling, `rallied` for levelling
   guards, no XP for a set emptied by cancels, and the owner-change pass rule). Decision: DEC-376.
+  (d) is changed by DEC-402 (2026-11-27): the corner boss levels.
 
 - 2026-11-26 — **Camp rewards: the clearing Legend is the last killer; the three critic refactors
   are dropped (DEC-375)** (`feat/camp-rewards`, PR #153): you chose "as built" for who gets the
@@ -4754,6 +6377,37 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
   PR #84): you chose (a), accept as built. The cache holds no grid version; a way that opens while
   a bot walks a cached leg is found at most one leg late. Doc 11 §6 states it. Decision: DEC-373.
 
+- 2026-11-26 — **Your answers on HC-B44, the three follow-ups to the frame checks**
+  (`docs/rule7-frame-latency`, PR #149): recorded as DEC-368. (1) "None, but do not count the
+  first frame after a start or a pause, and allow one frame of up to 50 ms when the terrain
+  changes". (2) "Yes, round first and pick the limit from the page". (3) "Write "two 60 Hz
+  frames"". `PerfMonitor` is not built, so the change is docs only. These are your design docs:
+  architecture 08 §9 (new "Two 60 Hz frames" and "Missed-frame count" terms; `PerfMonitor` does
+  not record the skipped interval, rounds each interval and takes the first edge from
+  `crossOriginIsolated`); phase 6 sprint 6.1 (the oldest-laptop gate, the bridge test); phase 3
+  sprint 3.2 (terrain gates: at most one missed frame); and pointers to the count in the plan
+  README, phase 1 and phase 6. Five points are not your words, so DEC-368 records them as
+  readings: the zero limit is now yours, not a `Recommendation:` number; a pause also covers a
+  hidden tab; a terrain change is a destruction (a structure, an obstacle or a felled tree), not
+  a gate that opens or closes, because gates open many times a minute; the 50 ms allowance is one
+  frame for each terrain change; "two 60 Hz frames" is 33.6 ms in the game.
+
+- 2026-11-25 — **Your pick on HC-B28, frame checks** (`docs/rule7-frame-latency`, PR #149):
+  recorded as DEC-336. "Fix all three: bucket edges at one frame, 25 ms (missed) and 50 ms; one
+  definition in 08 §9; the gates count missed frames". `PerfMonitor` is not built, so the change
+  is docs only. These are your design docs: architecture 08 §9 (the two definitions, the new
+  histogram edges, the frame-time budget row), architecture 15 §6 (points to the new edges), the
+  plan README §5 "Render frame rate" row, phase 1 (sprint 1.4: the success metric and the
+  `PerfOverlay` task; the phase table), phase 6 (sprint 6.1 success metric and the phase table)
+  and rule 7 of the UI enhancements plan (a pointer to 08 §9). Seven points are not your words,
+  so DEC-336 records them as defaults: the gates keep the median and add "no missed frame"; the
+  limit is zero missed frames in the 60 s segment (a `Recommendation:` number); in the game "one
+  60 Hz frame" means at most 16.8 ms as Chrome reads it, because the game page is not
+  cross-origin isolated; the tick and render histograms of architecture 15 keep their buckets;
+  rule 7 points to 08 §9; a bucket holds the frames up to and including its edge; the overlay
+  reads the median from the first bucket. The critic's three follow-ups are card HC-B44 (open,
+  above) (answered 2026-11-26: DEC-368).
+
 - 2026-11-23 — **Your answers on the five Cathedral gem cards (DEC-346)** (`feat/cathedral-gem-hittable`,
   PR #132): recorded as DEC-346. The gem blocks movement (an unbreakable plinth under it) and a
   touch no longer strikes; a death by the gem counts for the victim's last enemy damager within the
@@ -4762,6 +6416,39 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
   gem: four rules DEC-292 leaves open", "split the Cathedral interior builder" and "one shared
   'never damaged' structure entry". Decision: DEC-346. The Duel design (circle strike, laser) is a
   follow-up PR once the six "GEM duel" cards are answered; your camp question is a new item.
+
+- 2026-11-23 — **Your answers on the wall turret cards HC-Q90, HC-Q91 and HC-Q94** (PR 4, #163,
+  `feat/wall-turrets`): recorded as DEC-341. HC-Q90: a turret takes damage only after 2 of the 3
+  buff towers of its side are down, like its wall (as built). HC-Q91: a destroyed turret's pylon
+  stays as a ruin and blocks; a fallen tower's fort now also draws as ruins (one rule for every
+  structure body). HC-Q94: the turret switches at once to an enemy Legend that hits your Legend
+  (as built); FR-073 now says so. HC-Q92 and HC-Q93 stay open above with notes.
+
+- 2026-11-22 — **Your pick on HC-B22, how rule 7 measures performance** (`docs/rule7-frame-latency`):
+  recorded as DEC-328. Option A: rule 7 is now "p95 within one 60 Hz frame, and no more missed
+  frames (intervals over 25 ms) with the enhancements on than in the control with them off". The
+  test page is served cross-origin isolated, so the 16.8 ms pass of DEC-299 (3) ends. The other
+  frame-time targets now read "one 60 Hz frame": architecture 08 §9, the plan README §5, phase 1
+  and phase 6. These are your design docs. Three points are not your words, so DEC-328 records
+  them as defaults: missed frames are compared at the same CPU speed, over the same number of runs
+  for each condition, with on and off runs alternating; "one 60 Hz frame" means ≤ 16.67 ms; the
+  page is isolated with the COOP and COEP headers.
+
+- 2026-11-21 — **Rule 7 frame latency, your question on DEC-299 (3)** (`docs/rule7-frame-latency`):
+  the 16.8 ms readings are not latency. Chrome rounds the timestamps of a page that is not
+  cross-origin isolated to 0.1 ms, with jitter, so a 60 Hz frame (16.67 ms) reads 16.5 to 16.8 ms.
+  A blank page with no game code reads the same spread as the HUD test page, and the mean interval
+  is 16.666 ms on both (one HUD run 16.71: one missed frame); a cross-origin-isolated blank page
+  (0.005 ms steps) reads 16.66 to 16.67 ms. Two of 40 runs at CPU ×4 missed one frame (33 ms), one
+  of them on the quiet machine in the control with every enhancement off: not explained. The three
+  long tasks at CPU ×4 are the test page loading, before any measured frame, so they do not touch
+  rule 7. Each is 11 to 14 ms at full speed and about 50 ms at ×4, the long-task limit, so a run
+  counts 2 or 3 of them (49.2 and 49.9 ms were not counted). Why the first runs counted none is not
+  found: replayed today in their order (warm-up on the HUD soak scene first), runs count 0, 1 or 2
+  (9 runs, one 0), against 2 or 3 when warmed up on the countdown scene, so the order changes the
+  count; how is not known. In the UI enhancements plan, rule 7 (your text) now gives the reason in place
+  of the pointer to this request. HC-B22 asks whether rule 7 should count missed frames. Details:
+  `docs/plan/PROGRESS.md`, 2026-11-21.
 
 - 2026-11-21 — **Your picks on the Cathedral gem (DEC-291, DEC-292)** (`feat/cathedral-gem-hittable`,
   PR #132, which now also carries PR #124): recorded as DEC-291 and DEC-292. The gem keeps its
@@ -5108,5 +6795,3 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
   `docs/inbox-decisions-2026-10-03`.
 - 2026-09-30 — Phase 0 documentation + harness written on `docs/phase-0-foundation`
   (merged as PR #3; see `docs/changelog/2026-09-30-phase-0-foundation.md`).
-
-- [ ] DEC-298 (5), (7) — Selected-subclass portrait follow-up. Carry the credited Juggernaut portrait with its notice intact for the class-project MVP and replace it after delivery. Build the selected, forward-facing character cutouts using the Oracle reference and propose their actual encoded bytes for review.

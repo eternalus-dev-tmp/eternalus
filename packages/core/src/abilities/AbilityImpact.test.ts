@@ -26,11 +26,15 @@ const setUp = () => {
   state.entities.add(struck);
   const runs: { cast: OnHitCast; placement: ShapePlacement; targetId: EntityId }[] = [];
   const impact = new AbilityImpact({
-    runSteps: (_state: GameState, cast, placement, targetId) => {
+    runCast: (_state: GameState, cast, placement, targetId) => {
       runs.push({ cast, placement, targetId });
     },
   });
-  const hit = (ownerId: EntityId, bodyId: EntityId, casterLevel = 1): ProjectileHit<'ability'> => ({
+  const hit = (
+    ownerId: EntityId,
+    bodyId: EntityId | null,
+    casterLevel = 1,
+  ): ProjectileHit<'ability'> => ({
     impact: {
       kind: 'ability',
       abilityId: 'hamstring',
@@ -40,6 +44,8 @@ const setUp = () => {
       casterLevel,
     },
     ownerId,
+    team: 'light',
+    ownerLevel: casterLevel,
     source: { attackerId: ownerId, kind: 'ability', definitionId: 'hamstring' },
     origin: { x: 0, y: 0 },
     bodyId,
@@ -52,8 +58,9 @@ describe('AbilityImpact', () => {
   it('runs the shot’s on-hit steps on the struck body, from the contact point to its position', () => {
     const { state, caster, struck, impact, runs, hit } = setUp();
 
-    impact.land(state, hit(caster.id, struck.id));
+    const landed = impact.land(state, hit(caster.id, struck.id));
 
+    expect(landed).toEqual([struck.id]);
     expect(runs).toEqual([
       {
         cast: {
@@ -88,6 +95,13 @@ describe('AbilityImpact', () => {
 
     impact.land(state, hit(caster.id, 'entity-404'));
 
+    expect(runs).toEqual([]);
+  });
+
+  it('lands on nothing and runs nothing on bare ground (no body)', () => {
+    const { state, caster, impact, runs, hit } = setUp();
+
+    expect(impact.land(state, hit(caster.id, null))).toEqual([]);
     expect(runs).toEqual([]);
   });
 });

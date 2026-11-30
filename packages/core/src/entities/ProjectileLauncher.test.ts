@@ -17,6 +17,7 @@ import { ProjectileLauncher } from './ProjectileLauncher';
 const PAYLOAD: ProjectilePayloadData = {
   ownerId: 'entity-1',
   team: 'light',
+  ownerLevel: 1,
   source: { attackerId: 'entity-1', kind: 'ability', definitionId: 'hamstring' },
   targetId: null,
   impact: {

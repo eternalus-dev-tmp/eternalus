@@ -1,5 +1,7 @@
 import { Combat } from '../components/Combat';
+import { CombatHitbox } from '../components/CombatHitbox';
 import { Transform } from '../components/Transform';
+import type { Entity } from '../entities/Entity';
 import { distance, isPointInAnyPolygon, nearestPointOnPolygons } from '../utils/geometry';
 import type { Vec2 } from '../utils/geometry.types';
 import type { MutableVec2 } from '../utils/vec2.types';
@@ -9,8 +11,10 @@ import type { AimedAt } from './ReachQuery.types';
 
 /**
  * The one aim rule of an attack (architecture 05 §10): the point of a target that attack reach is
- * measured to, that a chase heads for and that the attacker faces. Every caller holds its own
- * instance and passes the store, as with `AreaHitQuery`. Its only state is a scratch point.
+ * measured to, that a chase heads for and that the attacker faces. `Simulation` builds one for the
+ * match and injects it; a caller passes the store, as with `AreaHitQuery`. Its only state is a
+ * scratch point that `isInReach` writes and reads in one call. So one instance is safe to share:
+ * the tick runs one call at a time.
  */
 export class ReachQuery {
   /** Scratch for `isInReach`'s aim point. */
@@ -19,16 +23,17 @@ export class ReachQuery {
   /**
    * Whether `targetId` is within `attackerId`'s attack reach, measured edge to edge between the
    * two footprints to the point `aimPointOf` gives: on the target's outline when it has one
-   * (`EntityStore.outlineOf`: a map object, or a lane tower's fort, DEC-185), standing inside an
-   * outline counting as in reach; else to its collider circle. `false` when either is unknown,
-   * either has no `Transform`, or the attacker cannot attack.
+   * (`EntityStore.outlineOf`: a map object, a lane tower's fort, DEC-185, or a big boss's body,
+   * DEC-381), standing inside an outline counting as in reach; else to its collider circle. A big
+   * boss reaches a unit from its whole drawn body (`gapPastEdgeOf`, DEC-421). `false` when either
+   * is unknown, either has no `Transform`, or the attacker cannot attack.
    */
   public isInReach(entities: EntityStore, attackerId: EntityId, targetId: EntityId): boolean {
     const attacker = entities.get(attackerId);
     const combat = attacker?.findComponent(Combat);
     const from = attacker?.findComponent(Transform);
     const to = entities.get(targetId)?.findComponent(Transform);
-    if (combat === undefined || from === undefined || to === undefined) {
+    if (attacker === undefined || combat === undefined || from === undefined || to === undefined) {
       return false;
     }
     const aimed = this.aimPointOf(entities, targetId, from.position, this.aim);
@@ -36,10 +41,27 @@ export class ReachQuery {
       return false;
     }
     if (aimed === 'centre') {
-      const gap = distance(from.position, this.aim);
-      return gap - from.radius - to.radius <= combat.attack.reach;
+      return this.gapPastEdgeOf(attacker, from, to.position) - to.radius <= combat.attack.reach;
     }
+    // ponytail: a big boss still reaches an outlined target (a building) from its circle; guards
+    // only take units (`LeashBehaviour` acquires through `unitsWithin`). Upgrade: an outline-to-
+    // outline gap when a unit with a body shape can attack a building.
     return distance(from.position, this.aim) <= from.radius + combat.attack.reach;
+  }
+
+  /**
+   * How far `point` lies past the attacker's edge, where its attack reach starts: its drawn body
+   * outline when it has one (`CombatHitbox`: a big boss hits from its whole body, DEC-421), 0
+   * inside the outline; else its collider circle, negative inside the circle.
+   */
+  private gapPastEdgeOf(attacker: Entity, from: Transform, point: Vec2): number {
+    const hitbox = attacker.findComponent(CombatHitbox);
+    if (hitbox === undefined) {
+      return distance(from.position, point) - from.radius;
+    }
+    // ponytail: a new world polygon on each call, as `EntityStore.outlineOf` (see its note).
+    const body = [hitbox.polygonAt(from.position, from.facing)];
+    return isPointInAnyPolygon(point, body) ? 0 : nearestPointOnPolygons(point, body, this.aim);
   }
 
   /**

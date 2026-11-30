@@ -25,7 +25,7 @@ import type { BotTurn } from './BotLegendController.types';
 import { BotLeaves } from './BotLeaves';
 import { NO_PATH } from './BotMovement.constants';
 import { Perception } from './perception/Perception';
-import { SHIPPED_LINE_OF_FIRE } from '../state/__fixtures__/shippedLineOfFire';
+import { SHIPPED_LINE_OF_FIRE, SHIPPED_REACH } from '../state/__fixtures__/shippedLineOfFire';
 import { CONTACT_EPSILON } from '../utils/circlePolygon.constants';
 
 const leaves = new BotLeaves({
@@ -33,6 +33,7 @@ const leaves = new BotLeaves({
   retreatTo: RETREAT_STRUCTURES,
   readiness: allReady,
   lineOfFire: SHIPPED_LINE_OF_FIRE,
+  reach: SHIPPED_REACH,
 });
 
 const RANGED: UnitAttack = {
@@ -63,14 +64,17 @@ class Body extends Entity {
   }
 }
 
-/** A `fight` turn: the bot at (40, 20), the enemy 10 m east, and `collisions` between them. */
+/**
+ * A `fight` turn: the bot at (40, 20), the enemy 10 m east, and `collisions` between them. The grid
+ * keeps the 5 m cells these headings were written for (the default is 2.5 m since DEC-227 (Q-A)).
+ */
 const fightTurn = (attack: UnitAttack, collisions: CollisionQuery | null): BotTurn => {
   const space = new SpaceIndex(BLOCKED_LANE_MAP.width, BLOCKED_LANE_MAP.height, 2);
   space.begin(2);
   space.add('bot', 40, 20);
   space.add('enemy', 50, 20);
   space.commit();
-  const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(BLOCKED_LANE_MAP), {
+  const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(BLOCKED_LANE_MAP, 5), {
     space,
     paths: null,
     collisions,
@@ -109,12 +113,16 @@ const fightTurn = (attack: UnitAttack, collisions: CollisionQuery | null): BotTu
 
 const WALLED: CollisionQuery = {
   reach: () => 4,
+  shotReach: () => 4,
+  lightsShot: () => false,
   pushOut: (at) => at,
   hasRoom: () => true,
   hitsWall: () => false,
 };
 const OPEN: CollisionQuery = {
   reach: (_from, _direction, distance) => distance,
+  shotReach: (_from, _direction, distance) => distance,
+  lightsShot: () => false,
   pushOut: (at) => at,
   hasRoom: () => true,
   hitsWall: () => false,
@@ -171,7 +179,9 @@ describe('BotLeaves.fight: line of fire for a ranged attack', () => {
   it('holds when a wall touches the near edge of the enemy (the shot touches the enemy first)', () => {
     // The resolver stops CONTACT_EPSILON short of a wall at the shot's contact with the enemy.
     const touching: CollisionQuery = {
+      lightsShot: () => false,
       reach: (_from, _direction, distance) => distance - CONTACT_EPSILON,
+      shotReach: (_from, _direction, distance) => distance - CONTACT_EPSILON,
       pushOut: (at) => at,
       hasRoom: () => true,
       hitsWall: () => false,
@@ -209,6 +219,7 @@ const siegeTurn = (attack: UnitAttack, collisions: CollisionQuery | null): BotTu
     x: 50,
     y: 20,
     radius: 1,
+    box: { x: 50, y: 20, width: 0, height: 0 },
     startingHealth: 3000,
     progress: 60,
     frontProgress: 55,
@@ -295,6 +306,10 @@ const fightThroughHandlers = (collisions: CollisionQuery) => {
   const handlers = createDefaultCommandHandlers({
     rover: { controllerId: 'rover', profileId: 'rover', memory: {} },
     cast: allReady,
+    player: 'player',
+    missingRole: () => ({ controllerId: 'rover', profileId: 'rover', memory: {} }),
+    pickedBot: () => undefined,
+    bossTelegraphTicks: {},
   });
   for (const command of turn.commands) {
     applyCommand(command, handlers, { state, factory });

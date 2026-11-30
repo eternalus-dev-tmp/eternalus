@@ -40,7 +40,36 @@ const match = () => {
   };
   /** The log lines about the `invisible` status. */
   const veilLog = () => scenario.log.filter((line) => line.includes('invisible'));
-  return { ...scenario, vanguard, enemy, attack, aimAt, veil, veilLog };
+  const taken: { readonly targetId: string; readonly amount: number; readonly isTick: boolean }[] =
+    [];
+  scenario.sim.on('damage-applied', ({ targetId, amount, source }) => {
+    taken.push({ targetId, amount, isTick: source.kind === 'status' });
+  });
+  /**
+   * What `targetId` took from the `from`-th damage on: the hits (weapon or ability) and the sum of
+   * the status ticks. The dark Vanguard's start weapon bleeds the body it hits (raptor talons), and
+   * a bleed keeps ticking under Veil: a tick is not a hit (`StatusEffectSystem`).
+   */
+  const takenSince = (targetId: string, from: number) => {
+    const own = taken.slice(from).filter((damage) => damage.targetId === targetId);
+    return {
+      hits: own.filter(({ isTick }) => !isTick).length,
+      ticks: own.filter(({ isTick }) => isTick).reduce((sum, { amount }) => sum + amount, 0),
+    };
+  };
+  /** How many damage events the match has had so far, for `takenSince`. */
+  const damageCount = (): number => taken.length;
+  return {
+    ...scenario,
+    vanguard,
+    enemy,
+    attack,
+    aimAt,
+    veil,
+    veilLog,
+    takenSince,
+    damageCount,
+  };
 };
 
 describe('Veil (scenario)', () => {
@@ -56,10 +85,11 @@ describe('Veil (scenario)', () => {
   });
 
   it('an enemy stops hitting the Veiled Vanguard, and a new attack on it is refused', () => {
-    const { vanguard, enemy, attack, veil, run, lost, log } = match();
+    const { vanguard, enemy, attack, veil, run, lost, log, takenSince, damageCount } = match();
     attack(enemy, vanguard);
     run(30);
     const hurt = lost(vanguard);
+    const from = damageCount();
     expect(hurt).toBeGreaterThan(0);
 
     veil();
@@ -67,22 +97,29 @@ describe('Veil (scenario)', () => {
     attack(enemy, vanguard);
     run(60);
 
-    expect(lost(vanguard)).toBe(hurt);
+    // No new hit: only the bleed of the enemy's earlier hits ticks on.
+    const since = takenSince(vanguard, from);
+    expect(since.hits).toBe(0);
+    expect(lost(vanguard)).toBe(hurt + since.ticks);
     expect(log).toContain(`32 rejected ${enemy} invalid-target`);
     expect(log.some((line) => line.includes('invisible off'))).toBe(false);
   });
 
   it('an enemy that held its attack hits the Vanguard again once the Vanguard’s hit ends Veil', () => {
-    const { vanguard, enemy, attack, veil, run, lost, entity } = match();
+    const { vanguard, enemy, attack, veil, run, lost, entity, takenSince, damageCount } = match();
     attack(enemy, vanguard);
     run(30);
 
     veil();
     run(1);
     const hurt = lost(vanguard);
+    const from = damageCount();
     run(30);
     expect(entity(vanguard)?.isHidden).toBe(true);
-    expect(lost(vanguard)).toBe(hurt);
+    // No new hit: only the bleed of the enemy's earlier hits ticks on.
+    const since = takenSince(vanguard, from);
+    expect(since.hits).toBe(0);
+    expect(lost(vanguard)).toBe(hurt + since.ticks);
 
     attack(vanguard, enemy);
     let ticks = 0;
@@ -94,6 +131,7 @@ describe('Veil (scenario)', () => {
 
     expect(lost(enemy)).toBeGreaterThan(0);
     expect(lost(vanguard)).toBeGreaterThan(hurt);
+    expect(takenSince(vanguard, from).hits).toBeGreaterThan(0); // a hit, not only the bleed
   });
 
   it('the Vanguard’s first hit unhides it at once and ends Veil in the next tick', () => {

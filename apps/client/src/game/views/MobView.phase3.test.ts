@@ -23,10 +23,12 @@ const MINION: EntitySnapshot = {
   team: 'light',
   transform: { x: 0, y: 0, radius: 0.4, facing: { x: 0, y: 1 } },
   health: { current: 150, max: 150 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
+  aura: null,
   gem: null,
   statuses: null,
   projectile: null,
@@ -44,7 +46,15 @@ describe('MobView', () => {
     const renderer = new RecordingRenderer();
 
     new MobView().draw(
-      { entity: MINION, position: AT, facing: SOUTH, tick: 0, isFocused: false },
+      {
+        entity: MINION,
+        position: AT,
+        facing: SOUTH,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -71,6 +81,8 @@ describe('MobView', () => {
       facing: SOUTH,
       tick: 0,
       isFocused: false,
+      frameTick: 0,
+      time: 0,
     });
 
     view.drawMinimap(at('light'), renderer);

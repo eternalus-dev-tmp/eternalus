@@ -23,18 +23,19 @@ const MINION: EntitySnapshot = {
   team: 'light',
   transform: { facing: { x: 1, y: 0 }, x: 0, y: 0, radius: 0.4 },
   health: { current: 150, max: 150 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
   statuses: null,
   projectile: null,
-  swing: null,
+  aura: null,
   gem: null,
+  swing: null,
 };
 
 const AT = { x: 0, y: 0 };
-
 const SOUTH = { x: 0, y: 1 };
 
 const DIAMETER = (MINION.transform?.radius ?? 0) * 2 * MOB_VISUAL_SCALE;
@@ -44,7 +45,15 @@ describe('MobView', () => {
     const renderer = new RecordingRenderer();
 
     new MobView().draw(
-      { entity: MINION, position: AT, facing: SOUTH, tick: 0, isFocused: false },
+      {
+        facing: { x: 1, y: 0 },
+        entity: MINION,
+        position: AT,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -61,15 +70,46 @@ describe('MobView', () => {
     ]);
   });
 
+  it('draws the neutral Greater Boss in the neutral colour, at the mob display scale (DEC-238)', () => {
+    const renderer = new RecordingRenderer();
+    const boss: EntitySnapshot = {
+      ...MINION,
+      kind: 'heavy-mob',
+      definitionId: 'greater-boss',
+      team: 'neutral',
+      transform: { x: 0, y: 0, radius: 2.5, facing: SOUTH },
+    };
+
+    new MobView().draw(
+      {
+        entity: boss,
+        position: AT,
+        facing: SOUTH,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
+      renderer,
+    );
+
+    expect(renderer.calls.at(-1)).toEqual({
+      op: 'drawWorldGlyph',
+      args: [{ shape: 'dot', size: 2.5 * 2 * MOB_VISUAL_SCALE }, AT, NEUTRAL_ENTITY_COLOR],
+    });
+  });
+
   it('marks the minimap with a small team dot on a team outline (13 §7: not colour alone)', () => {
     const renderer = new RecordingRenderer();
     const view = new MobView();
     const at = (team: 'light' | 'dark' | 'neutral') => ({
+      facing: { x: 1, y: 0 },
       entity: { ...MINION, team },
       position: AT,
-      facing: SOUTH,
       tick: 0,
       isFocused: false,
+      frameTick: 0,
+      time: 0,
     });
 
     view.drawMinimap(at('light'), renderer);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createDefaultGameConfig } from '../../config/defaultGameConfig';
 import { loadDefaultContent } from '../../content/loadDefaultContent';
+import { SENTINEL as AUTHORED_SENTINEL } from '../../content/legends/sentinel';
 import type { MapObject } from '../../content/maps/mapObjects.types';
 import type { MapDefinition } from '../../content/maps/maps.types';
 import { TEST_DEBUG_CONFIG } from '../../diagnostics/InvariantRunner.constants';
@@ -45,14 +46,16 @@ const shipped = unitsWithWarriorKit();
 const SENTINEL = loadDefaultContent(30).get('sentinel');
 /**
  * The shipped content with one-health Magi (one hit kills one) and, when `isQuick`, a Sentinel
- * that reaches its top speed in one tick, so its top speed shows at once.
+ * that reaches its top speed in one tick, so its top speed shows at once: it has no momentum
+ * (Wrecking Run, DEC-307), whose ramp to the top speed takes 20 s, longer than Berserk lasts.
  */
 const contentWith = (isQuick: boolean): DefinitionSource => ({
   has: (id) => shipped.has(id),
   get: (id) => {
     if (id === 'magus') return { ...shipped.get(id), baseHealth: 1 };
     if (id === 'sentinel' && isQuick) {
-      return { ...SENTINEL, movementProfile: { ...SENTINEL.movementProfile, acceleration: 1 } };
+      const { maxSpeed, mass } = SENTINEL.movementProfile;
+      return { ...SENTINEL, movementProfile: { maxSpeed, acceleration: 1, mass } };
     }
     return shipped.get(id);
   },
@@ -197,23 +200,33 @@ describe('Berserk (scenario)', () => {
   });
 
   it('deals 1.5× and takes 0.7× damage while it lasts', () => {
+    // The four kills lift the Sentinel's level, and a Legend's weapon hit grows with its level
+    // (DEC-380 (2), `BasicAttackLevelStep`): Wuuthrad's 90 × its potency at that level, read
+    // before the first swing (a later kill lifts it again).
+    const weaponHit = (scenario: ReturnType<typeof match>): number => {
+      const level = scenario.entity(scenario.sentinel)?.progression?.level ?? Number.NaN;
+      return 90 * (1 + AUTHORED_SENTINEL.levelScaling.basicAttackPerLevel * (level - 1)); // wuuthrad.ts
+    };
     // The foe 4 m east: in the Sentinel's reach and in its own (2 + Raptor Talons' 1 = 3 m).
     const berserk = match({ foeAt: NEAR_FOE });
     berserk.startBerserk();
+    const berserkWeaponHit = weaponHit(berserk);
     berserk.attack(berserk.sentinel, berserk.foe);
     berserk.attack(berserk.foe, berserk.sentinel);
     berserk.run(150);
 
     const normal = match({ foeAt: NEAR_FOE });
     normal.fillMeter();
+    const normalWeaponHit = weaponHit(normal);
     normal.attack(normal.sentinel, normal.foe);
     normal.attack(normal.foe, normal.sentinel);
     normal.run(150);
 
     const first = (scenario: ReturnType<typeof match>, from: string, to: string) =>
       scenario.dealt(from, to)[0] ?? Number.NaN;
-    expect(first(normal, normal.sentinel, normal.foe)).toBe(90); // wuuthrad.ts
-    expect(first(berserk, berserk.sentinel, berserk.foe)).toBeCloseTo(90 * 1.5, 9);
+    expect(normalWeaponHit).toBeGreaterThan(90);
+    expect(first(normal, normal.sentinel, normal.foe)).toBeCloseTo(normalWeaponHit, 9);
+    expect(first(berserk, berserk.sentinel, berserk.foe)).toBeCloseTo(berserkWeaponHit * 1.5, 9);
     expect(first(normal, normal.foe, normal.sentinel)).toBeGreaterThan(0);
     expect(first(berserk, berserk.foe, berserk.sentinel)).toBeCloseTo(
       first(normal, normal.foe, normal.sentinel) * 0.7,
@@ -249,9 +262,10 @@ describe('Berserk (scenario)', () => {
     expect(normalTop).toBeCloseTo(TOP_SPEED, 9);
     expect(berserkTop).toBeCloseTo(TOP_SPEED * 1.2, 9);
     expect(afterTop).toBeCloseTo(TOP_SPEED, 9);
-    // From a standstill the shipped Sentinel speeds up 0.18 m/s² (sentinel.ts), Berserk 1.2× that.
+    // From a standstill the shipped Sentinel speeds up 3 m/s² up to its walk speed (sentinel.ts,
+    // DEC-330 (W1)), Berserk 1.2× that.
     const fromRest = walked(normalSlow, 10);
-    expect(fromRest).toBeCloseTo((0.18 / 900) * 55, 12);
+    expect(fromRest).toBeCloseTo((3 / 900) * 55, 12);
     expect(walked(slow, 10)).toBeCloseTo(fromRest * 1.2, 12);
   });
 

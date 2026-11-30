@@ -19,13 +19,17 @@ import { ABILITY_CASTS_PLAN } from './abilityCastsPlan';
  * and the commands were unchanged; a dump every 10 ticks of positions, health, motion, facing,
  * statuses, abilities, the RNG and the AI brains matched the old code at every tenth tick to 450,
  * and only the new `hits` fields differed. The round-3 correctness critic hashed the full state on
- * every tick to 450 with the old hasher minus its `hits` line: identical. Regenerated 2026-11-25
- * when phase/3 (#132) began hashing `LastEnemyHit` (DEC-346): the commands and checkpoints 0 to
- * 300 were unchanged, and with that hash field left out the old hashes still reproduced.
- * Regenerated 2026-11-27 when one merge brought together the `hits` field (DEC-322 (2)) and the
- * `LastEnemyHit` field (DEC-346): the commands and checkpoints 0 to 300 were unchanged, and the
- * merged code hashed with each parent's own `StateHasher` reproduced that parent's checkpoints
- * (and with the merge base's hasher, the hashes from before both fields).
+ * every tick to 450 with the old hasher minus its `hits` line: identical. Regenerated 2026-11-22
+ * when the hash began to cover the Legend hit log (DEC-335 (V2), wall turrets PR 4, critic round 2
+ * S1): checkpoints 0 to 300 and the commands were unchanged, and with the new `legendHits` line left
+ * out every old hash reproduced; only checkpoints 350, 400 and 450 changed, once Legends hit
+ * Legends. Regenerated 2026-11-25 when phase/3 (#132) began hashing `LastEnemyHit` (DEC-346):
+ * the commands and checkpoints 0 to 300 were unchanged, and with that hash field left out the old
+ * hashes still reproduced. Regenerated 2026-11-27 when the player-stack fold merged the U4 fold
+ * (wall turrets: hit records, DEC-322 (2), and the Legend hit log, DEC-335) with phase/3's
+ * `LastEnemyHit` (DEC-346): each side had re-recorded 350, 400 and 450 for its own hash fields, and
+ * the merged hasher has both. The commands and checkpoints 0 to 300 were unchanged; the first
+ * divergence was at 350. Not checked: that only those hash fields differ.
  */
 export const ABILITY_CASTS_SEED_11: ReplayOf<{
   readonly seed: number;
@@ -152,15 +156,15 @@ export const ABILITY_CASTS_SEED_11: ReplayOf<{
     },
     {
       tick: 350,
-      hash: 1657237848,
+      hash: 3486924761,
     },
     {
       tick: 400,
-      hash: 3314881132,
+      hash: 1600707285,
     },
     {
       tick: 450,
-      hash: 2759818172,
+      hash: 1436598341,
     },
   ],
 };

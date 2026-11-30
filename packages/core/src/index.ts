@@ -16,7 +16,7 @@ export type { PlacedSummon } from './abilities/summonPlacement.types';
 export type { AbilityRejectReason } from './content/abilities/AbilityDefinition.types';
 export type { AttackMode } from './content/units/units.types';
 export { ConfigValidationError } from './config/ConfigValidationError';
-export { createDefaultGameConfig } from './config/defaultGameConfig';
+export { createDefaultGameConfig, GEM_ERUPTION_ENTRY_ID } from './config/defaultGameConfig';
 export type {
   DeepPartial,
   GameConfig,
@@ -46,6 +46,7 @@ export type {
   LegendSpecDefinition,
   RoleRatings,
 } from './content/legends/specs/legendSpecs.types';
+export type { ControllerId } from './content/ai/ai.types';
 export { DUEL_RULES } from './content/duel/duelRules';
 // The display loader with the shipped effect strategies describing each ability's steps.
 export { loadShippedDisplayContent as loadDisplayContent } from './abilities/loadShippedDisplayContent';
@@ -110,6 +111,7 @@ export type {
   AbilitySlotSnapshot,
   CaptureSnapshot,
   EntitySnapshot,
+  FeatureKeyedGroup,
   GemSnapshot,
   MatchSnapshot,
   ProjectileSnapshot,

@@ -3,7 +3,7 @@
  * an ability shot never lands there, so it throws if one does.
  */
 export const NO_ABILITY_SHOTS = {
-  runSteps: (): never => {
+  runCast: (): never => {
     throw new Error('No ability shot lands in this test.');
   },
 };

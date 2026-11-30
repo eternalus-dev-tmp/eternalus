@@ -2,16 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import { Abilities } from '../components/Abilities';
 import { Combat } from '../components/Combat';
+import { Loadout } from '../components/Loadout';
 import { KNIGHT } from '../content/legends/specs/knight';
 import { LEGEND_SPECS } from '../content/legends/specs/legendSpecCatalogue';
+import { Jump } from '../components/Jump';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { loadWeapons } from '../content/weapons/loadWeapons';
-import type { WeaponDefinition } from '../content/weapons/weapons.types';
+import type { AuthoredWeaponDefinition } from '../content/weapons/weapons.types';
 import { Magus } from './legends/Magus';
 import { Sentinel } from './legends/Sentinel';
 import { Warrior } from './legends/Warrior';
 
-const TEST_TALONS: WeaponDefinition = {
+const TEST_TALONS: AuthoredWeaponDefinition = {
   id: 'test-talons',
   displayName: 'Test talons',
   weaponClass: 'glove',
@@ -25,6 +27,22 @@ const ARMED_WARRIOR = { ...WARRIOR, defaultLoadout: { primaryWeaponId: 'test-tal
 const PLACEMENT = { position: { x: 0, y: 0 }, team: 'light' } as const;
 
 describe('Legend', () => {
+  it('keeps the spec its spawn context names, and null without one (DEC-378 (2))', () => {
+    const knight = new Warrior('entity-1', 'warrior');
+    const plain = new Warrior('entity-2', 'warrior');
+
+    knight.spawn({
+      ...PLACEMENT,
+      definition: ARMED_WARRIOR,
+      weapons: loadWeapons(30),
+      specs: LEGEND_SPECS,
+      specId: 'knight',
+    });
+    plain.spawn({ ...PLACEMENT, definition: ARMED_WARRIOR, weapons: WEAPONS });
+
+    expect([knight.specId, plain.specId]).toEqual(['knight', null]);
+  });
+
   it('builds its Combat from its default weapon', () => {
     const legend = new Warrior('entity-1', 'warrior');
 
@@ -68,6 +86,14 @@ describe('Legend', () => {
     expect(reachOf('sentinel', 'basic')).toBe(6);
     expect(reachOf('magus', 'melee')).toBe(4);
     expect(reachOf('magus', 'basic')).toBe(15);
+  });
+
+  it('can jump, standing on the ground with the key released (DEC-390)', () => {
+    const legend = new Warrior('entity-1', 'warrior');
+
+    legend.spawn({ ...PLACEMENT, definition: WARRIOR, weapons: loadWeapons(30) });
+
+    expect(legend.getComponent(Jump).fields).toEqual([false, null, 0, 0]);
   });
 
   it('throws when it names a weapon but was spawned without a weapon source', () => {
@@ -141,6 +167,86 @@ describe('Legend', () => {
         ['ability-3', 'blade-runner'],
         ['ability-4', 'fury'],
       ]);
+    });
+
+    it('has its spec’s own passive, else its class’s default passive (DEC-361)', () => {
+      const withDefault = { ...WARRIOR, defaultPassiveId: 'class-passive' };
+      const ownKnight = {
+        has: (id: string) => id === 'knight',
+        get: () => ({ ...KNIGHT, passiveId: 'own-passive' }),
+      };
+      const passiveOf = (spawn: object) => {
+        const legend = new Warrior('entity-1', 'warrior');
+        legend.spawn({ ...PLACEMENT, definition: withDefault, weapons: SHIPPED_WEAPONS, ...spawn });
+        return legend.getComponent(Abilities).passiveId;
+      };
+
+      expect(passiveOf({})).toBe('class-passive');
+      expect(passiveOf({ specs: LEGEND_SPECS, specId: 'knight' })).toBe('class-passive');
+      expect(passiveOf({ specs: ownKnight, specId: 'knight' })).toBe('own-passive');
+    });
+
+    it('holds the Zealot’s bow as a second weapon and its swap on gadget-1; other specs hold one weapon (DEC-303)', () => {
+      const zealot = new Warrior('entity-1', 'warrior');
+      const knight = new Warrior('entity-2', 'warrior');
+      const noSpec = new Warrior('entity-3', 'warrior');
+      const spawnAs = (legend: Warrior, specId?: string) => {
+        legend.spawn({
+          ...PLACEMENT,
+          definition: WARRIOR,
+          weapons: SHIPPED_WEAPONS,
+          specs: LEGEND_SPECS,
+          ...(specId !== undefined && { specId }),
+        });
+      };
+
+      spawnAs(zealot, 'assassin');
+      spawnAs(knight, 'knight');
+      spawnAs(noSpec);
+
+      const loadout = zealot.getComponent(Loadout);
+      expect(loadout.inHand.weaponId).toBe('raptor-talons');
+      expect(loadout.isSecondaryInHand).toBe(false);
+      expect(loadout.swap()?.weaponId).toBe('obsidian-bow');
+      expect(barOf(zealot).slice(4, 6)).toEqual([
+        ['gadget-1', 'weapon-swap'],
+        ['gadget-2', null],
+      ]);
+      // The Knight starts with its spec's own weapon, the dual blades (DEC-387).
+      for (const [legend, weaponId] of [
+        [knight, 'dual-blades'],
+        [noSpec, 'raptor-talons'],
+      ] as const) {
+        expect(legend.getComponent(Loadout).inHand.weaponId).toBe(weaponId);
+        expect(legend.getComponent(Loadout).swap()).toBeNull();
+        expect(barOf(legend).slice(4, 6)).toEqual([
+          ['gadget-1', null],
+          ['gadget-2', null],
+        ]);
+      }
+    });
+
+    it('loads each weapon once at spawn: Combat arms itself with the weapon Loadout holds', () => {
+      const looked: string[] = [];
+      const counted = {
+        has: (id: string) => SHIPPED_WEAPONS.has(id),
+        get: (id: string) => {
+          looked.push(id);
+          return SHIPPED_WEAPONS.get(id);
+        },
+      };
+      const zealot = new Warrior('entity-1', 'warrior');
+
+      zealot.spawn({
+        ...PLACEMENT,
+        definition: WARRIOR,
+        weapons: counted,
+        specs: LEGEND_SPECS,
+        specId: 'assassin',
+      });
+
+      expect(looked).toEqual(['raptor-talons', 'obsidian-bow']);
+      expect(zealot.getComponent(Combat).weaponId).toBe('raptor-talons');
     });
 
     it('throws for a spec that does not exist or belongs to another class', () => {

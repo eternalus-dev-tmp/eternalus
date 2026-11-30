@@ -59,7 +59,12 @@ const HOUSE: MapObject = {
   ],
 };
 const HOUSE_STATES: readonly MapObjectSnapshot[] = [
-  { id: 'house', entityId: HOUSE_ENTITY, health: { current: 100, max: 100 }, isDestroyed: false },
+  {
+    id: 'house',
+    entityId: HOUSE_ENTITY,
+    health: { current: 100, max: 100 },
+    condition: 'standing',
+  },
 ];
 
 /** A living mob of `team` at `at`, as a snapshot shows it. */
@@ -71,14 +76,16 @@ const unit = (id: string, team: 'light' | 'dark', at: Vec2): EntitySnapshot => (
   team,
   transform: { ...at, radius: 1, facing: { x: 1, y: 0 } },
   health: { current: 10, max: 10 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
   statuses: null,
   projectile: null,
-  swing: null,
+  aura: null,
   gem: null,
+  swing: null,
 });
 /** The player's Legend, away from the point the camera looks at. */
 const PLAYER: EntitySnapshot = { ...unit(ACTOR, 'light', OPEN_GROUND), family: 'legend' };
@@ -135,7 +142,7 @@ const setUp = (
     commands,
     miniMap,
     onMiniMapShownChanged,
-    playerId,
+    playerId: () => playerId,
     snapshot: () => ({ entities: units, mapObjects: HOUSE_STATES }),
   });
   const sent = (): Command[] => enqueueCommand.mock.calls.map(([command]) => command);

@@ -1,10 +1,12 @@
 import { CastValidator } from './abilities/CastValidator';
+import { checkAttackLinks } from './abilities/checkAttackLinks';
 import { dashReach } from './abilities/dashReach';
 import { summonPreview } from './abilities/summonPlacement';
 import type { PlacedSummon } from './abilities/summonPlacement.types';
 import { createDefaultAbilityRegistry } from './abilities/defaultAbilityRegistry';
 import { AiSystem } from './ai/AiSystem';
-import type { AiMemory } from './content/ai/ai.types';
+import type { TurretControllerContent } from './ai/TurretController.types';
+import type { AiMemory, ControllerId } from './content/ai/ai.types';
 import {
   createDefaultControllerRegistry,
   type ControllerRegistry,
@@ -14,7 +16,6 @@ import type { Command } from './commands/Command.types';
 import type { CommandContext, CommandHandlers } from './commands/CommandHandler.types';
 import { CommandQueue } from './commands/CommandQueue';
 import { LegendSpawner } from './entities/LegendSpawner';
-import { ROVER_BOT } from './content/ai/difficulties/rover';
 import { createDefaultCommandHandlers } from './commands/defaultCommandHandlers';
 import { Footprint } from './components/Footprint';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from './config/matchPhases';
@@ -28,6 +29,7 @@ import { recentContext } from './diagnostics/recentContext';
 import { REPLAY_CHECKPOINT_EVERY } from './diagnostics/Replay.constants';
 import { loadAggroRules } from './content/ai/aggro/loadAggroRules';
 import { AI_CADENCE } from './content/ai/cadence';
+import { BOSS_PROFILES, loadBossTelegraphTicks } from './content/ai/bosses/bossProfiles';
 import { LANE_ASSESSMENT_WEIGHTS } from './content/ai/laneAssessmentWeights';
 import { ROVER_TACTICS } from './content/ai/rover';
 import { loadAbilities } from './content/abilities/loadAbilities';
@@ -36,14 +38,18 @@ import { LEGEND_SPECS } from './content/legends/specs/legendSpecCatalogue';
 import type { MapDefinition } from './content/maps/maps.types';
 import type { MapObject } from './content/maps/mapObjects.types';
 import type { GameConfig } from './config/GameConfig.types';
-import { AStarPathfinder } from './map/AStarPathfinder';
+import type { AStarPathfinder } from './map/AStarPathfinder';
 import { RETREAT_STRUCTURES } from './content/ai/botLaner';
 import { BOT_DIFFICULTIES } from './content/ai/difficulties/botDifficulties';
 import { RANKS_FORMATION } from './content/mobs/formations/ranks';
 import type { EntityId } from './state/EntityStore.types';
+import { AreaHitQuery } from './state/AreaHitQuery';
 import { LineOfFire } from './state/LineOfFire';
+import { ReachQuery } from './state/ReachQuery';
 import type { LineOfFireQuery } from './state/LineOfFire.types';
 import { assignLanes } from './state/assignLanes';
+import { createMissingRoleChooser, createPickedBotChooser } from './state/missingRoleChooser';
+import { ROVER_SPAWN, SIM_MODE_BOTS } from './Simulation.constants';
 import { formationSlot } from './state/formationSlot';
 import type { SlotReadiness } from './state/SlotReadiness.types';
 import { unitClassOf } from './content/ai/unitClasses';
@@ -52,7 +58,6 @@ import { ContentCatalogue } from './content/ContentCatalogue';
 import { UnknownDefinitionError } from './content/UnknownDefinitionError';
 import { loadDefaultContent } from './content/loadDefaultContent';
 import { STRUCTURE_DEFINITIONS } from './content/structures/structureCatalogue';
-import { compareById } from './utils/compareById';
 import type { LevelCurveDefinition } from './content/progression/progression.types';
 import { loadLevelCurves } from './content/progression/loadLevelCurves';
 import { ULTIMATE_CHARGE } from './content/progression/ultimateCharge';
@@ -92,13 +97,19 @@ import type { StaticCollisionIndex } from './physics/StaticCollisionIndex';
 import { MatchPathfinderFactory } from './map/MatchPathfinderFactory';
 import { RuntimeWalls } from './map/RuntimeWalls';
 import { staticCollisionIndexOf } from './map/staticCollisionIndexOf';
+import { structureBodiesOf } from './map/structureBodiesOf';
 import { zoneAreaOf } from './map/zoneArea';
 import { loadProjectiles } from './content/projectiles/loadProjectiles';
+import { loadTurrets } from './content/structures/loadTurrets';
 import { DefaultSystemPipeline } from './systems/DefaultSystemPipeline';
 import type { SystemContext } from './systems/System.types';
 import { SystemPipeline } from './systems/SystemPipeline';
 import { WorldObjectStore } from './state/WorldObjectStore';
-import { MAP_OBJECT_DEFINITIONS } from './content/maps/mapObjectDefinitions';
+import type { WorldObjectStoreOptions } from './state/WorldObjectStore.types';
+import {
+  MAP_OBJECT_DEFINITIONS,
+  RUINED_FORT_WALL_DEFINITION,
+} from './content/maps/mapObjectDefinitions';
 import { OBSTACLE_DEFINITIONS } from './content/obstacles/obstacleCatalogue';
 import { CollisionSystem } from './systems/CollisionSystem';
 import type { PlayableTeam } from './teams/teams.types';
@@ -144,6 +155,8 @@ export class Simulation {
    * Creates a match from its options (architecture 03 §6).
    *
    * @throws ConfigValidationError when `options.config` is invalid, before anything runs.
+   * @throws MapGenerationError when `config.map.navCellSize` is not finer than a lane tower fort
+   *   wall on a map with lane towers (`MatchGrid.build`).
    */
   public constructor({
     config,
@@ -211,23 +224,42 @@ export class Simulation {
     this.curves = curves;
     const weaponSource = weapons ?? loadWeapons(tickRate);
     const registry = abilities ?? createDefaultAbilityRegistry(loadAbilities(tickRate), tickRate);
+    // The turret content, with the ammo lists of the structures this match builds (DEC-168 B8).
+    const turrets = loadTurrets(tickRate, { structures: structures.all() });
+    const projectiles = loadProjectiles(tickRate);
+    checkAttackLinks(registry, weaponSource.all(), turrets.ammo.all(), projectiles.all());
     // One cast rule per match: the handler, `AbilitySystem`, the snapshot and the bots share it.
     const validator = new CastValidator(registry);
     this.handlers = createDefaultCommandHandlers({
-      rover: { controllerId: 'rover', profileId: ROVER_BOT.id, memory: {} },
+      rover: ROVER_SPAWN,
       cast: validator,
+      player: 'player' satisfies ControllerId,
+      missingRole: createMissingRoleChooser(SIM_MODE_BOTS),
+      pickedBot: createPickedBotChooser(SIM_MODE_BOTS),
+      bossTelegraphTicks: loadBossTelegraphTicks(tickRate),
     });
     this.readiness = validator;
-    const projectiles = loadProjectiles(tickRate);
-    // The bots' line-of-fire query: a bot drops a target its shot cannot reach (DEC-317 addendum).
-    const lineOfFire = new LineOfFire(projectiles);
-    const controllers = Simulation.createControllers(validator, tickRate, lineOfFire);
+    // The match's one aim rule and one hit rule for areas, shared by the bots, the turrets, the
+    // line of fire and the systems (DEC-344 (3)).
+    const reach = new ReachQuery();
+    const areas = new AreaHitQuery();
+    // The line-of-fire query of the bots and turrets: each drops a target its shot cannot reach
+    // (DEC-317 addendum).
+    const lineOfFire = new LineOfFire(projectiles, reach, areas);
+    const controllers = Simulation.createControllers(validator, tickRate, lineOfFire, reach, {
+      profiles: turrets.profiles,
+      projectiles,
+      lineOfFire,
+    });
     const units = content ?? Simulation.defaultContent(tickRate, curves, controllers, weaponSource);
     // One factory for commands and spawning, so entity ids come from one counter.
     const factory = new EntityFactory(
       createDefaultEntityRegistry(),
       Simulation.firstOf([
-        new ContentCatalogue(Object.values(MAP_OBJECT_DEFINITIONS)),
+        new ContentCatalogue([
+          ...Object.values(MAP_OBJECT_DEFINITIONS),
+          RUINED_FORT_WALL_DEFINITION,
+        ]),
         OBSTACLE_DEFINITIONS,
         ZONE_DEFINITIONS,
         projectiles,
@@ -237,8 +269,9 @@ export class Simulation {
       undefined,
       weaponSource,
       LEGEND_SPECS,
+      turrets.ammo,
     );
-    const owners = Simulation.spawnStructures(this.state, factory, {
+    const bodies = Simulation.spawnStructures(this.state, factory, {
       structures,
       mapObjects,
       omittedIds: arena?.omittedStructureIds ?? [],
@@ -258,16 +291,9 @@ export class Simulation {
         factory: this.commandContext.factory,
         entities: this.state.entities,
         definitions: MAP_OBJECT_DEFINITIONS,
-        owners,
+        ...bodies,
       });
       this.state.worldObjects = worldObjects;
-      this.state.events.on('entity-removed', ({ entityId }) => {
-        worldObjects.removed(entityId);
-        // At once, so walking and a dash both stop seeing it from now on (critic r2 F1). A retired
-        // tower's fort is not its own entity (`objectFor` gives nothing), so it stays, as it blocks.
-        const object = worldObjects.objectFor(entityId);
-        if (object !== undefined) walls.remove(object.id);
-      });
     }
     this.systemContext = { state: this.state, logger };
     if (systems === undefined) {
@@ -304,6 +330,8 @@ export class Simulation {
         validator,
         // One scoring load: a gem kill's window is the assists' window (DEC-346).
         assistWindowTicks: scoring.assistWindowTicks,
+        areas,
+        reach,
         ...(duelStarts === undefined ? {} : { duelStarts }),
         ...(arena === undefined ? {} : { spawnsMobs: arena.spawnsMobs }),
         hordes: {
@@ -317,10 +345,27 @@ export class Simulation {
           ],
         },
         structures,
+        ruinWall: RUINED_FORT_WALL_DEFINITION,
       });
       director.start(this.state);
     } else {
       this.pipeline = new SystemPipeline(systems);
+    }
+    const { worldObjects } = this.state;
+    if (worldObjects !== undefined && walls !== null) {
+      // After the pipeline, so `MapDestructionSystem` (`StructureRuins`) has retired a fallen
+      // structure's body first. At once, so walking and a dash both stop seeing a destroyed object
+      // from now on (critic r2 F1): the retired entity's own object, and the pieces of its body
+      // that fell with it (DEC-217 (12)). A piece that stands alone and a turret's pylon stay as
+      // ruins that block (DEC-219 (a), DEC-388); a pylon that falls itself is its own entity.
+      this.state.events.on('entity-removed', ({ entityId }) => {
+        worldObjects.removed(entityId);
+        const object = worldObjects.objectFor(entityId);
+        if (object !== undefined) walls.remove(object.id);
+        for (const piece of worldObjects.bodyOf(entityId)) {
+          if (worldObjects.destroyedIds.has(piece.id)) walls.remove(piece.id);
+        }
+      });
     }
     Simulation.spawnRoster(this.state, factory, roster, controllers, logger, duelStarts);
     // Announced only now, so the director and the systems hear every spawn (plan §4.4).
@@ -450,17 +495,29 @@ export class Simulation {
   /**
    * Builds the map's structures, in feature id order, before anything else spawns (architecture
    * 07 §1): every feature whose definition is a structure becomes that structure, with its team
-   * and lane. Features without a structure definition (walls, turrets, corner camps) stay map data.
-   * A structure whose definition `hasMapFootprint` takes the footprints of its feature's map object
-   * of the same id as its `Footprint` (a lane tower's fort, DEC-185; the Stronghold's palace,
-   * DEC-185 D; a gate's own outline, DEC-217 (17)). A blocking such object (a fort) is the
-   * structure's body: it has no health of its own (one pool, DEC-185 B). Only towers share one
-   * pool (DEC-217 (13)): the palace's and the gates' objects do not block, so they keep their own
-   * health, and their outline is walked on (`Footprint.isWalkOn`): a shot flies over it unless it
-   * was fired at the structure. A Duel does not build the structures its `omittedStructureIds` list
-   * (DEC-348: towers, gates, camps and Strongholds; the Cathedral's gem stays).
+   * and lane. Features without a structure definition (walls, corner camps) stay map data.
+   * A structure's `Footprint` (`Footprint.ofBody`) holds the footprints of its feature's map object
+   * of the same id when its definition `hasMapFootprint` (a lane tower's keep, DEC-185; a gate's own
+   * outline, DEC-217 (17); a wall turret's pylon), and the footprints of the blocking objects that
+   * are `partOf` it as solid polygons (a lane tower's fort walls; the Stronghold's outer walls and
+   * throne, DEC-386 (1), so melee at an outer wall reaches it, DEC-185 D; `structureBodiesOf`). The
+   * palace floor is not part of the Stronghold (DEC-344 (4)). Each blocking such object (a keep, a
+   * fort wall, an outer wall, the throne) is the structure's body: it has no health of its own (one
+   * pool, DEC-185 B). Towers and the Stronghold share one pool with their body. The gates' objects
+   * of the same id do not block, so they keep their own health, and their outline is walked on
+   * (`Footprint.walkOn`): a shot flies over it unless it was fired at the gate. An object that a
+   * structure is mounted on (a wall turret's pylon, `isMounted`, DEC-388) keeps its own health too,
+   * and its fall takes the structure with it. When a structure falls, `StructureRuins` retires its
+   * body by the fort rule: its own object and the piece that took the killing hit fall, and each
+   * other piece stands alone as a ruin (DEC-217 (12), DEC-219 (a), DEC-408). A Duel does not build
+   * the structures its `omittedStructureIds` list (DEC-348: towers, gates, camps and Strongholds;
+   * the Cathedral's gem stays).
    *
-   * @returns Map object id → the id of the structure it is the body of.
+   * A structure whose definition names a `carriedObjectId` carries that map object (the gem's
+   * plinth): the object is destroyed when the structure is removed.
+   *
+   * @returns Map object id → the id of the structure it is the body of (`owners`), is mounted on
+   *   (`mounted`), or that carries it (`carriers`).
    */
   private static spawnStructures(
     state: GameState,
@@ -474,31 +531,35 @@ export class Simulation {
       readonly mapObjects?: readonly MapObject[] | undefined;
       readonly omittedIds: readonly string[];
     },
-  ): ReadonlyMap<string, string> {
-    const features = [...(state.world?.definition.features ?? [])].sort((a, b) =>
-      compareById(a.id, b.id),
+  ): Required<Pick<WorldObjectStoreOptions, 'owners' | 'mounted' | 'carriers'>> {
+    const features = (state.world?.definition.features ?? []).filter(
+      ({ definitionId }) => !omittedIds.includes(definitionId),
     );
-    const bodies = new Map(mapObjects.map((object) => [object.id, object]));
     const owners = new Map<string, string>();
-    for (const { id, definitionId, position, team, laneId } of features) {
-      if (structures.has(definitionId) && !omittedIds.includes(definitionId)) {
-        const { kind, hasMapFootprint } = structures.get(definitionId);
-        const placement = {
-          position,
-          team,
-          mapFeatureId: id,
-          ...(laneId !== undefined && { laneId }),
-        };
-        const structure = factory.create(kind, definitionId, placement);
-        const body = hasMapFootprint === true ? bodies.get(id) : undefined;
-        if (body !== undefined) {
-          structure.addComponent(new Footprint(body.footprints, { isWalkOn: !body.isBlocking }));
-        }
-        if (body?.isBlocking === true) owners.set(body.id, structure.id);
-        state.entities.add(structure);
-      }
+    const mounted = new Map<string, string>();
+    const carriers = new Map<string, string>();
+    for (const { feature, own, parts, bodyIds, mountId } of structureBodiesOf(
+      features,
+      mapObjects,
+      structures,
+    )) {
+      const { id, definitionId, position, team, laneId } = feature;
+      const placement = {
+        position,
+        team,
+        mapFeatureId: id,
+        ...(laneId !== undefined && { laneId }),
+      };
+      const { kind, carriedObjectId } = structures.get(definitionId);
+      const structure = factory.create(kind, definitionId, placement);
+      const footprint = Footprint.ofBody(own, parts);
+      if (footprint !== undefined) structure.addComponent(footprint);
+      for (const bodyId of bodyIds) owners.set(bodyId, structure.id);
+      if (mountId !== undefined) mounted.set(mountId, structure.id);
+      if (carriedObjectId !== undefined) carriers.set(carriedObjectId, structure.id);
+      state.entities.add(structure);
     }
-    return owners;
+    return { owners, mounted, carriers };
   }
 
   /**
@@ -699,10 +760,10 @@ export class Simulation {
   /**
    * Spawns one zone per map feature that places one (`ZONE_PLACEMENTS`): a capture point where
    * each lane crosses the centre line, the middle one in the Cathedral (architecture 07 §7), each
-   * covering its building's floor (DEC-145 (a)). They come from the map alone, so a replay (seed,
-   * config and commands) rebuilds them. They spawn right after the structures, before the system
-   * pipeline is built, since a zone can be a guard home (18 §7); the caller announces them once the
-   * pipeline listens.
+   * covering its building's floor (DEC-145 (a)) and linked to its feature (`MapFeatureLink`,
+   * DEC-231). They come from the map alone, so a replay (seed, config and commands) rebuilds them.
+   * They spawn right after the structures, before the system pipeline is built, since a zone can be
+   * a guard home (18 §7); the caller announces them once the pipeline listens.
    *
    * @returns Each zone's `entity-spawned` payload, in spawn order.
    */
@@ -724,6 +785,7 @@ export class Simulation {
       const entity = factory.create(kind, definitionId, {
         position: feature.position,
         team: feature.team,
+        mapFeatureId: feature.id,
         area: zoneAreaOf(map, feature),
         ...(feature.laneId !== undefined && { laneId: feature.laneId }),
       });
@@ -741,7 +803,8 @@ export class Simulation {
   /**
    * Spawns one roster slot's Legend at `position` on its team, facing the enemy Stronghold
    * (DEC-216 (6)), and announces it: a bot with its controller (whose brain starts with `memory`),
-   * the human with none, recorded as the human's Legend (DEC-172).
+   * the human with none, recorded as the human's Legend (DEC-172). The Legend keeps the slot's
+   * spec, if any (DEC-378 (2)).
    */
   private static spawnSlot(
     state: GameState,
@@ -780,17 +843,13 @@ export class Simulation {
   }
 
   /**
-   * The map's spatial pieces: the match world (its one walkability grid shared by the lane flow
-   * fields and A\* for Legends), the neighbour index and A\*. All `null` without a map. With
-   * `mapObjects`, the grid also blocks what the collision system blocks (06 §6): every blocking
-   * object's footprints, minus its passages. A feature whose object is walkable (a Stronghold's
-   * floor, whose walls and furniture are objects of their own) is not stamped; other blocking
-   * features keep their stamp, which also fills a tower's hollow core so no path ends in a pocket
-   * the walls close off. Also with `mapObjects`, `walls` is the one static collision index, from
-   * which a destroyed object is removed, and `collisions` the one `CollisionResolver` on it and the
-   * map's bounds: `CollisionSystem` moves units with it and the state's `collisions` port cuts
-   * dashes with it. `placed` adds the walls of bodies placed during the match to that index and the
-   * grid and takes them out again (`RuntimeWalls`), telling `onCellsChanged` the cells it changed.
+   * The map's spatial pieces: the match world (its one walkability grid, `MatchGrid.build`, shared
+   * by the lane flow fields and A\* for Legends), the neighbour index and A\*. All `null` without
+   * a map. With `mapObjects`, `walls` is the one static collision index, from which a destroyed
+   * object is removed, and `collisions` the one `CollisionResolver` on it and the map's bounds:
+   * `CollisionSystem` moves units with it and the state's `collisions` port cuts dashes with it.
+   * `placed` adds the walls of bodies placed during the match to that index and the grid and takes
+   * them out again (`RuntimeWalls`), telling `onCellsChanged` the cells it changed.
    */
   private static buildWorld(
     map: MapDefinition | undefined,
@@ -815,33 +874,39 @@ export class Simulation {
         placed: null,
       };
     }
-    const { grid, paths } = new MatchPathfinderFactory().create(map, config, mapObjects);
+    const { matchGrid, paths } = new MatchPathfinderFactory().create(map, config, mapObjects);
     const walls = mapObjects === undefined ? null : staticCollisionIndexOf(map, mapObjects);
     const bounds = { x: 0, y: 0, width: map.width, height: map.height };
     return {
       space: new SpaceIndex(map.width, map.height, SPACE_CELL_SIZE),
-      world: new MatchWorld(map, grid),
+      world: new MatchWorld(matchGrid),
       paths,
       walls,
       collisions: walls === null ? null : new CollisionResolver(walls, bounds),
-      placed: walls === null ? null : new RuntimeWalls(walls, grid, bounds, onCellsChanged),
+      placed:
+        walls === null ? null : new RuntimeWalls(walls, matchGrid.grid, bounds, onCellsChanged),
     };
   }
 
   /**
    * Every controller, with the shipped content it reads (architecture 11 §2); the aggro profiles
-   * are loaded at `tickRate`. Bots check their line of fire with `lineOfFire`.
+   * are loaded at `tickRate`. Bots check their line of fire with `lineOfFire` and their reach
+   * with `reach`; turrets read `turret` (the match's loaded turret profiles and projectiles, and
+   * the same `lineOfFire`).
    */
   private static createControllers(
     readiness: SlotReadiness,
     tickRate: number,
     lineOfFire: LineOfFireQuery,
+    reach: ReachQuery,
+    turret: TurretControllerContent,
   ): ControllerRegistry {
     const bots = {
       difficulties: BOT_DIFFICULTIES,
       retreatTo: RETREAT_STRUCTURES,
       readiness,
       lineOfFire,
+      reach,
     };
     return createDefaultControllerRegistry({
       leash: { aggro: loadAggroRules(tickRate), classOf: unitClassOf },
@@ -852,6 +917,8 @@ export class Simulation {
         legendKinds: LEGEND_KIND_IDS,
         laneWeights: LANE_ASSESSMENT_WEIGHTS,
       },
+      turret,
+      bosses: BOSS_PROFILES,
     });
   }
 

@@ -5,6 +5,7 @@ import type { GameState } from '../state/GameState';
 import type { SlotReadiness } from '../state/SlotReadiness.types';
 import type { LaneObjective } from '../state/LaneStructures.types';
 import type { LineOfFireQuery } from '../state/LineOfFire.types';
+import type { ReachQuery } from '../state/ReachQuery';
 import type { PlayableTeam } from '../teams/teams.types';
 import type { Vec2 } from '../utils/geometry.types';
 import type { SeededRandom } from '../utils/SeededRandom';
@@ -33,6 +34,8 @@ export type BotMemory = {
   readonly pathStepX: number | null;
   /** Path cache: y of the waypoint that search gave; `null` when none is cached. */
   readonly pathStepY: number | null;
+  /** Path cache: `PathQuery.version` when that search ran; `null` when none is cached. */
+  readonly pathVersion: number | null;
 };
 
 /** What the bot controllers read besides the state, injected so they hold no content. */
@@ -50,6 +53,8 @@ export type BotLegendControllerContent = {
    * into a wall by omission.
    */
   readonly lineOfFire: LineOfFireQuery;
+  /** The match's one aim rule (`Simulation`'s): whether the bot's attack is in reach. */
+  readonly reach: Pick<ReachQuery, 'isInReach'>;
 };
 
 /** One bot's decision in the making: what the tree reads, and what its nodes write. */

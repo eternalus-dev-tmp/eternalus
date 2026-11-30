@@ -8,12 +8,14 @@ import type { DuelArenaRules, DuelProgressionRules } from './duelRules.types';
 const DUEL_ARENA: DuelArenaRules = {
   spawnsMobs: false,
   hasCaptureObjectives: false,
-  // DEC-348: "no towers, gates, camps or Strongholds". Not `cathedral`: the gem stays.
+  // DEC-348: "no towers, gates, camps or Strongholds"; wall turrets go with their tower (DEC-348
+  // (1)). Not `cathedral`: the gem stays.
   omittedStructureIds: [
     'stronghold',
     'spawner-tower',
     'buff-tower',
     'gate',
+    'turret',
     'forest-camp-light',
     'forest-camp-medium',
     'forest-camp-heavy',
@@ -37,6 +39,7 @@ const DUEL_ARENA: DuelArenaRules = {
 const DUEL_PROGRESSION: DuelProgressionRules = {
   legendsStartAtMaxLevel: true, // SCRUM-444
   ultimateStartCharge: 0.5, // TUNE: DEC-380 (1): "starts half-charged"
+  hasMatchXp: false, // DEC-380 (1): no kill, structure, camp, checkpoint or respawn award
 };
 
 /** The online Duel's rules (ADR 0016, DEC-36, FR-115). */

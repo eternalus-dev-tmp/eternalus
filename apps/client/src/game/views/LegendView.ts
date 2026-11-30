@@ -1,7 +1,7 @@
+import { drawFacingChevron } from './facingChevron';
 import type { Renderer } from '../engine/render/Renderer';
 import { DefaultEntityView } from './DefaultEntityView';
 import type { EntityDrawState } from './EntityView.types';
-import { drawFacingChevron } from './facingChevron';
 import { drawSwingWedge } from './swingWedge';
 import {
   LEGEND_OUTLINE_COLOR,
@@ -31,17 +31,16 @@ export class LegendView extends DefaultEntityView {
   }
 
   /** Draws the fading swing wedge (DEC-304), then the body on top (`drawBody`). */
-  public override draw(state: EntityDrawState, renderer: Renderer): number | undefined {
+  public override draw(state: EntityDrawState, renderer: Renderer): void {
     drawSwingWedge(state, renderer);
     this.drawBody(state, renderer);
-    return undefined;
   }
 
   /**
    * Draws the white outline and the facing chevron, then the team disc and focus ring on top.
-   * The sprite view draws it when its atlas frame cannot draw, after its own swing wedge.
+   * `LegendSpriteView` falls back to this view's `draw` (wedge and body) when it has no sprite.
    */
-  protected drawBody(state: EntityDrawState, renderer: Renderer): undefined {
+  private drawBody(state: EntityDrawState, renderer: Renderer): void {
     const visual = withVisualRadius(state, this.visualRadiusOf());
     const diameter = (visual.entity.transform?.radius ?? 0) * 2;
     renderer.drawWorldGlyph(
@@ -57,6 +56,5 @@ export class LegendView extends DefaultEntityView {
         state.position,
         FOCUS_RING_COLOR,
       );
-    return undefined;
   }
 }

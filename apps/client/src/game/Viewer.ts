@@ -11,10 +11,15 @@ export class Viewer {
   private side: Team | null = null;
 
   /**
-   * @param playerId - The player's Legend: the snapshot's human, or in an online Duel the Legend
+   * @param player - The player's Legend: the snapshot's human, or in an online Duel the Legend
    *   the server named (`match.humanLegendId` is only the `playerTeam` seat there, ADR 0016).
    */
-  public constructor(public readonly playerId: EntityId | null) {}
+  public constructor(private player: EntityId | null) {}
+
+  /** The player's Legend, as the last `observe` named it (sim mode moves it). */
+  public get playerId(): EntityId | null {
+    return this.player;
+  }
 
   /**
    * The player's team, from the first snapshot that has the player; kept after the player dies
@@ -24,9 +29,13 @@ export class Viewer {
     return this.side;
   }
 
-  /** Reads the player's team from `snapshot` until it is known. Call it with every snapshot. */
-  public observe(snapshot: Snapshot): void {
-    this.side ??= snapshot.entities.find(({ id }) => id === this.playerId)?.team ?? null;
+  /**
+   * Takes the current player (`Match.playerId`, which follows the snapshot) and reads its team from
+   * `snapshot` until the team is known. Call it with every snapshot.
+   */
+  public observe(snapshot: Snapshot, playerId: EntityId | null = this.player): void {
+    this.player = playerId;
+    this.side ??= snapshot.entities.find(({ id }) => id === this.player)?.team ?? null;
   }
 
   /**

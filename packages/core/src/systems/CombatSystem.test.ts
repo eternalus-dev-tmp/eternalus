@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { Combat } from '../components/Combat';
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { Footprint } from '../components/Footprint';
 import { Health } from '../components/Health';
 import { Movement } from '../components/Movement';
@@ -17,7 +18,7 @@ import { MAP_OBJECT_DEFINITIONS } from '../content/maps/mapObjectDefinitions';
 import { loadProjectiles } from '../content/projectiles/loadProjectiles';
 import { loadStatusEffects } from '../content/status-effects/loadStatusEffects';
 import { loadWeapons } from '../content/weapons/loadWeapons';
-import type { WeaponDefinition } from '../content/weapons/weapons.types';
+import type { AuthoredWeaponDefinition } from '../content/weapons/weapons.types';
 import type { DamageSource } from '../state/GameEvents.types';
 import { NullLogger } from '../diagnostics/NullLogger';
 import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
@@ -27,9 +28,11 @@ import { IdGenerator } from '../utils/IdGenerator';
 import type { Team } from '../teams/teams.types';
 import type { CollisionQuery } from '../state/CollisionQuery.types';
 import { GameState } from '../state/GameState';
+import { AreaHitQuery } from '../state/AreaHitQuery';
 import { ReachQuery } from '../state/ReachQuery';
 import { StateHasher } from '../state/StateHasher';
 import { CombatSystem } from './CombatSystem';
+import type { CombatSystemOptions } from './CombatSystem.types';
 import type { SystemContext } from './System.types';
 
 const CONFIG = createDefaultGameConfig();
@@ -60,8 +63,13 @@ const setUp = (collisions: CollisionQuery | null = null) => {
   const context: SystemContext = { state, logger: new NullLogger() };
   const attack = (target: Entity) => state.entities.setAttackTarget(warrior.id, target.id);
   /** A combat system on a fresh damage pipeline, firing with this world's factory. */
-  const combatSystem = (): CombatSystem =>
-    new CombatSystem({ damage: new DamagePipeline(), factory });
+  const combatSystem = (reach: CombatSystemOptions['reach'] = new ReachQuery()): CombatSystem =>
+    new CombatSystem({
+      damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
+      factory,
+      areas: new AreaHitQuery(),
+      reach,
+    });
   return { state, warrior, spawn, context, attack, combatSystem };
 };
 
@@ -223,6 +231,8 @@ describe('CombatSystem', () => {
     // A wall stands between them: the shot is fired all the same and ends at the wall.
     const walled: CollisionQuery = {
       reach: () => 1,
+      shotReach: () => 1,
+      lightsShot: () => false,
       pushOut: (at) => at,
       hasRoom: () => true,
       hitsWall: () => false,
@@ -285,15 +295,12 @@ describe('CombatSystem', () => {
     const { spawn, context, attack, combatSystem } = setUp();
     const dummy = spawn('light-mob', 'training-dummy', 1, 'dark');
     attack(dummy);
-    const facing = vi.spyOn(ReachQuery.prototype, 'facingPointOf').mockReturnValue(false);
+    // A reach rule that measures a target in reach but gives no point to face on it.
+    const reach = { isInReach: () => true, facingPointOf: () => false };
 
-    try {
-      expect(() => {
-        combatSystem().update(context);
-      }).toThrow(/no point to face/);
-    } finally {
-      facing.mockRestore();
-    }
+    expect(() => {
+      combatSystem(reach).update(context);
+    }).toThrow(/no point to face/);
   });
 
   it('drops a target once it is dead', () => {
@@ -496,7 +503,7 @@ describe('CombatSystem', () => {
 });
 
 /** A stand-in melee weapon dealing `damage` per hit. */
-const testWeapon = (id: string, damage: number): WeaponDefinition => ({
+const testWeapon = (id: string, damage: number): AuthoredWeaponDefinition => ({
   id,
   displayName: id,
   weaponClass: 'glove',
@@ -537,7 +544,12 @@ const firstHit = (kind: string, definitionId: string): { amount: number; source:
   state.events.on('damage-applied', ({ amount, source }) => hits.push({ amount, source }));
 
   state.entities.setAttackTarget(attacker.id, dummy.id);
-  new CombatSystem({ damage: new DamagePipeline(), factory }).update({
+  new CombatSystem({
+    damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
+    factory,
+    areas: new AreaHitQuery(),
+    reach: new ReachQuery(),
+  }).update({
     state,
     logger: new NullLogger(),
   });

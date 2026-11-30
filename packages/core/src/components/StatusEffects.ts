@@ -4,15 +4,17 @@ import type {
   StatusStat,
   StatusSteeringKind,
 } from '../content/status-effects/statusEffects.types';
+import type { ScaledModifier } from './StatusEffects.types';
 import { StatusEffectRuntime } from './StatusEffectRuntime';
 
 /**
  * The statuses on an entity (architecture 05 section 8) and what they add up to: one multiplier per
  * stat (each modifier's `value` once per stack, `StatModifier`) and the set of flags, recomputed
- * whenever the list changes or a status breaks, so every reader asks one question per tick. An
- * entity without this component is immune to statuses (structures); one with it may be immune to
- * some by its content (`UnitDefinition.statusImmunities`: the Sentinel to Fear, DEC-207). Ids are
- * plain strings (`components/` may not import `state/`).
+ * whenever the list changes or a status breaks, so every reader asks one question per tick. A
+ * modifier scaled by lost health (`byLostHealth`) is kept apart and added in when its reader gives
+ * the health. An entity without this component is immune to statuses (structures); one with it may
+ * be immune to some by its content (`UnitDefinition.statusImmunities`: the Sentinel to Fear,
+ * DEC-207). Ids are plain strings (`components/` may not import `state/`).
  */
 export class StatusEffects {
   private readonly activeList: StatusEffectRuntime[] = [];
@@ -29,11 +31,14 @@ export class StatusEffects {
 
   private readonly spare: StatusEffectRuntime[] = [];
 
-  /** Per stat, every active `mul` modifier's `value` raised to its stacks, multiplied together. */
+  /** Per stat, every active fixed `mul` modifier's `value` raised to its stacks. */
   private readonly products = new Map<StatusStat, number>();
 
-  /** Per stat, the sum of every active `add` modifier's `value` × its stacks. */
+  /** Per stat, the sum of every active fixed `add` modifier's `value` × its stacks. */
   private readonly bonuses = new Map<StatusStat, number>();
+
+  /** The active modifiers scaled by lost health; empty for nearly every entity. */
+  private readonly scaled: ScaledModifier[] = [];
 
   private readonly flags = new Set<StatusFlag>();
 
@@ -155,9 +160,32 @@ export class StatusEffects {
     return this.steeringStatus;
   }
 
-  /** What `stat` is multiplied by: (1 + its `add` bonus) × its `mul` product; 1 with no modifier on it. */
-  public multiplier(stat: StatusStat): number {
-    return StatusEffects.combine(stat, this.bonuses, this.products);
+  /**
+   * What `stat` is multiplied by: (1 + every `add`) × every `mul`; 1 with no modifier on it.
+   *
+   * @param healthFraction - The holder's health over its max health, from 0 to 1, for a modifier
+   *   scaled by lost health (`byLostHealth`); full health (no part of it) when omitted.
+   */
+  public multiplier(stat: StatusStat, healthFraction = 1): number {
+    let bonus = this.bonuses.get(stat) ?? 0;
+    let product = this.products.get(stat) ?? 1;
+    if (this.scaled.length === 0) {
+      return (1 + bonus) * product; // nearly every entity: no loop on the hot path (NFR-023)
+    }
+    for (const { stat: scaledStat, op, value, byLostHealth, stacks } of this.scaled) {
+      if (scaledStat !== stat) {
+        continue;
+      }
+      const part = Math.min(1, Math.max(0, (1 - healthFraction) / (1 - byLostHealth.fullAt)));
+      for (let stack = 0; stack < stacks; stack += 1) {
+        if (op === 'add') {
+          bonus += value * part;
+        } else {
+          product *= 1 + (value - 1) * part;
+        }
+      }
+    }
+    return (1 + bonus) * product;
   }
 
   /**
@@ -194,6 +222,7 @@ export class StatusEffects {
   private recompute(): void {
     this.products.clear();
     this.bonuses.clear();
+    this.scaled.length = 0;
     this.flags.clear();
     this.steeringStatus = undefined;
     for (const status of this.activeList) {
@@ -205,7 +234,12 @@ export class StatusEffects {
         this.steeringStatus = status;
       }
       for (const modifier of definition.modifiers) {
-        StatusEffects.fold(this.bonuses, this.products, modifier, stacks);
+        const { stat, op, value, byLostHealth } = modifier;
+        if (byLostHealth !== undefined) {
+          this.scaled.push({ stat, op, value, byLostHealth, stacks });
+        } else {
+          StatusEffects.fold(this.bonuses, this.products, modifier, stacks);
+        }
       }
       for (const flag of definition.flags) {
         this.flags.add(flag);

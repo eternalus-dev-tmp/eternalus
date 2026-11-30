@@ -72,6 +72,7 @@ export class ProjectileEffect implements AbilityEffect<ProjectileSpec> {
       {
         ownerId: cast.casterId,
         team,
+        ownerLevel: cast.casterLevel,
         source: { attackerId: cast.casterId, kind: 'ability', definitionId: cast.abilityId },
         targetId: this.areas.aimedBodyOf(cast.state.entities, cast.casterId, cast.aim.point),
         impact: {

@@ -25,10 +25,12 @@ const CASTER: EntitySnapshot = {
   aether: null,
   area: null,
   capture: null,
+  aura: null,
+  elevation: null,
   statuses: null,
   projectile: null,
-  swing: null,
   gem: null,
+  swing: null,
 };
 /** Where the Legend is drawn this frame: between snapshots, so not its snapshot position. */
 const DRAWN_AT = { x: 9, y: 20 };

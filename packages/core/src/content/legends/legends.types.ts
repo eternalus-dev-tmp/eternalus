@@ -85,10 +85,21 @@ export type LegendDefinition = UnitDefinition & {
   readonly defaultKit: AbilityKit;
   /** The passives this class may choose from; empty when it has none. */
   readonly passiveOptions: readonly PassiveId[];
+  /**
+   * The passive a Legend of this class has unless its spec names its own
+   * (`LegendSpecDefinition.passiveId`; `passiveOf`), or `null` for none. One of `passiveOptions`
+   * (`PassiveInOptionsRule`).
+   */
+  readonly defaultPassiveId: PassiveId | null;
   /** The always-available action, or `null` when the class has none. */
   readonly defaultAction: DefaultActionId | null;
   /** Reference height in metres, for art and hit-box tuning (not used by physics). */
   readonly referenceHeight: number;
+  /**
+   * How wide the client draws the class's sprite, in metres (not used by the simulation). The
+   * click area is half of it, and the player's camera scales with it (DEC-424).
+   */
+  readonly spriteWidth: number;
   /**
    * The one field of the design's `defaultLoadout: LoadoutTemplate` (04 §5) built so far: the weapon
    * the Legend spawns with (05 §12 `primaryWeaponId`, MVP). A Legend's damage comes from it.

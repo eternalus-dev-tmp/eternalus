@@ -7,8 +7,8 @@ import type { LevelCurveDefinition } from './progression/progression.types';
 import type { UnitDefinition } from './units/units.types';
 import { TickRate } from '../utils/TickRate';
 import { ContentValidator } from './validation/ContentValidator';
+import type { WeaponAccessCatalogue } from './validation/ContentValidator.types';
 import { loadWeapons } from './weapons/loadWeapons';
-import type { WeaponDefinition } from './weapons/weapons.types';
 
 const perTick = (definition: UnitDefinition, tickRate: number, rate: TickRate): UnitDefinition => ({
   ...definition,
@@ -16,6 +16,13 @@ const perTick = (definition: UnitDefinition, tickRate: number, rate: TickRate): 
     ...definition.movementProfile,
     maxSpeed: definition.movementProfile.maxSpeed / tickRate,
     acceleration: definition.movementProfile.acceleration / (tickRate * tickRate),
+    ...(definition.movementProfile.momentum && {
+      momentum: {
+        walkSpeed: definition.movementProfile.momentum.walkSpeed / tickRate,
+        rampDuration: rate.toTicks(definition.movementProfile.momentum.rampDuration),
+        grip: definition.movementProfile.momentum.grip / (tickRate * tickRate),
+      },
+    }),
   },
   ...(definition.attack && {
     attack: {
@@ -27,18 +34,19 @@ const perTick = (definition: UnitDefinition, tickRate: number, rate: TickRate): 
 
 /**
  * Loads every shipped unit definition (Legends, then mobs), validates it once and converts its
- * speeds and attack intervals from per second to per tick, so the simulation only ever sees ticks (architecture 03 §11,
- * 02 §6).
+ * speeds, accelerations, momentum numbers and attack intervals from per second to per tick, so the
+ * simulation only ever sees ticks (architecture 03 §11, 02 §6).
  *
  * @param tickRate - Ticks per second (`GameConfig.tickRate`).
  * @param curves - The level curves Legends may name; the shipped set by default.
- * @param weapons - The weapons Legends may name; the shipped set by default.
+ * @param weapons - The weapons Legends may name, each with the classes that may use it; the
+ *   shipped set by default.
  * @throws ContentValidationError listing every broken content rule.
  */
 export const loadDefaultContent = (
   tickRate: number,
   curves: Pick<ContentCatalogue<LevelCurveDefinition>, 'has'> = LEVEL_CURVE_CATALOGUE,
-  weapons: Pick<ContentCatalogue<WeaponDefinition>, 'has'> = loadWeapons(tickRate),
+  weapons: WeaponAccessCatalogue = loadWeapons(tickRate),
 ): ContentCatalogue<UnitDefinition> => {
   const authored = new ContentCatalogue<UnitDefinition>([
     ...LEGEND_CLASSES.all(),

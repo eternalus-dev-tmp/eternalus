@@ -1,11 +1,20 @@
+import { Movement } from '../components/Movement';
 import { Transform } from '../components/Transform';
 import { isCollisionMover } from '../entities/isCollisionMover';
 import type { CollisionResolver } from '../physics/CollisionResolver';
+import type { Vec2 } from '../utils/geometry.types';
 import type { System, SystemContext } from './System.types';
 
-/** Resolves moving units against exact generated walls and authored object footprints. */
+/**
+ * Resolves moving units against exact generated walls and authored object footprints, then tells
+ * each unit's `Movement` which walls its move touched (`hitBlock`), so a unit with momentum loses
+ * the speed that ran into a wall (DEC-307).
+ */
 export class CollisionSystem implements System {
   public readonly name = 'collision';
+
+  /** The contact normals of the move being resolved, reused for every unit. */
+  private readonly contacts: Vec2[] = [];
 
   /**
    * Geometry is shared with the map presentation, never reconstructed from screen pixels.
@@ -22,10 +31,12 @@ export class CollisionSystem implements System {
   public update({ state }: SystemContext): void {
     state.entities.forEach((entity) => {
       const transform = entity.findComponent(Transform);
-      if (transform === undefined || !isCollisionMover(entity)) return;
+      const movement = entity.findComponent(Movement);
+      if (transform === undefined || movement === undefined || !isCollisionMover(entity)) return;
       const from = transform.previousPosition;
       const delta = { x: transform.position.x - from.x, y: transform.position.y - from.y };
-      transform.moveTo(this.resolver.move(from, delta, transform.radius));
+      transform.moveTo(this.resolver.move(from, delta, transform.radius, this.contacts));
+      movement.hitBlock(this.contacts);
     });
   }
 }

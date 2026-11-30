@@ -7,14 +7,17 @@ import { createDefaultCommandHandlers } from '../commands/defaultCommandHandlers
 import { Abilities } from '../components/Abilities';
 import { Aether } from '../components/Aether';
 import { Health } from '../components/Health';
+import { Jump } from '../components/Jump';
 import { StatusEffects } from '../components/StatusEffects';
 import type { AbilityKit, AbilitySlot } from '../content/abilities/AbilityDefinition.types';
+import { loadAbilities } from '../content/abilities/loadAbilities';
 import { loadStatusEffects } from '../content/status-effects/loadStatusEffects';
 import { casterState, TEST_KIT } from './__fixtures__/casterState';
 import { RecordingEffect } from './__fixtures__/RecordingEffect';
 import type { AbilityRejectReason } from '../content/abilities/AbilityDefinition.types';
 import { testAbilityRegistry } from './__fixtures__/fakeAbilities';
 import { CastValidator } from './CastValidator';
+import { createDefaultAbilityRegistry } from './defaultAbilityRegistry';
 
 const STATUSES = loadStatusEffects(30, 2);
 const AIM_EAST: Aim = { point: { x: 5, y: 0 }, targetId: null };
@@ -26,6 +29,10 @@ const setUp = (kit: AbilityKit = TEST_KIT) => {
   const handlers = createDefaultCommandHandlers({
     rover: { controllerId: 'rover', profileId: 'rover', memory: {} },
     cast: validator,
+    player: 'player',
+    missingRole: () => ({ controllerId: 'rover', profileId: 'rover', memory: {} }),
+    pickedBot: () => undefined,
+    bossTelegraphTicks: {},
   });
   const rejected: string[] = [];
   state.events.on('command-rejected', ({ reason }) => rejected.push(reason));
@@ -104,6 +111,23 @@ describe('CastValidator through the cast-ability command', () => {
     expect(caster.getComponent(Aether).current).toBe(caster.getComponent(Aether).max);
 
     state.match.holdIdle(false);
+    cast('ability-1');
+    expect(rejected).toEqual(['cannot-cast']);
+    expect(runtime('ability-1')?.pendingCast).toEqual(AIM_EAST);
+  });
+
+  it('rejects a cast in the air as cannot-cast and spends nothing; a landed Legend casts (DEC-420 (4))', () => {
+    const { caster, cast, rejected, runtime } = setUp();
+    const jump = caster.getComponent(Jump);
+    jump.takeOff({ x: 0, y: 0 });
+
+    cast('ability-1');
+    expect(rejected).toEqual(['cannot-cast']);
+    expect(runtime('ability-1')?.pendingCast).toBeNull();
+    expect(runtime('ability-1')?.cooldownUntilTick).toBe(0);
+    expect(caster.getComponent(Aether).current).toBe(caster.getComponent(Aether).max);
+
+    jump.land();
     cast('ability-1');
     expect(rejected).toEqual(['cannot-cast']);
     expect(runtime('ability-1')?.pendingCast).toEqual(AIM_EAST);
@@ -218,6 +242,10 @@ describe('CastValidator.slotBlockedBy (the slot alone, for the player snapshot)'
     const handlers = createDefaultCommandHandlers({
       rover: { controllerId: 'rover', profileId: 'rover', memory: {} },
       cast: validator,
+      player: 'player',
+      missingRole: () => ({ controllerId: 'rover', profileId: 'rover', memory: {} }),
+      pickedBot: () => undefined,
+      bossTelegraphTicks: {},
     });
     const rejected: string[] = [];
     state.events.on('command-rejected', ({ reason }) => rejected.push(reason));
@@ -259,6 +287,10 @@ describe('CastValidator.slotBlockedBy (the slot alone, for the player snapshot)'
     const handlers = createDefaultCommandHandlers({
       rover: { controllerId: 'rover', profileId: 'rover', memory: {} },
       cast: validator,
+      player: 'player',
+      missingRole: () => ({ controllerId: 'rover', profileId: 'rover', memory: {} }),
+      pickedBot: () => undefined,
+      bossTelegraphTicks: {},
     });
     const rejected: string[] = [];
     state.events.on('command-rejected', ({ reason }) => rejected.push(reason));
@@ -282,5 +314,18 @@ describe('CastValidator.slotBlockedBy (the slot alone, for the player snapshot)'
     expect(cramped).toEqual(['no-room', 'no-room']);
     expect(validator.slotBlockedBy(state, caster.id, 'ability-1')).toBeNull();
     expect(validator.blockedBy(state, caster.id, 'ability-1', west)).toBe('no-target');
+  });
+});
+
+describe('CastValidator.canBotCast (for the bots)', () => {
+  it('lets a bot cast a filled slot, but not an empty one or Weapon Swap (INBOX.md HC-Q83)', () => {
+    const { state, caster } = casterState();
+    const validator = new CastValidator(createDefaultAbilityRegistry(loadAbilities(30), 30));
+
+    expect(validator.canBotCast(state, caster.id, 'ability-1')).toBe(true);
+    expect(validator.canBotCast(state, caster.id, 'gadget-1')).toBe(false); // empty
+    expect(validator.canBotCast(state, 'entity-404', 'ability-1')).toBe(false);
+    caster.getComponent(Abilities).slot('gadget-1')?.hold('weapon-swap');
+    expect(validator.canBotCast(state, caster.id, 'gadget-1')).toBe(false);
   });
 });

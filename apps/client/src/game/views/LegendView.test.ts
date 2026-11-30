@@ -26,14 +26,16 @@ const WARRIOR: EntitySnapshot = {
   team: 'light',
   transform: { facing: { x: 1, y: 0 }, x: 0, y: 0, radius: 0.5 },
   health: { current: 600, max: 600 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
   statuses: null,
   projectile: null,
-  swing: null,
+  aura: null,
   gem: null,
+  swing: null,
 };
 
 const AT = { x: 0, y: 0 };
@@ -60,12 +62,18 @@ describe('LegendView', () => {
           },
         };
         const renderer = new RecordingRenderer();
-        registry
-          .viewFor(troop)
-          .draw(
-            { facing: { x: 1, y: 0 }, entity: troop, position: AT, tick: 0, isFocused: false },
-            renderer,
-          );
+        registry.viewFor(troop).draw(
+          {
+            facing: { x: 1, y: 0 },
+            entity: troop,
+            position: AT,
+            tick: 0,
+            isFocused: false,
+            frameTick: 0,
+            time: 0,
+          },
+          renderer,
+        );
         const points = renderer.calls.flatMap((call) =>
           call.op === 'fillPolygon' ? call.args[0] : [],
         );
@@ -90,12 +98,18 @@ describe('LegendView', () => {
         };
         const before = structuredClone(hero);
         const renderer = new RecordingRenderer();
-        registry
-          .viewFor(hero)
-          .draw(
-            { facing: { x: 1, y: 0 }, entity: hero, position: AT, tick: 0, isFocused: false },
-            renderer,
-          );
+        registry.viewFor(hero).draw(
+          {
+            facing: { x: 1, y: 0 },
+            entity: hero,
+            position: AT,
+            tick: 0,
+            isFocused: false,
+            frameTick: 0,
+            time: 0,
+          },
+          renderer,
+        );
         const disc = renderer.calls.find(
           (call) => call.op === 'drawWorldGlyph' && call.args[2] === TEAM_COLORS[team],
         );
@@ -117,6 +131,8 @@ describe('LegendView', () => {
         position: AT,
         tick: 0,
         isFocused: false,
+        frameTick: 0,
+        time: 0,
       },
       renderer,
     );
@@ -129,7 +145,15 @@ describe('LegendView', () => {
     const renderer = new RecordingRenderer();
 
     new LegendView().draw(
-      { entity: WARRIOR, position: AT, facing: SOUTH, tick: 0, isFocused: false },
+      {
+        facing: { x: 1, y: 0 },
+        entity: WARRIOR,
+        position: AT,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -158,7 +182,15 @@ describe('LegendView', () => {
     const swing = { atTick: 5, direction: SOUTH, radius: 2, arcDegrees: 90 };
 
     new LegendView().draw(
-      { entity: { ...WARRIOR, swing }, position: AT, facing: SOUTH, tick: 5, isFocused: false },
+      {
+        entity: { ...WARRIOR, swing },
+        position: AT,
+        facing: SOUTH,
+        tick: 5,
+        isFocused: false,
+        frameTick: 5,
+        time: 5,
+      },
       renderer,
     );
 
@@ -174,7 +206,15 @@ describe('LegendView', () => {
     const renderer = new RecordingRenderer();
 
     new LegendView().draw(
-      { entity: WARRIOR, position: AT, facing: SOUTH, tick: 0, isFocused: true },
+      {
+        facing: { x: 1, y: 0 },
+        entity: WARRIOR,
+        position: AT,
+        tick: 0,
+        isFocused: true,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -188,7 +228,15 @@ describe('LegendView', () => {
     const view = new LegendView();
 
     view.drawMinimap(
-      { entity: WARRIOR, position: AT, facing: SOUTH, tick: 0, isFocused: false },
+      {
+        facing: { x: 1, y: 0 },
+        entity: WARRIOR,
+        position: AT,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 

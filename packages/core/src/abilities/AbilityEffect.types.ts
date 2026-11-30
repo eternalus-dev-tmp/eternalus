@@ -1,5 +1,4 @@
 import type { DamagePipeline } from '../combat/DamagePipeline';
-import type { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import type { Aim } from '../components/AbilitySlotRuntime.types';
 import type {
   AbilityBase,
@@ -24,7 +23,7 @@ export type EffectStep = { readonly kind: string };
 
 /**
  * What an effect sees while it runs (05 §3 `CastContext`), built once per cast by `CastInstance`.
- * Effects change components through the pipeline and the applier given here, never by calling
+ * Effects change components through the pipeline and `applyStatus` given here, never by calling
  * each other or a system (rule 12).
  */
 export type CastContext = {
@@ -50,10 +49,24 @@ export type CastContext = {
   readonly casterLevel: number;
   /** The ability's per-level growth: what `scaled` reads. A shot carries it to its landing. */
   readonly scaling: AbilityBase['scaling'];
+  /**
+   * What a damage step's hit is multiplied by: the caster's `abilityPotency` (Erudition, DEC-337),
+   * from `CastFacts`; 1 with none, and 1 for a status's `onHit` steps (basic attacks).
+   */
+  readonly potency: number;
+  /**
+   * Applies status `step.statusId` to `targetId` through the match's one `StatusEffectApplier`,
+   * credited to the caster, for the step's `durationTicks` (else the status's own time) stretched
+   * by the cast's `stretch` (`CastFacts`: the caster's `abilityDuration`, Erudition, DEC-337). The
+   * rule is `StatusEffectApplier.durationFor`. It is the only way a step applies a status, so no
+   * step can miss the stretch (HC-B51).
+   */
+  applyStatus(
+    targetId: EntityId,
+    step: { readonly statusId: string; readonly durationTicks?: number },
+  ): void;
   /** The match's one damage pipeline. */
   readonly damage: DamagePipeline;
-  /** The match's one status applier. */
-  readonly statuses: StatusEffectApplier;
   /** Puts a shot into the match (a `projectile` step). */
   readonly launcher: ShotLauncher;
   /** Puts a body into the match and takes one out (a `summon` step). */

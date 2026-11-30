@@ -17,13 +17,14 @@ import { BotLeaves } from './BotLeaves';
 import { allReady } from '../state/__fixtures__/stubReadiness';
 import { NO_PATH } from './BotMovement.constants';
 import { Perception } from './perception/Perception';
-import { SHIPPED_LINE_OF_FIRE } from '../state/__fixtures__/shippedLineOfFire';
+import { SHIPPED_LINE_OF_FIRE, SHIPPED_REACH } from '../state/__fixtures__/shippedLineOfFire';
 
 const leaves = new BotLeaves({
   difficulties: { normal: NORMAL_BOT },
   retreatTo: RETREAT_STRUCTURES,
   readiness: allReady,
   lineOfFire: SHIPPED_LINE_OF_FIRE,
+  reach: SHIPPED_REACH,
 });
 
 /** A pathfinder stub: past x 50 it leads via (60, 34), otherwise straight to the goal. */
@@ -34,12 +35,21 @@ const STUB_PATHS: PathQuery = {
     out.y = isBlocked ? 34 : goal.y;
     return true;
   },
+  detourWaypoint: (start, goal, out) => STUB_PATHS.waypoint(start, goal, out),
+  exitWaypoint: () => false,
   // Blocked past x 50, except the line to the stub's own waypoint.
   isLineClear: (_start, end) => end.x <= 50 || (end.x === 60 && end.y === 34),
+  version: 0,
 };
 
 /** A pathfinder stub that never finds a way. */
-const NO_WAY: PathQuery = { waypoint: () => false, isLineClear: () => false };
+const NO_WAY: PathQuery = {
+  waypoint: () => false,
+  detourWaypoint: () => false,
+  exitWaypoint: () => false,
+  isLineClear: () => false,
+  version: 0,
+};
 
 /** A turn for a bot at `position` on the blocked-lane map, with or without pathfinding. */
 const turnAt = (
@@ -81,7 +91,7 @@ class StuckBot extends Entity {
   public readonly family = 'legend';
   protected installComponents(): void {
     const watch = new ChaseWatch();
-    watch.headFor(47.5, 32.5, 13, 0);
+    watch.headFor(47.5, 32.5, 13, 0, 0);
     this.addComponent(watch);
   }
 }
@@ -186,6 +196,7 @@ describe('BotLeaves.moveTo (A* for Legends, 10 §9)', () => {
         x: 60,
         y: 20,
         radius: 5,
+        box: { x: 55, y: 15, width: 10, height: 10 },
         startingHealth: 3000,
         progress: 60,
         frontProgress: 55,
@@ -240,6 +251,7 @@ describe('BotLeaves.moveTo (A* for Legends, 10 §9)', () => {
         x: 60,
         y: 20,
         radius: 5,
+        box: { x: 55, y: 15, width: 10, height: 10 },
         startingHealth: 3000,
         progress: 60,
         frontProgress: 55,
@@ -263,7 +275,10 @@ describe('BotLeaves.moveTo path cache (11 §6)', () => {
         calls.searches += 1;
         return STUB_PATHS.waypoint(start, goal, out);
       },
+      detourWaypoint: () => false,
+      exitWaypoint: () => false,
       isLineClear: (start, end) => isClear && STUB_PATHS.isLineClear(start, end),
+      version: 0,
     };
     return { calls, paths };
   };
@@ -298,6 +313,7 @@ describe('BotLeaves.moveTo path cache (11 §6)', () => {
       retreatTo: RETREAT_STRUCTURES,
       readiness: allReady,
       lineOfFire: SHIPPED_LINE_OF_FIRE,
+      reach: SHIPPED_REACH,
     });
     const second = decide(paths, { x: 42, y: 21 }, { x: 81, y: 20 }, first.next, fresh);
 
@@ -359,6 +375,18 @@ describe('BotLeaves.moveTo path cache (11 §6)', () => {
     const opened: PathQuery = { ...paths, isLineClear: () => true };
     decide(opened, { x: 42, y: 21 }, { x: 80, y: 20 }, first.next);
     expect(calls.searches).toBe(2);
+  });
+
+  it('searches again when the map changed since the search (DEC-379)', () => {
+    const { calls, paths } = counting();
+    const first = decide(paths, { x: 40, y: 20 }, { x: 80, y: 20 });
+    expect(first.next).toMatchObject({ pathVersion: 0 });
+
+    const changed: PathQuery = { ...paths, version: 1 };
+    const second = decide(changed, { x: 42, y: 21 }, { x: 80, y: 20 }, first.next);
+
+    expect(calls.searches).toBe(2);
+    expect(second.next).toMatchObject({ pathVersion: 1 });
   });
 
   it('forgets the path on arrival', () => {

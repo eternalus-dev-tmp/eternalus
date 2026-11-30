@@ -21,14 +21,16 @@ const legend = (swing?: SwingSnapshot): EntitySnapshot => ({
   team: 'light',
   transform: { x: 0, y: 0, radius: 0.5, facing: EAST },
   health: { current: 600, max: 600 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
+  aura: null,
   statuses: null,
   projectile: null,
-  swing: swing ?? null,
   gem: null,
+  swing: swing ?? null,
 });
 
 const draw = (tick: number, swing?: SwingSnapshot): RecordingRenderer => {
@@ -39,6 +41,8 @@ const draw = (tick: number, swing?: SwingSnapshot): RecordingRenderer => {
     facing: EAST,
     tick,
     isFocused: false,
+    frameTick: tick,
+    time: tick,
   };
   drawSwingWedge(state, renderer);
   return renderer;

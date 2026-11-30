@@ -29,8 +29,10 @@ export const WARRIOR = {
     ultimate: 'fury', // DEC-209 (2): key 4
   },
   passiveOptions: [],
+  defaultPassiveId: null, // the Vanguard has no passive (DISC-38)
   defaultAction: null,
   referenceHeight: 2.1, // TUNE: ~7 ft (Master Chief)
+  spriteWidth: 5.2, // TUNE: tuneable after game testing (DEC-424: the body ratio of DEC-06; DEC-238's size)
   footprintRadius: 0.5, // DEC-06
   visionRadius: 25, // TUNE:
   movementProfile: {
@@ -38,7 +40,15 @@ export const WARRIOR = {
     acceleration: 45, // TUNE: m/s², top speed after about 0.13 s (4 ticks)
     mass: 1, // TUNE:
   },
-  defaultLoadout: { primaryWeaponId: 'raptor-talons' }, // TUNE: default weapon (05 §10 table) until the owner picks one (INBOX)
+  // The class's weapon, used only when no spec is named (dev spawn, core tests, golden replays):
+  // each Warrior spec names its own start weapon (DEC-387 (11)). A provisional 2026-10-25 pick:
+  // INBOX "Weapons — numbers and default weapons" asks the owner about the class defaults.
+  defaultLoadout: { primaryWeaponId: 'raptor-talons' }, // TUNE: DEC-387 (11)
   levelCurveId: 'legend',
-  levelScaling: { healthPerLevel: 0.08, aetherPerLevel: 10 }, // TUNE: balancing.md
+  levelScaling: {
+    healthPerLevel: 0.08, // TUNE: balancing.md
+    aetherPerLevel: 10, // TUNE: balancing.md
+    basicAttackPerLevel: 0.08, // TUNE: DEC-380 (2), keeps pace with health until playtests
+    basicAttackPerLevelOnStructures: 0.04, // TUNE: DEC-405 default, HC-Q119 option C's example
+  },
 } as const satisfies LegendDefinition;

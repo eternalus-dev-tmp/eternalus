@@ -4,7 +4,7 @@ description: The domain model of a running match, from GameState and the Command
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-26
+last-reviewed: 2026-11-27
 tags: [architecture, game-model, state, commands, events, determinism, config]
 paths:
   [
@@ -77,6 +77,7 @@ export class MatchRecord implements MatchState {
   public holdIdle(isHeld: boolean): void; // the countdown phase only (DEC-88)
   public endMatch(result: MatchResult): void; // MatchDirector only, once; a second call throws
   public seatHuman(legendId: EntityId): void; // Simulation only, once, when the human slot's Legend spawns
+  public reseatHuman(legendId: EntityId | null): void; // DevSetControllerHandler only (sim mode, DEC-294); emits 'human-reseated'
   public advanceTimeline(): void; // MatchDirector only, once per fired timeline entry
   // the scoring data's only writer (DEC-211): written by Scoring only, in its fold (12 §5)
   public readonly scoreBook: ScoreBook; // addRow, award, awardTeam, recordHit, takeAssists
@@ -161,7 +162,7 @@ export type Command =
   | {
       readonly type: 'dev-set-controller';
       readonly entityId: EntityId;
-      readonly controllerId: ControllerId;
+      readonly controllerId: ControllerId | null; // null: the bot the Legend's team lacks
     }
   | { readonly type: 'dev-set-assert-level'; readonly level: AssertLevel };
 ```
@@ -200,18 +201,23 @@ export class GameEvents {
 
 Events are synchronous, emitted during the tick and delivered to listeners in subscription order;
 listeners that need to change state defer the change to their own system's pass (Nystrom's Observer
-plus a deferred queue, research §2). `GameEvents` keeps the most recent events in a `RingBuffer`
-(`recentEvents()`, capacity in `GameEvents.constants.ts`) for invariant reports. Payload objects for
-high-frequency events (`damage-applied`) may be pooled (Recommendation, profile first).
+plus a deferred queue, research §2). One exception (DEC-406): an `entity-spawned` listener may
+finish, at once, the setup of the entity that the event names. A roster spawns in the `Simulation`
+constructor, before any pass, so a deferred change would show the entity unfinished on the first
+tick. The table lists each such listener. `GameEvents` keeps the most recent events in a
+`RingBuffer` (`recentEvents()`, capacity in `GameEvents.constants.ts`) for invariant reports.
+Payload objects for high-frequency events (`damage-applied`) may be pooled (Recommendation, profile
+first).
 
 | Event                               | Payload                                                                       | Emitted by                                                                                                                                                                                                          | Typical listeners                                                                                                                                                 |
 | ----------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entity-spawned`                    | `{ entityId, kind, team }`                                                    | Any code that adds an entity (for example `EntityFactory` via `SpawnSystem`, `Simulation` for a roster, `RangedProjectileAttackStrategy`, `DevSpawnHandler`, `GuardRoster`); `RespawnSystem` for a returning Legend | `SnapshotSystem`, views, `Scoring` (a row per Legend)                                                                                                             |
+| `entity-spawned`                    | `{ entityId, kind, team }`                                                    | Any code that adds an entity (for example `EntityFactory` via `SpawnSystem`, `Simulation` for a roster, `RespawnSystem` for a returning Legend, `RangedProjectileAttackStrategy`, `DevSpawnHandler`, `GuardRoster`) | `SnapshotSystem`, views, `Scoring` (a row per Legend); `ProgressionSystem` raises a Duel Legend to max level at once (05 §18, DEC-406)                            |
 | `entity-removed`                    | `{ entityId, cause: RemovalCause, killer? }`                                  | `DeathSystem`; `ProjectileSystem` for a spent shot (`consumed`)                                                                                                                                                     | `HordeSystem`, invariants                                                                                                                                         |
 | `damage-applied`                    | `{ targetId, amount, absorbed, source: DamageSource }`                        | `DamagePipeline`                                                                                                                                                                                                    | `ProgressionSystem` (assists), `AiSystem` (aggro), `Scoring` (assists, structure damage)                                                                          |
+| `human-reseated`                    | `{ from: EntityId \| null, to: EntityId \| null }`                            | `MatchRecord.reseatHuman` (sim mode, DEC-294)                                                                                                                                                                       | `Scoring`                                                                                                                                                         |
 | `damage-blocked`                    | `{ targetId, source: DamageSource }`                                          | `DamagePipeline` (a step took the hit to 0)                                                                                                                                                                         | `CathedralGemSystem` (DEC-292)                                                                                                                                    |
 | `entity-died`                       | `{ entityId, killer: DamageSource }`                                          | `DeathResolver`                                                                                                                                                                                                     | `DeathSystem`, `ProgressionSystem`, `Scoring`, `ObjectiveLostCondition`                                                                                           |
-| `structure-destroyed`               | `{ entityId, kind, team, lane }`                                              | `StructureSystem`                                                                                                                                                                                                   | `EnragedSystem` (enraged lane), `StructureSystem` (walls, shields), `Scoring` (DEC-212)                                                                           |
+| `structure-destroyed`               | `{ entityId, kind, definitionId, team, lane }`                                | `StructureSystem`                                                                                                                                                                                                   | `EnragedSystem` (enraged lane), `StructureSystem` (walls, shields), `Scoring` (DEC-212), `ProgressionSystem` (structure XP, DEC-186; destroyer-only, DEC-341)     |
 | `structure-breakability-changed`    | `{ entityId, isBreakable, lane }`                                             | `StructureSystem`                                                                                                                                                                                                   | `HordeSystem` (gate holding), views                                                                                                                               |
 | `camp-cleared`                      | `{ entityId, team, killerId }`                                                | `SpawnSystem`                                                                                                                                                                                                       | `ProgressionSystem` (camp reward), `MatchDirector`                                                                                                                |
 | `checkpoint-cleared`                | `{ pointId, checkpoint, defenceId, defendersTeam, team, killerId, position }` | `SpawnSystem` (`CheckpointGuardRespawn`)                                                                                                                                                                            | `ProgressionSystem` (checkpoint XP share, 07 §7)                                                                                                                  |
@@ -233,7 +239,11 @@ high-frequency events (`damage-applied`) may be pooled (Recommendation, profile 
 | `assist-earned`                     | `{ legendId, victimId }`                                                      | `LegendDeathRule` (in `Scoring`)                                                                                                                                                                                    | `ProgressionSystem` (ultimate meter, DEC-272)                                                                                                                     |
 | `legend-respawned`                  | `{ entityId, team, position, owedXp }`                                        | `RespawnSystem` (after `entity-spawned`, FR-051, DEC-295)                                                                                                                                                           | `ProgressionSystem` (buffers the owed XP and pays it on the next tick, DEC-186), the `level-matches-xp` invariant (checks the recipient is back in the store)     |
 | `team-changed`                      | `{ entityId, from, to, cause }`                                               | `Team` component                                                                                                                                                                                                    | `HordeSystem`, views                                                                                                                                              |
-| `boss-summoned`                     | `{ entityId, kind }`                                                          | `SpawnSystem` (timeline)                                                                                                                                                                                            | `Announcer`, `AiSystem` (camps turn aggressive)                                                                                                                   |
+| `greater-boss-summoned`             | `{ bossId }`                                                                  | `MatchRecord.eruptGem` (the `summon-greater-boss` timeline action)                                                                                                                                                  | `GemEruptionSystem` (the blast, DEC-371), `SpawnSystem` (spawns the boss), `CathedralGemSystem` (removes the gem), client `CathedralCutscene`                     |
+| `boss-summoned`                     | `{ entityId, kind }`                                                          | `SpawnSystem` (on `greater-boss-summoned`)                                                                                                                                                                          | `Announcer`, `AiSystem` (camps turn aggressive)                                                                                                                   |
+| `boss-entrance`                     | `{ bossId }`                                                                  | `SpawnSystem` (the Greater Boss spawn)                                                                                                                                                                              | views and audio (later; the roar, reference 04)                                                                                                                   |
+| `boss-telegraph`                    | `{ bossId, move }`                                                            | `BossMoveHandler` (a `boss-move` command from `BossController`, 11 §4.6)                                                                                                                                            | views (later; the move's warning), tests                                                                                                                          |
+| `boss-move-executed`                | `{ bossId, move }`                                                            | `BossMoveSystem` (the move lands, 11 §4.6)                                                                                                                                                                          | views (later), tests                                                                                                                                              |
 | `command-rejected`                  | `{ command, reason }`                                                         | `applyCommand`                                                                                                                                                                                                      | `DeveloperMenu`, tests                                                                                                                                            |
 | `collision-anomaly`                 | `{ entityId, from, to, colliderId }`                                          | `CollisionSystem`                                                                                                                                                                                                   | `InvariantSystem`, `Logger`                                                                                                                                       |
 | `invariant-violated`                | `{ invariantId, tick, details }`                                              | `InvariantRunner`                                                                                                                                                                                                   | `Logger`, `PerfOverlay`, tests (throw)                                                                                                                            |
@@ -270,7 +280,9 @@ export type EntitySnapshot = {
   readonly kind: EntityKind;
   readonly family: EntityFamily;
   readonly definitionId: string;
-  readonly mapFeatureId?: string; // a structure's map feature, so the HUD binds its tile (DEC-212)
+  readonly mapFeatureId?: string; // a structure's or zone's map feature (MapFeatureLink; DEC-212, DEC-231)
+  readonly specId?: string; // a Legend's sub-class from its roster slot, so the client draws its sprite (DEC-378 (2), DEC-397)
+  readonly combatHitbox?: Polygon; // a big boss's body outline in world units, mirrored to its facing; a click inside it selects the unit (DEC-381)
   readonly team: Team | null;
   readonly isHidden?: boolean; // present, true, while a status sets `hidden` (Veil, DEC-266, DEC-327)
   readonly transform: {
@@ -295,13 +307,13 @@ export type EntitySnapshot = {
   } | null; // any entity with an aether pool (every Legend), not only the player (DEC-230)
   readonly statuses: readonly StatusSnapshot[] | null; // oldest first; null without StatusEffects
   readonly projectile: ProjectileSnapshot | null; // a shot's flown share and ending (DEC-306, DEC-322); null for any other entity
-  readonly swing: SwingSnapshot | null; // the unit's latest melee sweep, display only (DEC-304); null when it made none
   readonly gem: {
     readonly holder: Team; // who holds the Cathedral: the gem shows that team's colour (DEC-291)
     readonly glowTicksLeft: number;
     readonly glowHits: number; // hits since the glow last went dark (DEC-292)
     readonly ticksSinceHit: number | null;
   } | null; // the Cathedral gem's CathedralGemState only
+  readonly swing: SwingSnapshot | null; // the unit's latest melee sweep, display only (DEC-304); null when it made none
   readonly anim: AnimState;
 };
 export type SwingSnapshot = {
@@ -316,6 +328,10 @@ export type StatusSnapshot = {
   readonly ticksLeft: number | null; // null for a status that lasts until removed
 };
 ```
+
+The groups a consumer may read by `mapFeatureId` are core's `FeatureKeyedGroup`, declared beside
+`EntitySnapshot`: at most one entity of a feature carries each, which `map-feature-groups-unique`
+checks ([15](15-diagnostics-and-runtime-testing.md) §3; DEC-233, DEC-256).
 
 `SnapshotSystem` builds each `EntitySnapshot` through `EntitySnapshotter`
 (`state/EntitySnapshotter.ts`), one group per component, so a new component group changes that
@@ -529,34 +545,60 @@ each closed by the session or phase named:
   (`collisions`, the `CollisionQuery` port beside `space` and `paths`: the one `CollisionResolver`
   `CollisionSystem` uses; `null` without map objects).
 - `move`, `stop`, `attack-target` and `attack-aim` have their own handlers (`MoveHandler`,
-  `StopHandler`, `AttackTargetHandler`, `AttackAimHandler`). `cast-ability` has `CastAbilityHandler`, which checks with the
-  `CastValidator` that `Simulation` injects and queues the cast for `AbilitySystem`; a cast that
-  fails `AbilitySystem`'s second check is announced with `command-rejected` from there (05 §7,
-  ADR 0026 decision 2). `intent` and `dev-set-controller` are routed to
+  `StopHandler`, `AttackTargetHandler`, `AttackAimHandler`). `boss-move { actorId, moveId }`
+  (`BossMoveHandler`) is an interim command, not in the sketch above: a boss's move until bosses
+  cast through `cast-ability` (11's Implementation status). Until then `boss-telegraph` comes from
+  `BossMoveHandler` and `boss-move-executed` from `BossMoveSystem`. `jump { actorId, isHeld }`
+  (2026-11-27, DEC-390; not in the §3 sketch) has `JumpHandler`, which sets the held jump key
+  through `EntityStore.holdJump` (rejected `cannot-jump` for an entity without `Jump`);
+  `JumpSystem`, before `MovementSystem`, flies each jump and starts the held ones on the ground; a
+  stun (`cannot-move`) ends a jump in the air at once (DEC-420). `cast-ability` has
+  `CastAbilityHandler`, which checks with the `CastValidator` that `Simulation` injects and queues
+  the cast for `AbilitySystem`; a cast that fails `AbilitySystem`'s second check is announced with
+  `command-rejected` from there (05 §7, ADR 0026 decision 2). `intent` is routed to
   `UnsupportedCommandHandler` (rejected `not-supported`) until their systems exist; `pick-up`,
   `throw`, `interact` and `dev-set-assert-level` are not in the union yet.
+- `dev-set-controller` (2026-11-13, FR-099) has `DevSetControllerHandler`: `controllerId` `player`
+  makes a Legend of `playerTeam` the human's (no `ControllerBinding`, no brain; the seat moves,
+  DEC-294); a bot's id (`rover`, or `bot-legend` on the lane with the fewest of its team's lane
+  bots, past `legendsPerLane` if every lane is full) binds that bot, and `null` binds the bot the
+  Legend's team lacks: the Rover if the team has no Rover bot, otherwise a `bot-legend` laner on
+  the free lane (`assignLanes` with `occupied`). On the human's Legend, a bot id or `null` leaves
+  no human (`humanLegendId` null; DEC-356). The Legend a seat move leaves also becomes the bot its
+  team lacks. Both choosers are in `state/missingRoleChooser.ts`, built by `Simulation` from
+  content. A refused command changes nothing. Refused `unknown-entity`,
+  `not-a-legend`, `not-player-team` (DEC-173), `unknown-controller` or, in a Duel,
+  `not-supported`. `MatchRecord.reseatHuman` is the second writer of `humanLegendId`; each seat
+  move emits `human-reseated`, which `Scoring` folds into the rows' `controller`. A bot re-bound loses its brain memory.
 - `dev-spawn-legend` (2026-11-13) is built as `{ team, definitionId }` (a bot Legend at the
   Stronghold, Rover controller); it is in `Command.types.ts`.
   `dev-remove-legend { entityId }` (2026-11-20, DEC-293) removes a Legend through
   `DevRemoveEntityHandler`, which refuses a Legend in a human seat (`human-legend`).
 - `dev-spawn` and `dev-remove-entity` spawn and remove directly and emit `entity-spawned` /
   `entity-removed` themselves until `SpawnSystem` / `DeathSystem` exist (session C).
+- `CathedralGemSystem` removes the erupted gem (12 §3) itself and emits `entity-removed`
+  (`despawned`) until `DeathSystem` takes removal requests.
 - `GameState.snapshot()` builds the snapshot, each entity through `EntitySnapshotter`, until
   `SnapshotSystem` exists; `Snapshot` carries
   `tick`, `match`, `entities`, `hordes` and `teams` (the team counters, since minion plan M1),
-  and `EntitySnapshot` its identity, `team`, `transform`
-  (`x`, `y`, `radius`, `facing`), `health` (`current`, `max`), `progression` (a Legend's `level`,
+  and `EntitySnapshot` its identity (with a Legend's sub-class, `specId`, when its roster slot
+  names one: DEC-378 (2); the Legend keeps it, and the replay's roster carries it, so
+  `StateHasher` does not hash it), `team`, `transform`
+  (`x`, `y`, `radius`, `facing`), `health` (`current`, `max`), `elevation` (a Legend's jump
+  `height` above the ground, DEC-390; named for what the view draws, DEC-420), `progression` (a Legend's `level`,
   the `xp` inside that level and its `xpToNext`, `null` at the cap; `snapshot(curves)` takes the
   level curves `ProgressionSystem` uses), `aether` (a Legend's `current` and `max` aether, DEC-230),
   `area` (a zone's polygons), `capture` (a capture point's state and presence), `statuses`
-  (each active status's id and time, DEC-283 (5); `snapshot` takes the tick to time them) and
-  `gem` (the Cathedral gem's holder and glow) groups only.
+  (each active status's id and time, DEC-283 (5); `snapshot` takes the tick to time them), `aura`
+  (a structure's aura `radius` and the outline `box` it is measured beyond, `null` without an
+  `Aura`, DEC-315 (4), DEC-323 (3)) and `gem` (the Cathedral gem's holder and glow) groups only.
   `Snapshot.player` (05 §15) is built by `PlayerSnapshotter` from the cast rules
   `snapshot(curves, readiness)` takes (`feat/ability-framework`; the match's `CastValidator`); it
   is `null` without a human Legend.
   `MatchPhase` lives in `config/matchPhases.ts`; the match director is built (12 §13).
 - `GameState.world` is a `MatchWorld` (the generated definition, its lane `routes` and the
-  `WorldMap` grid) with no structures index yet (minion plan M2c), and the grid keeps no flow
+  `WorldMap` grid, stamped and reopened by `map/MatchGrid`, which the composition root builds, so
+  `state/` imports `map/` types only) with no structures index yet (minion plan M2c), and the grid keeps no flow
   fields (`PathingSystem` caches them); `GameState` has `hordes` and `teams` (the spawn counters
   only) since minion plan M1, and `ai`, `space` and `hordeRequests` since M2a (11, 18); `EntityFactory` keeps its
   own id counter until session C switches it to `IdGenerator`. `MatchConfig` has no
@@ -576,6 +618,25 @@ DEC-309), so nothing listens for `entity-removed` on a projectile's behalf. No `
 event exists (05 §10, DEC-314). `StateHasher` hashes a shot's payload fields
 (`ProjectilePayload.fields`; an ability shot adds its cast level, 05 §18), its end ticks left and a `Movement` speed limit when one is set (10 §2,
 DEC-314); a match with no shot keeps its hash.
+
+**Implementation status, 2026-11-22 (branch `feat/wall-turrets`, PR 4; DEC-335).** `StateHasher`
+hashes the Legend hit log (`state/LegendHitLog`, `legendHits`) only while it is not empty, as it
+hashes the ally damage (DEC-89). A wall turret's target choice reads that log, so two runs that
+differ in it show it at the next hash. The golden replay `abilityCastsSeed11` changed at its
+checkpoints 350 to 450, once Legends hit Legends; with the new line left out, every old hash
+reproduced.
+
+**Implementation status, 2026-11-23 (branch `feat/shots-over-lava`, DEC-345).** A shot can be
+lit: it flew over a shape that lights shots (a lava river) and runs its definition's `litOnHit`
+steps where it lands (05 §10). `StateHasher` adds a `lit` field for a shot only while the shot is
+lit, so a match with no lit shot hashes as before. `ProjectileSnapshot` carries `isLit` for the
+client. The `CollisionQuery` port has two more methods beside `reach` (movers and dashes):
+`shotReach` (the sweep of a shot, launch point required, DEC-360) and `lightsShot` (whether a
+shot's move touches a shape that lights shots, 10 §7). `state/HitRunner.types.ts` has a second port
+beside `HitRunner`: `StepRunner` (`runSteps`, run a list of steps for a landed hit, without the
+attacker's statuses' steps), which `abilities/HitEffects` satisfies and `ProjectileSystem` uses for
+a lit shot. It is apart from `HitRunner`, so a consumer that runs only an attack's own `onHit`
+steps does not depend on it.
 
 **Implementation status, 2026-11-23 (branch `feat/sentinel-kit`, lane B PR 6; the Sentinel
 kit).** `GameState` has one more part. `walls` is the `PlacedWalls` port beside `collisions`: the

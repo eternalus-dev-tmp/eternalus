@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { NO_ABILITY_SHOTS } from '../abilities/__fixtures__/noAbilityShots';
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { Collider } from '../components/Collider';
 import { Footprint } from '../components/Footprint';
 import { Health } from '../components/Health';
@@ -22,6 +23,8 @@ import { createDefaultProjectileImpacts } from './defaultProjectileImpacts';
 import { MovementSystem } from './MovementSystem';
 import { ProjectileSystem } from './ProjectileSystem';
 import type { SystemContext } from './System.types';
+import { AreaHitQuery } from '../state/AreaHitQuery';
+import { ReachQuery } from '../state/ReachQuery';
 
 const CONFIG = createDefaultGameConfig();
 /** The enemy palace floor: a walk-on square from (5, -10) to (25, 10). */
@@ -62,11 +65,15 @@ const setUp = () => {
   };
   const stronghold = spawn('stronghold', 'stronghold', { x: 15, y: 0 }, 'dark');
   stronghold.addComponent(new Footprint([PALACE_FLOOR], { isWalkOn: true }));
-  const damage = new DamagePipeline();
+  const damage = new DamagePipeline(damageStepsWithoutLaneProgress());
+  const areas = new AreaHitQuery();
   const systems = [
     new MovementSystem(),
-    new ProjectileSystem(createDefaultProjectileImpacts(damage, null, NO_ABILITY_SHOTS)),
-    new CombatSystem({ damage, factory }),
+    new ProjectileSystem(
+      createDefaultProjectileImpacts(damage, null, areas, NO_ABILITY_SHOTS),
+      areas,
+    ),
+    new CombatSystem({ damage, factory, areas, reach: new ReachQuery() }),
   ];
   const context: SystemContext = { state, logger: new NullLogger() };
   const run = (ticks: number): void => {
@@ -136,7 +143,7 @@ describe('CombatSystem hit rules across systems (DEC-322, DEC-317 addendum)', ()
   });
 
   it.each([
-    ['a forest camp', 'neutral'],
+    ['a neutral body that takes no damage now', 'neutral'],
     ['an enemy body that takes no damage now (unbreakable)', 'dark'],
   ] as const)(
     'a bolt stops at %s in its path, with no damage to it or the body behind',

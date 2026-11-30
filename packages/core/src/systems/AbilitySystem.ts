@@ -1,7 +1,8 @@
 import type { AbilityRegistry } from '../abilities/AbilityRegistry';
 import { CastInstance } from '../abilities/CastInstance';
 import type { StepServices } from '../abilities/CastInstance.types';
-import { TargetQuery } from '../abilities/TargetQuery';
+import { castStatsOf } from '../abilities/castStatsOf';
+import type { TargetQuery } from '../abilities/TargetQuery';
 import type { Command } from '../commands/Command.types';
 import { Abilities } from '../components/Abilities';
 import type { AbilitySlotRuntime } from '../components/AbilitySlotRuntime';
@@ -9,6 +10,7 @@ import type { CastInProgress } from '../components/Abilities.types';
 import { Aether } from '../components/Aether';
 import { Health } from '../components/Health';
 import { Progression } from '../components/Progression';
+import { StatusEffects } from '../components/StatusEffects';
 import { Transform } from '../components/Transform';
 import type { Entity } from '../entities/Entity';
 import type { GameState } from '../state/GameState';
@@ -17,21 +19,23 @@ import { compareById } from '../utils/compareById';
 import type { System, SystemContext } from './System.types';
 
 /**
- * Runs the casts the `cast-ability` handler queued this tick (architecture 05 §7 step 3), casters
- * in id order. Each cast is checked again (the state may have moved since the command); a cast
- * that now fails is announced as `command-rejected` and dropped. Otherwise it pays the price in
- * aether, stamps the cooldown (cooldowns start at cast), emits `ability-cast` and fires the
- * ability's steps that are due at the cast through their strategies. A cast with later steps
- * (`delayTicks`, 05 §4) is kept on the caster's `Abilities` as plain data; after this tick's new
- * casts, each kept cast fires the steps that are now due, in list order, on the caster where it
- * is then, and is dropped after its last step. Its aim stays the one fixed at the cast. A caster
- * that died drops its casts; one that left the match took them along. Runs after `HordeSystem`
- * and before `StatusEffectSystem` (plan arch call 13).
+ * First puts on each due passive (05 §7: at spawn, and again after a reset, `LegendReset`: a
+ * respawn or a Duel round), casters in id order: its steps run as a cast at the caster, with no
+ * price, no cooldown and no `ability-cast`. Then runs the casts the `cast-ability` handler queued
+ * this tick (architecture 05 §7 step 3), casters in id order. Each cast is checked again (the state
+ * may have moved since the command); a cast that now fails is announced as `command-rejected` and
+ * dropped. Otherwise it pays the price in aether, stamps the cooldown (cooldowns start at cast),
+ * emits `ability-cast` and fires the ability's steps that are due at the cast through their
+ * strategies. On each tick that steps fire, the cast reads the caster's ability stats
+ * (`CastFacts.potency` and `stretch`, DEC-337). A cast with later steps (`delayTicks`, 05 §4) is
+ * kept on the caster's `Abilities` as plain data; after this tick's new casts, each kept cast fires
+ * the steps that are now due, in list order, on the caster where it is then, and is dropped after
+ * its last step. Its aim stays the one fixed at the cast. A caster that died drops its casts; one
+ * that left the match took them along. Runs after `HordeSystem` and before `StatusEffectSystem`
+ * (plan arch call 13).
  */
 export class AbilitySystem implements System {
   public readonly name = 'abilities';
-
-  private readonly targets: TargetQuery;
 
   /**
    * @param registry - Where abilities are composed and effects found.
@@ -39,21 +43,25 @@ export class AbilitySystem implements System {
    *   `CastValidator`, through its `SlotReadiness` port).
    * @param services - The match's one damage pipeline and status applier, and the ports that put
    *   a `projectile` step's shot and a `summon` step's body into the match.
+   * @param targets - The match's one target query, for the effects' targets.
    */
   public constructor(
     private readonly registry: AbilityRegistry,
     private readonly validator: Pick<SlotReadiness, 'blockedBy' | 'priceOf'>,
     private readonly services: StepServices,
-  ) {
-    this.targets = new TargetQuery(registry);
-  }
+    private readonly targets: Pick<TargetQuery, 'find'>,
+  ) {}
 
-  /** Runs every queued cast of this tick, then the due steps of every cast in progress. */
+  /** Puts on every due passive, runs this tick's new casts, then the due steps of older casts. */
   public update({ state }: SystemContext): void {
+    const passives: Entity[] = [];
     const queued: { readonly caster: Entity; readonly runtime: AbilitySlotRuntime }[] = [];
     const inProgress: Entity[] = [];
     state.entities.forEach((caster) => {
       const abilities = caster.findComponent(Abilities);
+      if (abilities?.isPassiveDue === true) {
+        passives.push(caster);
+      }
       for (const runtime of abilities?.slots ?? []) {
         if (runtime.pendingCast !== null) {
           queued.push({ caster, runtime });
@@ -63,6 +71,10 @@ export class AbilitySystem implements System {
         inProgress.push(caster);
       }
     });
+    passives.sort((a, b) => compareById(a.id, b.id));
+    for (const caster of passives) {
+      this.putOnPassive(state, caster);
+    }
     queued.sort((a, b) => compareById(a.caster.id, b.caster.id));
     for (const { caster, runtime } of queued) {
       this.cast(state, caster, runtime);
@@ -109,6 +121,29 @@ export class AbilitySystem implements System {
     this.fireDue(state, caster, cast);
   }
 
+  /**
+   * Runs the steps of `caster`'s due passive as a cast at the caster (05 §7): its `buff` puts on
+   * the passive's permanent status. Like a status's `onHit` steps (`HitEffects`) it is not a bar
+   * cast, so it reads as the `default-action` slot.
+   */
+  private putOnPassive(state: GameState, caster: Entity): void {
+    const abilityId = caster.getComponent(Abilities).takeDuePassive();
+    if (abilityId === null) {
+      return;
+    }
+    const { position } = caster.getComponent(Transform);
+    const here = { x: position.x, y: position.y };
+    this.fireDue(state, caster, {
+      abilityId,
+      slot: 'default-action',
+      aim: { point: here, targetId: null },
+      origin: here,
+      casterLevel: caster.findComponent(Progression)?.level ?? 1,
+      tick: state.tick,
+      nextStep: 0,
+    });
+  }
+
   /** Fires the due steps of each cast `caster` has in progress; drops them all once it died. */
   private advance(state: GameState, caster: Entity): void {
     const casts = caster.getComponent(Abilities).endCasts();
@@ -139,7 +174,12 @@ export class AbilitySystem implements System {
     // ponytail: one CastInstance per cast per due tick, fine while casts are rare; pool it if bots
     // cast every tick.
     const next = new CastInstance(
-      { ...cast, casterId: caster.id, ability },
+      {
+        ...cast,
+        casterId: caster.id,
+        ability,
+        ...castStatsOf(caster.findComponent(StatusEffects)),
+      },
       {
         ...this.services,
         state,

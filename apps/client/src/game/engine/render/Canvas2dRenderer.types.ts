@@ -15,6 +15,8 @@ export type DrawContext = Pick<
   | 'fill'
   | 'fillRect'
   | 'fillStyle'
+  | 'fillText'
+  | 'font'
   | 'globalAlpha'
   | 'lineJoin'
   | 'lineTo'
@@ -26,6 +28,9 @@ export type DrawContext = Pick<
   | 'stroke'
   | 'strokeRect'
   | 'strokeStyle'
+  | 'strokeText'
+  | 'textAlign'
+  | 'textBaseline'
 >;
 
 /**

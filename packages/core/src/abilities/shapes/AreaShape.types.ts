@@ -7,7 +7,7 @@ export type ShapeSpec = { readonly kind: string };
 /**
  * Where a step's shape sits: a segment from `from` to `to`. A step of the cast itself sits on the
  * caster (`from` = `to`); a dash runs its `onPath` steps on its sweep and its `onEnd` steps where
- * it stops (S1 `EffectShape`). `targetId` is the body an on-hit cast struck (`HitEffects.runSteps`),
+ * it stops (S1 `EffectShape`). `targetId` is the body an on-hit cast struck (`HitEffects.runCast`),
  * the one body the `hit` shape holds. `CastInstance` adds the cast's aim and the caster's size, for
  * the `cone` shape.
  */

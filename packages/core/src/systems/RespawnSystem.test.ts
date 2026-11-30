@@ -23,7 +23,7 @@ import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
 import { EntityFactory } from '../entities/EntityFactory';
 import { Legend } from '../entities/Legend';
 import { Unit } from '../entities/Unit';
-import { WorldMap } from '../map/WorldMap';
+import { MatchGrid } from '../map/MatchGrid';
 import { TWO_LANE_MAP } from '../state/__fixtures__/twoLaneMap';
 import { GameState } from '../state/GameState';
 import { MatchWorld } from '../state/MatchWorld';
@@ -44,10 +44,7 @@ const BOT = {
 
 const setUp = (isWithMap = true) => {
   const world = isWithMap
-    ? new MatchWorld(
-        TWO_LANE_MAP,
-        WorldMap.fromDefinition(TWO_LANE_MAP, 2, () => false),
-      )
+    ? new MatchWorld(MatchGrid.build(TWO_LANE_MAP, [], { cellSize: 2, features: {} }))
     : null;
   const state = new GameState(CONFIG, 1, world);
   const weapons = loadWeapons(CONFIG.tickRate);
@@ -348,6 +345,24 @@ describe('RespawnSystem', () => {
     expect(match.state.entities.has(legend.id)).toBe(true);
     expect(bar.slot('granted')?.abilityId).toBeNull();
     expect(bar.castsInProgress).toEqual([]);
+  });
+
+  it('returns with its passive due again, so AbilitySystem puts it back on (05 §7, DEC-330)', () => {
+    const match = setUp();
+    // Every Sentinel has a passive from its class (DEC-307), so no spec source is needed.
+    const legend = match.factory.create('sentinel', 'sentinel', {
+      position: { x: 100, y: 10 },
+      team: 'dark',
+    });
+    match.state.entities.add(legend);
+    const bar = legend.getComponent(Abilities);
+    expect(bar.takeDuePassive()).toBe('wrecking-run'); // in place of AbilitySystem's spawn pass
+    kill(match, legend.id);
+
+    for (let tick = 0; tick <= DELAY; tick += 1) match.step();
+
+    expect(match.state.entities.has(legend.id)).toBe(true);
+    expect(bar.isPassiveDue).toBe(true);
   });
 
   it("forgets the last enemy hit of the Legend's earlier life, so that hit earns no gem kill (DEC-346)", () => {

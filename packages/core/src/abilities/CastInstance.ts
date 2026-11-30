@@ -13,7 +13,7 @@ import type { ShapePlacement } from './shapes/AreaShape.types';
  * runs it from the first step left. A status's `onHit` steps run as a cast too (`HitEffects`),
  * placed from the attacker to the struck body; they never wait. The enemies a step's shape finds
  * are recorded as the caster's hits (`EntityStore.recordHits`), so the AI sees whom it attacks
- * (DEC-322 (2)).
+ * (DEC-322 (2); the owner kept it, DEC-344 (2)).
  */
 export class CastInstance {
   /** @param facts - The cast. @param services - What its effects work with. */
@@ -59,7 +59,8 @@ export class CastInstance {
    * to the placement (a `cone` reads them).
    */
   private contextAt(at: ShapePlacement): CastContext {
-    const { casterId, ability, slot, aim, origin, casterLevel, tick } = this.facts;
+    const { casterId, caster, ability, slot, aim, origin, casterLevel, tick, potency, stretch } =
+      this.facts;
     const { state, effects, targets, damage, statuses, launcher, summoner } = this.services;
     const toAim = { x: aim.point.x - origin.x, y: aim.point.y - origin.y };
     const direction = toAim.x === 0 && toAim.y === 0 ? { x: 0, y: 0 } : normalize(toAim);
@@ -82,12 +83,16 @@ export class CastInstance {
       scaled: (field, value) => value * (1 + (scaling[field]?.perLevel ?? 0) * (casterLevel - 1)),
       casterLevel,
       scaling,
+      potency,
+      applyStatus: (targetId, { statusId, durationTicks }) => {
+        const ticks = statuses.durationFor(statusId, durationTicks, stretch);
+        statuses.apply(state, targetId, statusId, casterId, ticks);
+      },
       damage,
-      statuses,
       launcher,
       summoner,
       targets: (shape, filter) => {
-        const found = targets.find(state, casterId, shape, placement, filter, aim);
+        const found = targets.find(state, casterId, shape, placement, filter, aim, caster);
         // An area aimed at enemies hits them: the caster attacks them (DEC-322 (2)).
         if (filter.team === 'enemies') state.entities.recordHits(casterId, found, state.tick);
         return found;

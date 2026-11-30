@@ -1,3 +1,4 @@
+import { MapFeatureLink } from '../components/MapFeatureLink';
 import { IdGenerator } from '../utils/IdGenerator';
 import { Entity } from './Entity';
 import { ENTITY_ID_PREFIX } from './EntityFactory.constants';
@@ -5,6 +6,7 @@ import type {
   DefinitionSource,
   LegendSpecSource,
   Placement,
+  TurretAmmoSource,
   WeaponSource,
 } from './EntityFactory.types';
 import type { EntityRegistry } from './EntityRegistry';
@@ -12,7 +14,8 @@ import type { EntityRegistry } from './EntityRegistry';
 /**
  * Builds and spawns entities (architecture 04 §6). It looks the definition up by id, checks once
  * that the kind builds it, takes a fresh id from an `IdGenerator` (the same creation order yields
- * the same ids) and spawns the entity with its definition and placement. Callers (commands,
+ * the same ids) and spawns the entity with its definition and placement. An entity placed from a
+ * map feature gets its `MapFeatureLink` here, whatever its family (DEC-252). Callers (commands,
  * systems) only say what to build and where.
  */
 export class EntityFactory {
@@ -23,6 +26,8 @@ export class EntityFactory {
    * @param weapons - Where Legends find their weapons; passed in every spawn context when given.
    * @param specs - Where Legends find the spec a placement names; passed in every spawn context
    *   when given.
+   * @param ammo - Where turrets find the ammo their definitions name; passed in every spawn context
+   *   when given, as `weapons` is.
    */
   public constructor(
     public readonly registry: EntityRegistry,
@@ -30,6 +35,7 @@ export class EntityFactory {
     private readonly ids: IdGenerator = new IdGenerator(),
     private readonly weapons: WeaponSource | null = null,
     private readonly specs: LegendSpecSource | null = null,
+    private readonly ammo: TurretAmmoSource | null = null,
   ) {}
 
   /** Whether `kind` is registered and `definitionId` names a definition that `kind` builds. */
@@ -82,7 +88,11 @@ export class EntityFactory {
       definition,
       ...(this.weapons && { weapons: this.weapons }),
       ...(this.specs && { specs: this.specs }),
+      ...(this.ammo && { ammo: this.ammo }),
     });
+    if (placement.mapFeatureId !== undefined) {
+      entity.addComponent(new MapFeatureLink(placement.mapFeatureId));
+    }
     return entity;
   }
 }

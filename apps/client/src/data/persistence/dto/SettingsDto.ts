@@ -31,6 +31,8 @@ export type PersistedSettings = {
    * (DEC-125).
    */
   readonly gameplay?: { readonly castMode: 'quick' | 'aim-then-click' };
+  /** Optional, so records saved before it (W5c, DEC-410) still read as version 1 (DEC-125). */
+  readonly hud?: { readonly shouldShowEveryHit: boolean };
 };
 
 /** The `settings` store record, one per profile (architecture 14 §7). */
@@ -118,7 +120,10 @@ function settingsProblem(value: unknown, knownActions: ReadonlySet<string>): str
       reduceMotion: isBoolean,
       colourBlindMode: isBoolean,
     }) ??
-    gameplayProblem(value.gameplay)
+    gameplayProblem(value.gameplay) ??
+    (value.hud === undefined
+      ? null
+      : groupProblem('hud', value.hud, { shouldShowEveryHit: isBoolean }))
   );
 }
 

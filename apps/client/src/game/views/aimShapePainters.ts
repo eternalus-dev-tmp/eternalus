@@ -11,6 +11,7 @@ import {
   AIM_REFUSED_COLORS,
 } from './AimOverlayView.constants';
 import type { AimAreaColors, ShapePainters } from './AimOverlayView.types';
+import { ellipsePoints } from './ellipsePoints';
 
 /** Fills a closed outline and strokes it, in `colors`. */
 function paint(
@@ -47,7 +48,7 @@ function arcCorners(centre: Vec2, radius: number, from: number, sweep: number): 
 export const AIM_SHAPE_PAINTERS: ShapePainters = {
   hit: () => undefined,
   circle: ({ radius }, { circleCentre }, renderer) => {
-    paint(arcCorners(circleCentre, radius, 0, 2 * Math.PI), renderer);
+    paint(ellipsePoints(circleCentre, radius, radius, AIM_CIRCLE_SEGMENTS), renderer);
   },
   path: ({ width }, { origin, direction, pathLength }, renderer) => {
     if (pathLength === null || (direction.x === 0 && direction.y === 0)) return;

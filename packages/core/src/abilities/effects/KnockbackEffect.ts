@@ -17,11 +17,14 @@ import { healthConditionProblems, mustBePositive } from '../specChecks';
  * the owner); knock-backs that reach one target in the same tick add up as vectors, because each
  * is its own push. A target exactly on the centre is pushed along the cast's direction, and not at
  * all when the cast has none (aimed at the caster). Every target the step reaches, moved or not,
- * is staggered; `knockup` also knocks it up. A target whose push a wall stops short (a map object,
- * a wall, a placed wall or a structure: `CollisionQuery.hitsWall` on the straight push; the map's
- * edge does not count) takes the tuning's `impactDamage`, once per push, credited to the caster
- * under the cast's id, through the match's one `DamagePipeline`, so friendly fire and the status
- * multipliers apply (DEC-382, `INBOX.md` HC-B43 (6)). It lands in the tick of the push.
+ * is staggered; `knockup` also knocks it up. Both statuses go through `CastContext.applyStatus`, so
+ * the cast's `stretch` (the caster's `abilityDuration`, Erudition) lengthens them, as it does
+ * every debuff's (DEC-337 (4)); the push keeps its travel time. A target whose push a wall stops
+ * short (a map object, a wall, a placed wall or a structure: `CollisionQuery.hitsWall` on the
+ * straight push; the map's edge does not count) takes the tuning's `impactDamage`, once per push,
+ * credited to the caster under the cast's id, through the match's one `DamagePipeline`, so
+ * friendly fire and the status multipliers apply (DEC-382, `INBOX.md` HC-B43 (6)). It lands in the
+ * tick of the push.
  *
  * @remarks ponytail: the wall test is the straight sweep of the whole push at the cast, not the
  * travel (`MovementSystem` moves it over `travelTicks` with the target's own walking, sliding
@@ -72,9 +75,9 @@ export class KnockbackEffect implements AbilityEffect<KnockbackSpec> {
           if (isIntoWall) this.hitOnImpact(targetId, cast);
         }
       }
-      cast.statuses.apply(state, targetId, staggerStatusId, cast.casterId);
+      cast.applyStatus(targetId, { statusId: staggerStatusId });
       if (spec.knockup === true) {
-        cast.statuses.apply(state, targetId, knockupStatusId, cast.casterId);
+        cast.applyStatus(targetId, { statusId: knockupStatusId });
       }
     }
   }

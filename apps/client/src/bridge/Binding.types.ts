@@ -11,6 +11,7 @@ export type InputAction =
   | 'move-down'
   | 'move-left'
   | 'move-right'
+  | 'jump'
   | 'attack'
   | 'melee-attack'
   | 'ability-1'

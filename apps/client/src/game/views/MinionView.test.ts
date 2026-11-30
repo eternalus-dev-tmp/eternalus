@@ -20,10 +20,12 @@ const unit = (weight: MinionWeight, team: EntitySnapshot['team'] = 'light'): Ent
     radius: { light: 0.4, medium: 0.5, heavy: 0.8 }[weight],
   },
   health: { current: 100, max: 100 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
+  aura: null,
   gem: null,
   statuses: null,
   projectile: null,
@@ -34,7 +36,15 @@ const draw = (entity: EntitySnapshot, isFocused = false): RecordingRenderer => {
   createDefaultViewRegistry()
     .viewFor(entity)
     .draw(
-      { facing: { x: 1, y: 0 }, entity, position: { x: 30, y: 40 }, tick: 0, isFocused },
+      {
+        facing: { x: 1, y: 0 },
+        entity,
+        position: { x: 30, y: 40 },
+        tick: 0,
+        isFocused,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
   return renderer;

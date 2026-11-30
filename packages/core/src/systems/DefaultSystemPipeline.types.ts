@@ -1,5 +1,6 @@
 import type { AbilityRegistry } from '../abilities/AbilityRegistry';
 import type { ContentCatalogue } from '../content/ContentCatalogue';
+import type { ObstacleDefinition } from '../content/obstacles/obstacles.types';
 import type {
   AuthoredGuardPlan,
   StructureDefinition,
@@ -8,7 +9,9 @@ import type { InvariantRunner } from '../diagnostics/InvariantRunner';
 import type { EntityFactory } from '../entities/EntityFactory';
 import type { MatchDirector } from '../match/MatchDirector';
 import type { SpaceIndex } from '../physics/SpaceIndex';
+import type { AreaHitQuery } from '../state/AreaHitQuery';
 import type { GameState } from '../state/GameState';
+import type { ReachQuery } from '../state/ReachQuery';
 import type { SlotReadiness } from '../state/SlotReadiness.types';
 import type { ProgressionContent } from './ProgressionSystem.types';
 import type { PlayableTeam } from '../teams/teams.types';
@@ -65,14 +68,31 @@ export type DefaultSystemPipelineOptions = {
     readonly guards?: Readonly<Record<string, AuthoredGuardPlan>>;
   };
   /**
-   * Where each structure's definition, and so its breakability rule, is looked up;
+   * Where each structure's definition, and so its breakability rule and aura, is looked up;
    * `STRUCTURE_DEFINITIONS` when omitted. `Simulation` injects the one set it builds the
    * structures from.
    */
-  readonly structures?: Pick<ContentCatalogue<StructureDefinition>, 'get'>;
+  readonly structures?: Pick<ContentCatalogue<StructureDefinition>, 'get' | 'all'>;
+  /**
+   * What a standing wall of a lane tower's fort becomes when its tower falls (DEC-219 (a)).
+   * `Simulation` passes the definition it registers with the entity factory. Required, so a
+   * match with map objects (`state.worldObjects`) can never lack it; a match without them ignores it.
+   */
+  readonly ruinWall: ObstacleDefinition;
   /**
    * How long an enemy hit still earns a gem kill (DEC-346): the assist window, from the scoring
    * `Simulation` loads once for the match.
    */
   readonly assistWindowTicks: number;
+  /**
+   * The match's one hit rule for areas, which the casts, the shots and the sweeps share;
+   * `Simulation` injects the one its bots' line of fire uses too. A new `AreaHitQuery` when
+   * omitted.
+   */
+  readonly areas?: AreaHitQuery;
+  /**
+   * The match's one aim rule, which chases, combat and stuck detection share; `Simulation`
+   * injects the one its bots use too. A new `ReachQuery` when omitted.
+   */
+  readonly reach?: ReachQuery;
 };
