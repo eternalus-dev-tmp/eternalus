@@ -4,7 +4,7 @@ description: How every non-player entity decides what to do (the Controller cont
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, ai, bots, controllers, core]
 paths: ['packages/core/src/ai/**', 'packages/core/src/content/ai/**']
 related:
@@ -170,7 +170,8 @@ tree (root `ActiveSelector`):
 5. `Regroup`: return to the lane corridor.
 
 A bot whose chase of its target is stuck goes round on the A\* waypoint that stuck detection gives
-it (18 §5.2, DEC-193).
+it (18 §5.2, DEC-193). If the grid shut the bot in a small pocket, that waypoint first leads out of
+the pocket (DEC-436). A bot's normal `moveTo` search does not do this.
 
 Utility scoring (`ai/utility/`): `Consideration`s (distance, target health fraction, threat,
 cooldown ready, aether cost, allies nearby) return 0..1; a `UtilityScorer` combines them with

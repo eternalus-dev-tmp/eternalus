@@ -4,7 +4,7 @@ description: How the map is generated from GameConfig by a pure MapGenerator, wh
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, map, minimap, generation, world]
 paths:
   [
@@ -749,12 +749,13 @@ The main view marks a standing lane tower through `StructureView`, which draws i
 on the entity layer, above the fort's court, so the two look different. The map layer's style for
 those kinds is `entity`: `MapView` draws no glyph. A fallen structure has no entity, so no marker.
 A lane tower's own fort object (its court, keep and banner art) falls with it: `StructureRuins`
-destroys that object, so its art goes through `isDestroyed` like that of any destroyed map object,
+destroys that object, so its art goes through `WorldObjectsView.isFallen` (destroyed, or a ruin,
+DEC-341; the name was `isDestroyed` before DEC-341) like that of any destroyed map object,
 and the fort's remaining wall pieces stand as its ruins (DEC-217 (12), 07 §13). `MapView` also drops
 the feature of every fallen structure, not only a tower (`isGone`), so the visuals match the logic
 (DEC-315 (5)): a fallen gate or Stronghold, whose feature is not a destroyed map object, through
 `RetiredFeatures` (a `mapFeatureId` seen standing in the snapshots and now gone); a fallen wall
-segment or turret, which has no structure entity, through its map object's `isDestroyed`. Each
+segment or turret, which has no structure entity, through its map object's `isFallen`. Each
 loses its main-view marker or footprint fill and its minimap glyph.
 
 ### 2026-11-21 — The aura field on the ground (DEC-323 (3))

@@ -15,7 +15,7 @@ import type { CastInput, CastSlots } from './AbilityCasts.types';
  *   the moment it changes, so the store knows it before the next frame.
  *
  * In both modes a slot whose ability does not use the aim (`AbilityDisplay.usesAim` false: Fury's
- * dash in the `granted` slot, Space) queues its cast at once and leaves the selection alone: it
+ * dash in the `granted` slot, Q) queues its cast at once and leaves the selection alone: it
  * aims itself (the dash goes the way the Legend moves, DEC-270, DEC-283; core ignores the aim).
  * The client checks the ability now in the slot, never the targeting kind. Such a cast needs no
  * pointer: it goes out aimed at the pointer's latest world point (`aimPoint`), else at the

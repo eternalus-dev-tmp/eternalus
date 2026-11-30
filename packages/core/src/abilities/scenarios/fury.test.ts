@@ -10,7 +10,7 @@ import { unitsWithWarriorKit } from '../__fixtures__/casterState';
 /**
  * Fury (balancing.md:185, DEC-270, DEC-271): for 8 s (240 ticks) the Vanguard attacks three times
  * as fast for 1.5x damage, each basic hit knocks the struck body back 1 m (less for a heavier one,
- * DEC-208) and staggers it, and Space (the `granted` slot) dashes 3 m the way the Vanguard moves,
+ * DEC-208) and staggers it, and Q (the `granted` slot) dashes 3 m the way the Vanguard moves,
  * or the way it faces when still, once a second. The Vanguard stands at (50, 50) and fills its
  * meter by killing four one-health enemy Magi (a Legend kill gives 25, DEC-272); a dark Sentinel
  * (mass 6) stands east and a dark Vanguard (mass 1) north, both in reach. Every invariant runs

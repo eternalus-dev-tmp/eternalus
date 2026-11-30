@@ -23,7 +23,7 @@ export const DEFAULT_CHORDS: Readonly<Record<InputAction, readonly InputChord[]>
   'ability-4': [key('Digit4', '4')], // the ultimate
   'gadget-1': [key('KeyZ', 'Z')],
   'gadget-2': [key('KeyC', 'C')],
-  granted: [key('KeyQ', 'Q')], // Fury's dash (DEC-270); Q, as Space always jumps (DEC-420 (9))
+  granted: [key('KeyQ', 'Q')], // Fury's dash (DEC-270); Q, as Space always jumps (DEC-420 (7))
   sprint: [key('ShiftLeft', 'Shift')], // Recommendation (09-controls)
   interact: [key('KeyE', 'E')], // Recommendation (09-controls)
   'turret-toggle-control': [key('KeyP', 'P')],

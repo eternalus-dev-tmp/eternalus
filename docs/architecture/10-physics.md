@@ -4,7 +4,7 @@ description: 2D top-down kinematics, momentum and knockback, carry weight, colli
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, physics, collision, movement, determinism]
 paths:
   [
@@ -315,7 +315,8 @@ Order in `SystemPipeline`: `MovementSystem` → `CollisionSystem` → `SpaceSyst
   on the same `WorldMap` grid; camp guards use seek/arrival inside their leash. A mob or bot
   Legend whose chase of its target is stuck follows A\* waypoints on that grid round the
   obstacle; `StuckSystem` finds it stuck and plans the waypoints ([18](18-minion-system.md) §5.2,
-  DEC-193). One search
+  DEC-193). If the grid shut it in a small pocket, its first waypoint is the nearest open cell
+  outside the pocket (`PathQuery.detourWaypoint`, DEC-436). One search
   settles at most `GameConfig.map.pathMaxSearchArea` of ground, an area in m², not a count of
   cells: the pathfinder divides it by its grid's cell area, so a change of `navCellSize` keeps the
   distance a search reaches (DEC-243).
@@ -386,7 +387,10 @@ next step by `MovementSystem` (held or not, without turning it) and swept by `Co
 like a walk, so it stops at walls; `StateHasher` hashes a push while it waits. A push on a Legend
 in the air (DEC-390) moves it once, on top of its takeoff velocity, and does not change that
 velocity. The Greater Boss's sweep (on the units it hits) and charge (on the boss itself) are its
-only users. The impulse model replaces it when a second pusher (the Sentinel's Slam) lands.
+only users. A second way to push a unit now exists beside it: the ability framework's forced
+motion, `Movement.push` and `takeForcedStep` (the 2026-11-13 note below; the Sentinel's Slam,
+Fury's knock-back and the dashes). One movement path for both pushes is the follow-up HC-B65
+(DEC-420 (9)), after #123.
 
 `physics/SpatialHash` (minion plan M1, M2a) has §5's `rebuild` and an exact, ascending
 `queryCircle`, over points only: no radii and no `queryRect` yet.

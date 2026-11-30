@@ -85,6 +85,58 @@ review comments under "Feedback". Answered decisions are recorded in
     `DefaultSystemPipeline.laneProgressOf` composes "field, else polyline", the port is required
     (`DamagePipeline` has no default steps), and the wiring test injects fake sources.
 
+- [ ] **HC-Q158 — An ability started on the ground, then a jump (DEC-420 (4), #123 step D,
+      2026-11-30).** You said a Legend attacks in the air but casts no ability in the air. #123
+      builds it: a cast in the air is refused with "Cannot cast". Some abilities have parts that
+      come a moment after the press. Built as A: the ability was cast on the ground, so its later
+      parts still happen while the Legend is in the air. B: a jump stops the rest of the ability.
+      Delayed steps (`delayTicks`) run through `AbilitySystem.advance` and `fireDue`, which do not
+      ask `CastValidator.blockedBy` again. Keep A, or say B.
+
+- [ ] **HC-Q159 — The Fury dash in the air (DEC-420 (4), #123 step D, 2026-11-30).** The Fury
+      dash is an ability that the Fury status gives (key Q, DEC-420 (7)). Built as A: a Legend in
+      the air cannot use it, and the HUD shows "Cannot cast", as for every other ability. B: the
+      Fury dash is the one ability a Legend can use in the air. The granted slot goes through
+      `CastValidator` like every slot; B needs one exception for that slot. Keep A, or say B.
+
+- [ ] **HC-B74 — Better than the design, not built, sign-off asked: one place removes a fallen
+      wall** (#123 step D merge critic, 2026-11-30). No gameplay number or behaviour changes. When
+      a tower or a wall falls, two parts of the code remove it: `MapDestructionSystem` opens the
+      path grid for `ruins.fallen(id)`, and a `Simulation` listener removes it from the collision
+      index by `destroyedIds`. Each part has its own rule for "what fell", and the second part
+      works only because it runs after the first. Proposal: give `MapDestructionSystem` a small
+      port (`remove(objectId)`) and do both in its one loop over `ruins.fallen`. Approve (built in
+      its own PR after #123) or drop.
+
+- [ ] **HC-B75 — Better than the design, not built, sign-off asked: one clock for drawing units**
+      (#123 step D merge critic, 2026-11-30). No gameplay number or behaviour changes.
+      `EntityDrawState` (`apps/client/src/game/views/EntityView.types.ts`) now has three clocks:
+      `tick` (the snapshot tick), `frameTick` (the snapshot tick plus the part-tick, #188) and
+      `time` (the previous tick plus interpolation, #98). `tick` is `Math.floor(frameTick)`.
+      Proposal: keep one or two clocks and let every view read the same one, so two animations on
+      one unit cannot drift apart. It is the same idea as HC-B66 (4) (DEC-458) in a different
+      place, so the damage-numbers follow-up PR can do both. Approve or drop.
+
+- [ ] **HC-B76 — Better than the design, not built, sign-off asked: a Duel removes only the
+      pieces of the buildings it removes** (#123 step D merge critic, 2026-11-30). No gameplay
+      number or behaviour changes. `duelArena.ts` `isKept` drops every object with `partOf` (a
+      lane tower's fort walls, the Stronghold's outer walls and throne). This is right today,
+      because a Duel removes all of those buildings. If a later Duel map keeps one of them, its
+      walls go without a warning. Proposal: drop a piece only when its `partOf` building is one
+      the Duel omits (DEC-348). Today the result is the same. Approve (built in its own PR after
+      #123) or drop.
+
+- [ ] **HC-B78 — Better than the design, built, sign-off asked: one rule for a piece of a lane
+      tower's fort** (#123 step D merge critic, 2026-11-30, built in `a62ea8d2`). After the merge,
+      a Legend in the Stronghold's outer court got the inside-building bonus (DEC-324) on the
+      palace walls; DEC-324 (3) gives it only from inside the palace. Cause: the Stronghold's outer
+      walls and throne are now parts of the Stronghold (DEC-386 (1)), and two places took every
+      part of a building as a fort wall. Built: one named rule, `content/maps/isFortPiece.ts` (a
+      part with a fort role), used by `WorldObjectStore.buildInterior` and
+      `InteriorAttackStep.buildingOf`, so the next building with parts cannot cause the same bug.
+      Test: `InteriorAttackStep.test.ts` (outer court 100, palace floor 125). Sign off as built,
+      or say "check in each place" (same result today).
+
 - [ ] **HC-B68 — Better than the design, not built, sign-off asked: three tidy-ups to the
       2-level limit tests (DEC-423)** (critic on `feat/corner-camp-clear-bonus`, 2026-11-27). No
       gameplay number or behaviour changes. (a) One `Progression` method, for example

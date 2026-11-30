@@ -4,7 +4,7 @@ description: The owning design for lane hordes, tower guards, camp mobs, checkpo
 audience: [humans, agents]
 status: draft
 owner: SamarjitBhogal
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, minions, hordes, guards, camps, spawning, ai, core]
 paths:
   [
@@ -476,7 +476,11 @@ called by `PathingSystem` (10 §9). `PathingSystem` reads the mob's `Combat.targ
   which `PathingSystem` steers it to (DEC-193, DEC-217 (14); the numbers, with the cap on A\*
   plans a tick, are `STUCK_DETECTION` in `content/ai/stuckDetection.ts`). A detour planned
   before the map changed (a wall opened or closed since: `PathQuery.version`, 06 §6) is planned
-  again at once (owner, DEC-392). A chase of a target
+  again at once (owner, DEC-392). When the search finds no way because the grid shut the chaser in
+  a small pocket (it closes every cell a shape touches, so a narrow strip can close at both ends),
+  the stuck rule searches again from the nearest open cell outside the pocket, within the snap
+  distance, and that cell is the waypoint (`PathQuery.detourWaypoint`, owner, DEC-436); other
+  path searches do not. A chase of a target
   with an outline (a map object, or a structure with a `Footprint`: a lane tower's fort, the
   Stronghold's palace, a gate, 07 §13) aims at the nearest point of its outline, the point attack
   reach is measured to (`ReachQuery.aimPointOf`); a mob that stands inside the outline is in reach
@@ -593,7 +597,8 @@ and melee guards at the `Stronghold`, per the game doc) are Mobs owned by their 
   and takes the next enemy inside it. When its target leaves the circle it stops at once and
   walks back to its post, so an enemy that follows is fought nearer
   the structure, under its fire once towers shoot. A stuck guard (§5.2) takes an A\* waypoint
-  only when it lies inside the circle; otherwise it chases straight (DEC-193).
+  only when it lies inside the circle; otherwise it chases straight (DEC-193). A way out of a
+  pocket the grid shut it in (§5.2, DEC-436) is such a waypoint and obeys the same circle.
 - A guard has no rest after a leash break either, and the guards of one structure defend each
   other: an enemy that attacks any of them, anywhere in the circle, is in reach of all of them
   (DEC-144). `GuardController` supplies this as its `LeashRules` (who is a mate, how far help

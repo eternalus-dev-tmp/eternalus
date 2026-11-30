@@ -4,7 +4,7 @@ description: How abilities, ultimates, artifacts, weapons, status effects, loado
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, abilities, weapons, artifacts, loadout, progression, status-effects, combat]
 paths:
   [
@@ -1369,12 +1369,13 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
     §14's one class and one line; the aim overlay's rows come from its `describe`
     (`AbilityRegistry.describe`, bound into core's `loadDisplayContent`). `CastAbilityHandler` checks
     with `CastValidator`, and `AbilitySystem` checks again (ADR 0026 decision 2). A cast is refused
-    with `cannot-cast` while the match holds units idle (the countdown, DEC-88). `casting` means
-    another cast of the same Legend waits this tick; a directional cast aimed at the caster is
-    `no-target`. Due ticks are built (the delayed steps bullet below); `castTicks`, channels and
-    `EffectZone`s are not. A dash's path and its hits are resolved when its step fires, and its
-    `onEnd` steps run then at the path's end while the caster is still on the way (ADR 0026
-    decision 4).
+    with `cannot-cast` while the match holds units idle (the countdown, DEC-88) and while the caster
+    is in the air (a Legend attacks in the air but casts no ability there, DEC-420 (4); a passive is
+    not a cast). `casting` means another cast of the same Legend waits this tick; a directional
+    cast aimed at the caster is `no-target`. Due ticks are built (the delayed steps bullet below);
+    `castTicks`, channels and `EffectZone`s are not. A dash's path and its hits are resolved when
+    its step fires, and its `onEnd` steps run then at the path's end while the caster is still on
+    the way (ADR 0026 decision 4).
   - **Slots, aether and the ultimate.** `components/Abilities` holds seven
     `AbilitySlotRuntime`s in bar order (`slot(slot)`, `slots`, `hasPendingCast`); a runtime has
     no `varietyId`, no `reset` and no cast rule. `Aether` stays its own component and keeps its
@@ -1473,8 +1474,9 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
   first one built. `content/abilities/fury.ts` (targeting `self`, one `buff` step) puts the status
   `content/status-effects/fury.ts` on the caster: 8 s, `refresh`, `attackSpeed` × 3 and
   `damageDealt` × 1.5, a 1 m knock-back on each basic hit, and the dash
-  `content/abilities/furyDash.ts` on Space while it lasts (numbers `TUNE`, `balancing.md`). After
-  a death it stays on the withdrawn Legend until `LegendReset` removes it before the return
+  `content/abilities/furyDash.ts` on Q while it lasts (Space always jumps, DEC-420 (7); numbers
+  `TUNE`, `balancing.md`). After a death it stays on the withdrawn Legend until `LegendReset`
+  removes it before the return
   (FR-051; INBOX HC-B52 (3) plans to end it at death, with its event); at a Duel round reset
   `DuelRoundSystem` ends each status through the match's `StatusEffectApplier`. Where the code differs from §3, §6, §8 and §15
   (better-than-design items the owner signed off, DEC-283 (4)):
@@ -1493,8 +1495,8 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
     to the struck body. The shape `hit` (`abilities/shapes/HitShape`) holds the struck body only
     and pushes away from the attacker, so Fury's knock-back is `KnockbackEffect` unchanged (mass
     rule, `staggered`). A weapon's `onHit` (§10) can run through `HitEffects` too.
-  - **Status-granted slot.** An eighth slot, `granted` (Space), comes last in bar order, and
-    `granted` is a slot kind. `StatusEffectApplier` fills the slot with the status's `grants`
+  - **Status-granted slot.** An eighth slot, `granted` (Q, DEC-420 (7)), comes last in bar order,
+    and `granted` is a slot kind. `StatusEffectApplier` fills the slot with the status's `grants`
     ability on `apply`. On `remove` and `expire`, when the slot holds that status's ability, it
     gives the slot the ability of the last remaining active status that grants one, or empties it.
     On `expire`, when an ended status's `onExpire` lands a status that grants an ability, that
@@ -1514,10 +1516,10 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
     checks at boot, where `DefaultSystemPipeline` loads the statuses, that each `grants` names an
     ability of slot kind `granted` and that each `onHit` step passes the registry's step check
     (`AbilityRegistry.checkSteps`).
-  - **Wind-up (DEC-283 (5); readings in `INBOX.md` HC-Q66).** Space first puts `content/status-effects/furyWindup.ts`
+  - **Wind-up (DEC-283 (5); readings in `INBOX.md` HC-Q66).** The press (Q) first puts `content/status-effects/furyWindup.ts`
     (`fury-windup`, 0.3 s, `cannot-move` only, no control class) on the Vanguard with a `buff`
     step, and the `dash` step waits `delaySeconds: 0.3`, so the Vanguard stands still 0.3 s, then
-    dashes the 3 m in 0.3 s (0.6 s from Space to the end of the dash). The way is fixed at the
+    dashes the 3 m in 0.3 s (0.6 s from the press to the end of the dash). The way is fixed at the
     press (the targeting's aim at the cast); the Vanguard can still attack and cast during the
     wind-up, and a push still moves it, so the dash starts from where it then stands. Fury ending
     during the wind-up does not cancel the dash (the delayed steps bullet above), and the 1 s

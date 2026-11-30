@@ -36,7 +36,7 @@ export class StructureRuins {
   /**
    * Notes where the hit that killed `entityId` landed, from where `attackerId` stands: on the fort
    * wall of the structure's body nearest it, when no other part of the body is nearer (attack
-   * reach is measured to that nearest point, `EntityStore.aimPointOf`), else on the structure
+   * reach is measured to that nearest point, `ReachQuery.aimPointOf`), else on the structure
    * itself. With no attacker or no position for it, on the structure itself. Does nothing for an
    * entity that is no structure's body. Call it when the structure dies (`entity-died`).
    */

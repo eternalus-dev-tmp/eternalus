@@ -4,7 +4,7 @@ description: The default MVP key bindings, the requirement that no binding is ha
 audience: [humans, agents]
 status: active
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [reference, game-design, controls, input, keybindings, settings]
 paths: ['apps/client/src/game/input/**', 'apps/client/src/ui/screens/SettingsScreen*']
 related:
@@ -38,14 +38,14 @@ Top-down, single-character control. Defaults from both sources (all **MVP**):
 | Pick up / throw                 | not specified    | `interact`                                        | game doc (default interactives)                                                                     |
 | Turret: assume / exit control   | P                | `turret-toggle`                                   | game doc (Turrets)                                                                                  |
 | Turret: switch ammo type        | T                | `turret-ammo`                                     | game doc (Turrets)                                                                                  |
-| Fury dash (during Fury)         | Q (WASD aims it) | `granted` (status-granted slot, PR #136)          | DEC-270 (owner, 2026-11-16: the dash); key Q by DEC-420 (9) (owner, 2026-11-27: Space always jumps) |
+| Fury dash (during Fury)         | Q (WASD aims it) | `granted` (status-granted slot, PR #136)          | DEC-270 (owner, 2026-11-16: the dash); key Q by DEC-420 (7) (owner, 2026-11-27: Space always jumps) |
 | View Details (character select) | V                | `view-details`                                    | DEC-103 (owner, 2026-10-29)                                                                         |
 
 Defaults are data in `apps/client/src/game/input/keybindings.ts`; the table is the initial
 content of that file, not a spec for code paths. Unspecified defaults (sprint, interact) are
 binding to-dos (`12-open-questions.md` OQ-18); `Recommendation:` Shift for sprint, E or F for
 interact, chosen to avoid the number row and Z/C.
-The Fury dash key is decided (DEC-420 (9), 2026-11-27; it replaces the Space of DEC-270): Space always
+The Fury dash key is decided (DEC-420 (7), 2026-11-27; it replaces the Space of DEC-270): Space always
 jumps, so the dash takes Q, because Tab is not open (the browser moves the focus) and Shift is sprint.
 
 The game doc's pitch calls the MVP "point-and-click" while both sources fix WASD movement; read

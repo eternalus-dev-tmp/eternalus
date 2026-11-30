@@ -4,7 +4,7 @@ description: The presentation layer of the client - React screens and HUD, the S
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, ui, react, redux, hud, bridge, input, keybindings, developer-menu]
 paths:
   [
@@ -863,9 +863,10 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
     HC-B5). The ultimate shows `not-charged` until its meter is full (the meter is built since
     `feat/vanguard-kit`, [05](05-abilities-weapons-and-loadouts.md) §18).
   - **Fury's dash (`feat/vanguard-kit`, 2026-11-16; DEC-270).** The `InputAction` `granted`
-    (Space, label "Fury dash") casts the status-granted slot. `game/AbilityCasts.ts` casts it at
-    once in both cast modes and never selects it for aiming (core ignores the aim and aims it
-    from the Legend's heading). It knows this from the ability in the slot, not the slot:
+    (Q, label "Fury dash"; Space always jumps, DEC-420 (7)) casts the status-granted slot.
+    `game/AbilityCasts.ts` casts it at once in both cast modes and never selects it for aiming
+    (core ignores the aim and aims it from the Legend's heading). It knows this from the ability
+    in the slot, not the slot:
     `AbilityDisplay.usesAim` is `false` (DEC-283 (8)), and such a cast needs no pointer point (the
     Legend's own position goes out when the pointer has had none, as a plain `{ x, y }`). One path
     is bound to the slot: `granted` has no HUD slot to select, so an ability there that does use

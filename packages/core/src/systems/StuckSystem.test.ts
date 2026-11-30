@@ -203,8 +203,8 @@ describe('StuckSystem', () => {
     const grid = chase.state.world?.grid;
     if (grid === undefined) throw new Error('The rift chase has no nav grid.');
     // A wall across the open lane between the chaser (moved to (12, 20)) and its target (moved to
-    // (40, 20)), west of the rift. It blocks nav rows y 10..30, so the 5 m grid keeps two open rows
-    // above it and two below it (a footprint blocks every cell it overlaps).
+    // (40, 20)), west of the rift. It blocks nav rows y 10..30, so the 2.5 m grid keeps four open
+    // rows above it and four below it (a footprint blocks every cell it overlaps).
     const wall = [
       { x: 24, y: 10 },
       { x: 28, y: 10 },

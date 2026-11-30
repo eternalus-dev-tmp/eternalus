@@ -4,7 +4,7 @@ description: Dated record of every product-owner decision taken through INBOX.md
 audience: [humans, agents]
 status: active
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [reference, decisions, game-design, inbox]
 related:
   [
@@ -20,6 +20,20 @@ related:
 overridden by the product owner. Decisions arrive through `INBOX.md`; once implemented they are
 recorded here (newest batch first) and the affected docs are updated or linked. Precedence:
 ADRs > this log > the reference docs > the source transcriptions.
+
+## Batch 2026-11-28 (Owner Calls v112: #123 step D, the merge of the new base)
+
+The owner's answers of 2026-11-28 on the Owner Calls page v112 to cards HC-Q154 and HC-Q155,
+pasted in chat to the session PR-REVIEW-COORDINATION-72 at about 03:58Z (verbatim file:
+`eternalus-agent-work/owner-answers-2026-11-28/answers-v112.md`). Both cards came from step D of
+#123 (`feat/ability-framework`): the merge of `phase/post-presentation` into the ranged-attacks
+fold. DEC-456 and DEC-436 are this batch (numbers given by the coordinator,
+PR-REVIEW-COORDINATION-72).
+
+| ID      | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DEC-456 | **The Stronghold shows its health bar on each of its parts** (answers Owner Calls card HC-Q155). Verbatim: "A: a bar on each part, as merged (recommended)". The Stronghold has no single main building: its body is its outer walls and its throne (DEC-386 (1)). A lane tower shows its bar only on its keep, not on its fort walls (DEC-185 B). The rule, as merged: the bar shows on the structure's own object; a structure with no own object (the Stronghold) shows it on each part. Nothing new is built. Rule in the `WorldObjectStore` constructor (`withOwnObject`, cited `DEC-456`); test `Simulation.strongholdBody.test.ts`.                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| DEC-436 | **A stuck unit that the path grid shut in a pocket first finds the way out of the pocket** (answers Owner Calls card HC-Q154, "corner boss stuck at its camp fire"; architecture 18 §5.2 and §7, 10 §9, 11 §6). Verbatim: "B: change the stuck rule now". The case: the corner boss's post lies in a narrow strip between the mountain and the corner camp. The 2.5 m path grid (DEC-227 (Q-A)) blocks every cell a shape touches, so it closes both ends of the strip, and the boss stood still behind the camp fire while a player stood on the far side. What was built: when the stuck rule's path search runs out of open ground, it searches again from the nearest open cell outside the pocket, within the existing snap distance (`PathQuery.detourWaypoint`, used only by `StuckSystem.plan`, cited `DEC-436`). The normal path search (`PathQuery.waypoint`) for every other caller is unchanged. The camp fire stones (DEC-428) are unchanged. Tests: `StuckSystem.test.ts`, `AStarPathfinder.detour.test.ts`, `Simulation.cornerBossRing.test.ts`. |
 
 ## Batch 2026-11-27 (#152 merge: the camp box comes from the camp art, standing rule)
 
