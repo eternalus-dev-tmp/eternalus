@@ -1,5 +1,5 @@
 import { AiSystem } from './ai/AiSystem';
-import type { AiMemory } from './content/ai/ai.types';
+import type { AiMemory, ControllerId } from './content/ai/ai.types';
 import {
   createDefaultControllerRegistry,
   type ControllerRegistry,
@@ -9,7 +9,6 @@ import type { Command } from './commands/Command.types';
 import type { CommandContext, CommandHandlers } from './commands/CommandHandler.types';
 import { CommandQueue } from './commands/CommandQueue';
 import { LegendSpawner } from './entities/LegendSpawner';
-import { ROVER_BOT } from './content/ai/difficulties/rover';
 import { createDefaultCommandHandlers } from './commands/defaultCommandHandlers';
 import { Footprint } from './components/Footprint';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from './config/matchPhases';
@@ -30,12 +29,14 @@ import { LEGEND_KIND_IDS } from './content/legends/legendKinds';
 import type { MapDefinition } from './content/maps/maps.types';
 import type { MapObject } from './content/maps/mapObjects.types';
 import type { GameConfig } from './config/GameConfig.types';
-import { AStarPathfinder } from './map/AStarPathfinder';
+import type { AStarPathfinder } from './map/AStarPathfinder';
 import { RETREAT_STRUCTURES } from './content/ai/botLaner';
 import { BOT_DIFFICULTIES } from './content/ai/difficulties/botDifficulties';
 import { RANKS_FORMATION } from './content/mobs/formations/ranks';
 import type { EntityId } from './state/EntityStore.types';
 import { assignLanes } from './state/assignLanes';
+import { createMissingRoleChooser, createPickedBotChooser } from './state/missingRoleChooser';
+import { ROVER_SPAWN, SIM_MODE_BOTS } from './Simulation.constants';
 import { formationSlot } from './state/formationSlot';
 import { unitClassOf } from './content/ai/unitClasses';
 import { SPACE_CELL_SIZE } from './content/ai/hordeSteering';
@@ -82,7 +83,10 @@ import { DefaultSystemPipeline } from './systems/DefaultSystemPipeline';
 import type { SystemContext } from './systems/System.types';
 import { SystemPipeline } from './systems/SystemPipeline';
 import { WorldObjectStore } from './state/WorldObjectStore';
-import { MAP_OBJECT_DEFINITIONS } from './content/maps/mapObjectDefinitions';
+import {
+  MAP_OBJECT_DEFINITIONS,
+  RUINED_FORT_WALL_DEFINITION,
+} from './content/maps/mapObjectDefinitions';
 import { CollisionSystem } from './systems/CollisionSystem';
 import type { PlayableTeam } from './teams/teams.types';
 import type { Vec2 } from './utils/geometry.types';
@@ -125,6 +129,8 @@ export class Simulation {
    * Creates a match from its options (architecture 03 §6).
    *
    * @throws ConfigValidationError when `options.config` is invalid, before anything runs.
+   * @throws MapGenerationError when `config.map.navCellSize` is not finer than a lane tower fort
+   *   wall on a map with lane towers (`MatchGrid.build`).
    */
   public constructor({
     config,
@@ -177,7 +183,10 @@ export class Simulation {
     if (duel !== undefined) this.state.match.startDuel(duel.killTarget);
     const { tickRate } = this.state.config;
     this.handlers = createDefaultCommandHandlers({
-      rover: { controllerId: 'rover', profileId: ROVER_BOT.id, memory: {} },
+      rover: ROVER_SPAWN,
+      player: 'player' satisfies ControllerId,
+      missingRole: createMissingRoleChooser(SIM_MODE_BOTS),
+      pickedBot: createPickedBotChooser(SIM_MODE_BOTS),
       bossTelegraphTicks: loadBossTelegraphTicks(tickRate),
     });
     const curves = levelCurves ?? loadLevelCurves();
@@ -186,7 +195,10 @@ export class Simulation {
     const controllers = Simulation.createControllers(tickRate);
     const units = content ?? Simulation.defaultContent(tickRate, curves, controllers, weaponSource);
     const objectsById = new Map(
-      Object.values(MAP_OBJECT_DEFINITIONS).map((definition) => [definition.id, definition]),
+      [...Object.values(MAP_OBJECT_DEFINITIONS), RUINED_FORT_WALL_DEFINITION].map((definition) => [
+        definition.id,
+        definition,
+      ]),
     );
     const definitions = {
       has: (id: string): boolean =>
@@ -254,7 +266,10 @@ export class Simulation {
           xpSources: XP_SOURCES,
           ...(duel === undefined
             ? {}
-            : { legendsStartAtMaxLevel: DUEL_RULES.legendsStartAtMaxLevel }),
+            : {
+                legendsStartAtMaxLevel: DUEL_RULES.legendsStartAtMaxLevel,
+                hasMatchXp: DUEL_RULES.hasMatchXp,
+              }),
         },
         director,
         // One scoring load: a gem kill's window is the assists' window (DEC-346).
@@ -276,6 +291,7 @@ export class Simulation {
           ],
         },
         structures,
+        ruinWall: RUINED_FORT_WALL_DEFINITION,
       });
       director.start(this.state);
     } else {
@@ -377,7 +393,8 @@ export class Simulation {
    * 07 §1): every feature whose definition is a structure becomes that structure, with its team
    * and lane. Features without a structure definition (walls, turrets, corner camps) stay map data.
    * A structure whose definition `hasMapFootprint` takes the footprints of its feature's map object
-   * of the same id as its `Footprint` (a lane tower's fort, DEC-185; the Stronghold's palace,
+   * of the same id, and of the objects that are `partOf` it (a lane tower's fort walls), as its
+   * `Footprint` (a lane tower's fort, DEC-185; the Stronghold's palace,
    * DEC-185 D; a gate's own outline, DEC-217 (17)). A blocking such object (a fort) is the
    * structure's body: it has no health of its own (one pool, DEC-185 B). Only towers share one
    * pool (DEC-217 (13)): the palace's and the gates' objects do not block, so they keep their own
@@ -409,7 +426,6 @@ export class Simulation {
     const features = [...(state.world?.definition.features ?? [])].sort((a, b) =>
       compareById(a.id, b.id),
     );
-    const bodies = new Map(mapObjects.map((object) => [object.id, object]));
     const owners = new Map<string, string>();
     const carriers = new Map<string, string>();
     for (const { id, definitionId, position, team, laneId } of features) {
@@ -422,9 +438,14 @@ export class Simulation {
           ...(laneId !== undefined && { laneId }),
         };
         const structure = factory.create(kind, definitionId, placement);
-        const body = hasMapFootprint === true ? bodies.get(id) : undefined;
-        if (body !== undefined) structure.addComponent(new Footprint(body.footprints));
-        if (body?.isBlocking === true) owners.set(body.id, structure.id);
+        const body =
+          hasMapFootprint === true
+            ? mapObjects.filter((object) => object.id === id || object.partOf === id)
+            : [];
+        if (body.length > 0) {
+          structure.addComponent(new Footprint(body.flatMap(({ footprints }) => footprints)));
+        }
+        for (const object of body) if (object.isBlocking) owners.set(object.id, structure.id);
         if (carriedObjectId !== undefined) carriers.set(carriedObjectId, structure.id);
         state.entities.add(structure);
       }
@@ -673,7 +694,8 @@ export class Simulation {
   /**
    * Spawns one roster slot's Legend at `position` on its team, facing the enemy Stronghold
    * (DEC-216 (6)), and announces it: a bot with its controller (whose brain starts with `memory`),
-   * the human with none, recorded as the human's Legend (DEC-172).
+   * the human with none, recorded as the human's Legend (DEC-172). The Legend keeps the slot's
+   * spec, if any (DEC-378 (2)).
    */
   private static spawnSlot(
     state: GameState,
@@ -682,19 +704,16 @@ export class Simulation {
     position: Vec2,
     memory: AiMemory,
   ): void {
-    const entity = legends.spawn(
-      state,
-      slot.definitionId,
-      slot.team,
-      position,
-      slot.pilot === 'bot'
-        ? {
-            controllerId: Simulation.controllerOf(slot),
-            profileId: slot.difficulty,
-            memory,
-          }
-        : undefined,
-    );
+    const entity = legends.spawn(state, slot.definitionId, slot.team, position, {
+      ...(slot.specId !== undefined && { specId: slot.specId }),
+      ...(slot.pilot === 'bot' && {
+        controller: {
+          controllerId: Simulation.controllerOf(slot),
+          profileId: slot.difficulty,
+          memory,
+        },
+      }),
+    });
     if (slot.pilot === 'human') {
       state.match.seatHuman(entity.id, slot.team);
     }
@@ -715,13 +734,9 @@ export class Simulation {
   }
 
   /**
-   * The map's spatial pieces: the match world (its one walkability grid shared by the lane flow
-   * fields and A\* for Legends), the neighbour index and A\*. All `null` without a map. With
-   * `mapObjects`, the grid also blocks what the collision system blocks (06 §6): every blocking
-   * object's footprints, minus its passages. A feature whose object is walkable (a Stronghold's
-   * floor, whose walls and furniture are objects of their own) is not stamped; other blocking
-   * features keep their stamp, which also fills a tower's hollow core so no path ends in a pocket
-   * the walls close off.
+   * The map's spatial pieces: the match world (its one walkability grid, `MatchGrid.build`, shared
+   * by the lane flow fields and A\* for Legends), the neighbour index and A\*. All `null` without
+   * a map.
    */
   private static buildWorld(
     map: MapDefinition | undefined,
@@ -735,10 +750,10 @@ export class Simulation {
     if (map === undefined) {
       return { space: null, world: null, paths: null };
     }
-    const { grid, paths } = new MatchPathfinderFactory().create(map, config, mapObjects);
+    const { matchGrid, paths } = new MatchPathfinderFactory().create(map, config, mapObjects);
     return {
       space: new SpaceIndex(map.width, map.height, SPACE_CELL_SIZE),
-      world: new MatchWorld(map, grid),
+      world: new MatchWorld(matchGrid),
       paths,
     };
   }

@@ -1,6 +1,7 @@
 import { DamagePipeline } from '../combat/DamagePipeline';
 import { createDefaultDamageSteps } from '../combat/defaultDamageSteps';
 import { KillCredit } from '../combat/KillCredit';
+import type { LaneProgressOf } from '../combat/MinionStrengthStep.types';
 import { Footprint } from '../components/Footprint';
 import { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import { BOSS_MOVES, BOSS_PROFILES } from '../content/ai/bosses/bossProfiles';
@@ -10,7 +11,6 @@ import { loadStuckDetection } from '../content/ai/loadStuckDetection';
 import { LANE_ASSESSMENT_WEIGHTS } from '../content/ai/laneAssessmentWeights';
 import { loadOutOfCombatHealing } from '../content/healing/loadOutOfCombatHealing';
 import { loadLegendJump } from '../content/legends/loadLegendJump';
-import { MAP_FEATURE_DEFINITIONS } from '../content/maps/mapFeatureDefinitions';
 import { FORMATIONS } from '../content/mobs/formations/formations';
 import { ENRAGING_STRUCTURES } from '../content/mobs/minionModifiers';
 import { RANKS_FORMATION } from '../content/mobs/formations/ranks';
@@ -21,6 +21,7 @@ import { OPENING_WAVE } from '../content/structures/spawnWaves';
 import type { ContentCatalogue } from '../content/ContentCatalogue';
 import type { StructureDefinition } from '../content/structures/structures.types';
 import { createDefaultStrategyRegistry } from '../entities/strategies/defaultStrategyRegistry';
+import { Structure } from '../entities/structures/Structure';
 import { LaneFlowFields } from '../map/LaneFlowFields';
 import type { GameState } from '../state/GameState';
 import type { Rect } from '../utils/geometry.types';
@@ -48,14 +49,17 @@ import { ProgressionSystem } from './ProgressionSystem';
 import { RespawnSystem } from './RespawnSystem';
 import { SpaceSystem } from './SpaceSystem';
 import { SpawnSystem } from './SpawnSystem';
+import { fortWallBands } from '../map/fortInWorld';
 import { StructureSystem } from './StructureSystem';
 import { StuckSystem } from './StuckSystem';
+import { StructureAuraSystem } from './StructureAuraSystem';
 import { VeterancySystem } from './VeterancySystem';
 import { ZoneLevelUpSystem } from './ZoneLevelUpSystem';
 import { loadMinionVeterancy } from '../content/mobs/loadMinionVeterancy';
 import { STRUCTURE_DEFINITIONS } from '../content/structures/structureCatalogue';
 import { CHECKPOINT_DEFENDER_LIMIT, CHECKPOINT_DEFENDERS } from '../content/structures/guardPlans';
 import { ZONE_LOCKING_MOBS } from '../content/zones/zoneLocks';
+import { loadStructureAuraCadence } from '../content/structures/loadStructureAuraCadence';
 import { TickRate } from '../utils/TickRate';
 import { loadGuardPlans } from '../content/structures/loadGuardPlans';
 import { loadZoneLevelUp } from '../content/zones/loadZoneLevelUp';
@@ -68,10 +72,10 @@ import { TeamKillAwards } from './TeamKillAwards';
  * progress, statuses, jumps (DEC-390: an airborne entity moves by its takeoff velocity), movement,
  * collision (DEC-121 (c): every later reader sees resolved positions), the neighbour index, stuck
  * detection (DEC-193), steering, combat, boss moves, map destruction, the gem eruption's blast
- * (DEC-371), progression (kill XP), minion veterancy, structure losses and breakability, spawning
- * (none in a Duel, SCRUM-445), enraging, out-of-combat healing (DEC-188), the bosses' threat and
- * phase (DEC-417), respawn (queues the dead Legends, FR-051), death, capture points, the Cathedral
- * gem, the match director, then invariants last.
+ * (DEC-371), progression (kill XP), minion veterancy, structure auras (DEC-315), structure losses
+ * and breakability, spawning (none in a Duel, SCRUM-445), enraging, out-of-combat healing
+ * (DEC-188), the bosses' threat and phase (DEC-417), respawn (queues the dead Legends, FR-051),
+ * death, capture points, the Cathedral gem, the match director, then invariants last.
  * Combat runs after movement, so a unit with a target in reach faces it, not its own way
  * (DEC-192). This is the one place a system is added, at its position in the tick (architecture
  * 02 §9). It builds the match's one `DamagePipeline` and one `StatusEffectApplier` (with the
@@ -89,6 +93,7 @@ export class DefaultSystemPipeline extends SystemPipeline {
     spawnsMobs = true,
     hordes,
     structures = STRUCTURE_DEFINITIONS,
+    ruinWall,
     assistWindowTicks,
   }: DefaultSystemPipelineOptions) {
     const { tickRate, map } = state.config;
@@ -98,6 +103,7 @@ export class DefaultSystemPipeline extends SystemPipeline {
       map.spawnTowersPerLane + map.buffTowersPerLane,
     );
     const statuses = new StatusEffectApplier(loadedStatuses);
+    const forts = DefaultSystemPipeline.fortsOf(state, structures);
     const flowFields =
       hordes === undefined || state.world === null
         ? null
@@ -105,38 +111,22 @@ export class DefaultSystemPipeline extends SystemPipeline {
             state.world.grid,
             state.world.definition,
             map.flowFieldCorridorHalfWidth,
+            forts.laneWalls,
           );
-    // Minion strength reads lane progress from the lane fields (05 §9, `balancing.md`).
+    // Minion strength reads lane progress from the lane fields, else the polyline (05 §9, DEC-384).
     // A death by the gem counts for the victim's last enemy damager in the assist window (DEC-346);
     // a boss whose kill pays a last hitter keeps each team's last Legend hitter (DEC-416).
     const damage = new DamagePipeline(
-      createDefaultDamageSteps(flowFields?.progress.bind(flowFields) ?? null),
+      createDefaultDamageSteps(
+        DefaultSystemPipeline.laneProgressOf(flowFields, state.world?.routes ?? null),
+        progression.units,
+      ),
       new KillCredit(
         assistWindowTicks,
         CATHEDRAL_GEM.statusIds,
         TeamKillAwards.lastHitterBossIds(progression.xpSources.teamKills),
       ),
     );
-    const world = state.world?.grid ?? null;
-    const features = state.world?.definition.features ?? [];
-    if (world !== null && state.worldObjects !== undefined) {
-      // A destroyed blocking map object reopens its cells and the lane fields over them (07 §10).
-      state.events.on('entity-removed', ({ entityId }) => {
-        const object = state.worldObjects?.objectFor(entityId);
-        if (object?.isBlocking !== true) return;
-        const cells = object.footprints.flatMap((footprint) =>
-          world.clearFootprint(footprint, object.passages),
-        );
-        // `Simulation.buildWorld`'s rule: the grid also stamps the blocking feature behind an
-        // object (a wall segment, turret or rock shares its feature's id), so clear that stamp too.
-        const backing = features.find(
-          ({ id, definitionId }) =>
-            id === object.id && MAP_FEATURE_DEFINITIONS[definitionId]?.isBlocking === true,
-        )?.footprint;
-        if (backing !== undefined) cells.push(...world.clearFootprint(backing));
-        flowFields?.markDirty(cells);
-      });
-    }
     super([
       ...(hordes === undefined ? [] : [...hordes.decide, new HordeSystem(state, HORDE_STEERING)]),
       new StatusEffectSystem(damage, statuses),
@@ -152,12 +142,21 @@ export class DefaultSystemPipeline extends SystemPipeline {
               createDefaultStrategyRegistry().movement,
               FORMATIONS,
               HORDE_STEERING.slotArrivalRadius,
-              { flowFields, forts: DefaultSystemPipeline.fortBoxesOf(state, structures) },
+              { flowFields, forts: forts.all },
             ),
           ]),
       new CombatSystem(damage),
       new BossMoveSystem(damage, BOSS_MOVES, createDefaultBossMoveEffects()),
-      ...(state.worldObjects === undefined ? [] : [new MapDestructionSystem(state, damage)]),
+      ...(state.worldObjects === undefined
+        ? []
+        : [
+            new MapDestructionSystem({
+              state,
+              damage,
+              flowFields,
+              ruinWall,
+            }),
+          ]),
       // The eruption's blast kills before progression and death (DEC-371); none in a Duel (DEC-36).
       ...(duelStarts === undefined
         ? [new GemEruptionSystem(state, damage, CATHEDRAL_GEM.eruption)]
@@ -165,6 +164,7 @@ export class DefaultSystemPipeline extends SystemPipeline {
       // Every system that deals damage runs before this one, so a kill is awarded in its own tick.
       new ProgressionSystem(state, progression),
       new VeterancySystem(state, statuses, veterancy),
+      new StructureAuraSystem(statuses, structures, loadStructureAuraCadence(tickRate)),
       new StructureSystem(structures),
       ...(hordes === undefined
         ? []
@@ -213,21 +213,43 @@ export class DefaultSystemPipeline extends SystemPipeline {
   }
 
   /**
-   * The box of the `Footprint` of every structure whose definition `hasFortBox`
-   * (`PathingWorld.forts`; not a gate's, DEC-217 (17)). `Simulation` builds the structures before
-   * the pipeline, so they are read here once, while every one still stands.
+   * Lane progress for the minion strength curve (05 §9, DEC-384): the lane flow field's path cost
+   * (`balancing.md`), else the lane polyline where the field cannot say (no field, or a unit off
+   * its corridor), else `null` (no map).
+   *
+   * @param fields - The lane flow fields, or `null` in a match without hordes or a map.
+   * @param routes - The lane polylines (`LaneRoutes`), or `null` in a match without a map.
    */
-  private static fortBoxesOf(
+  public static laneProgressOf(
+    fields: { readonly progress: LaneProgressOf } | null,
+    routes: { readonly progress: LaneProgressOf } | null,
+  ): LaneProgressOf {
+    return (laneId, team, position) =>
+      fields?.progress(laneId, team, position) ?? routes?.progress(laneId, team, position) ?? null;
+  }
+
+  /**
+   * The box of the `Footprint` of every structure whose definition `hasFortBox` (`all`,
+   * `PathingWorld.forts`; not a gate's, DEC-217 (17)), and the north and south wall bands of the
+   * lane tower forts a lane field crosses by their west and east doorways (`laneWalls`, DEC-315;
+   * `fortWallBands` of the structure's body; not the palace). `Simulation` builds the structures
+   * and the world objects before the pipeline, so they are read here once, while every one stands.
+   */
+  private static fortsOf(
     state: GameState,
     structures: Pick<ContentCatalogue<StructureDefinition>, 'get'>,
-  ): readonly Rect[] {
-    const forts: Rect[] = [];
+  ): { readonly all: readonly Rect[]; readonly laneWalls: readonly Rect[] } {
+    const all: Rect[] = [];
+    const laneWalls: Rect[] = [];
     state.entities.forEach((entity) => {
       const box = entity.findComponent(Footprint)?.bounds;
       if (box !== undefined && structures.get(entity.definitionId).hasFortBox === true) {
-        forts.push(box);
+        all.push(box);
+        if (entity instanceof Structure && entity.laneId !== null) {
+          laneWalls.push(...fortWallBands(state.worldObjects?.bodyOf(entity.id) ?? []));
+        }
       }
     });
-    return forts;
+    return { all, laneWalls };
   }
 }

@@ -18,6 +18,18 @@ export type DamageSource = {
   readonly definitionId: string;
 };
 
+/**
+ * Where a hit came from, in world units (DEC-381). The body-part bonuses read it
+ * (`combat/BodyPartBonusStep`). Lives in `state/` beside `DamageSource` because the `entities/`
+ * damage port carries it too and `entities/` may not import `combat/` (02).
+ */
+export type HitPath = {
+  /** Where the hit came from: the melee attacker's position, or where a shot started. */
+  readonly origin: Vec2;
+  /** Where a shot struck; a melee hit leaves it out. */
+  readonly impactPoint?: Vec2;
+};
+
 /** A horde's announcement payload. */
 type HordePayload = {
   readonly hordeId: string;
@@ -50,6 +62,11 @@ export type GameEventMap = {
     readonly cause: RemovalCause;
     readonly killer?: DamageSource;
   };
+  /**
+   * Sim mode moved the `playerTeam` human seat (`dev-set-controller`, FR-099): `from` is the
+   * Legend that was the human's, `to` the one that is now; either is `null` for no human.
+   */
+  readonly 'human-reseated': { readonly from: EntityId | null; readonly to: EntityId | null };
   readonly 'damage-applied': {
     readonly targetId: EntityId;
     readonly amount: number;

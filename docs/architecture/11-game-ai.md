@@ -159,9 +159,14 @@ tree (root `ActiveSelector`):
    A neutral camp mob counts only while it attacks the bot; bot camp farming comes later
    (DEC-166). An enemy that stands inside a tower is chased in, not waited for at the edge
    (DEC-189).
-3. `Push`: advance with the lane's horde toward the next enemy structure; attack structures when
+3. `Defend`: a hostile unit attacks one of the bot's own towers or its gate on its lane → the bot
+   fights the enemies within `engageRadius` of that structure's box (`LaneStructureEntry.box`: a
+   tower's whole fort), picked as in `Fight`, wherever on the lane it stands (DEC-323 (2)). `Fight` comes first, so a near enemy is fought
+   before a far structure is defended. The Stronghold, which has no lane, is not defended by this
+   step.
+4. `Push`: advance with the lane's horde toward the next enemy structure; attack structures when
    no units are in range. The bot approaches a structure from the side that faces it (DEC-189).
-4. `Regroup`: return to the lane corridor.
+5. `Regroup`: return to the lane corridor.
 
 A bot whose chase of its target is stuck goes round on the A\* waypoint that stuck detection gives
 it (18 §5.2, DEC-193).
@@ -326,12 +331,14 @@ bot heads to the same place (within its `arrivalDistance`), the straight line to
 still blocked, the waypoint is not yet reached and is still on the way (nearer than the
 destination), and the bot still sees it in a straight line (`PathQuery.isLineClear`). A clear line
 to the destination caches nothing, so a moving destination is followed live; arriving, or a search
-that finds no way, clears the cache. The cache holds no grid version: at runtime the grid only
-opens cells, so a way that opens while a cached waypoint is in use is found once the bot reaches
-that waypoint, at most one leg late; the owner accepts that cost (DEC-373). If a runtime change
-ever closes cells,
-store the grid's version with the cache and search again when it differs. `StuckSystem` is a second A\* consumer, outside the decision budget:
+that finds no way, clears the cache. The cache also holds the version of the map it was searched
+on (`PathQuery.version`, which changes whenever the grid is stamped or cleared: `WorldMap.version`,
+06 §6), and a cache from an older version is searched again: a way that opens, or closes, while
+the bot walks a cached leg is found at its next decision (owner, DEC-379 and DEC-392, which
+replace DEC-373). `StuckSystem` is a second A\* consumer, outside the decision budget:
 `STUCK_DETECTION.maxPlansPerTick` caps its plans a tick, and `pathMaxSearchArea` caps each plan.
+Its detour waypoints follow the same map-version rule as the bot's cache: one planned on an older
+version is planned again at once (`ChaseWatch.isWayStale`, owner, DEC-392).
 Requests over the cap wait (`ChaseWatch.isPlanDue`), served in store order; the upgrade path is a
 round-robin cursor. Other heavy work (flow
 fields) belongs to `PathingSystem`, which time-slices its rebuilds
@@ -351,7 +358,10 @@ debug hack. Soak tests ([15-diagnostics](./15-diagnostics-and-runtime-testing.md
 headless in Node for thousands of ticks; balancing runs many seeds and compares `MatchResult`s;
 the developer menu's "remove/add user-controlled Legend" (requirements: "sim game") is a
 `dev-set-controller` command `{ entityId, controllerId }` applied by `CommandApplySystem`, so the
-switch is recorded in the replay like everything else.
+switch is recorded in the replay like everything else. `controllerId` is `player` (the human
+plays the Legend), a bot's id (that bot plays it; for a lane bot the game picks the lane) or
+`null` (the bot its team lacks, 18 §8); a Legend the human leaves for another Legend also becomes
+the bot its team lacks (DEC-356).
 
 ## 8. Testability
 
@@ -385,6 +395,14 @@ and utility better
 [research §7](../research/game-architecture-and-performance-research.md#7-game-ai-for-bots).
 
 ## 10. Implementation status
+
+`dev-set-controller` (2026-11-13, FR-099) is applied by `DevSetControllerHandler` from the queue, not
+by a `CommandApplySystem`; it moves the `ControllerBinding` and drops the brain (03, status). The
+human's controller id is `player` (§2); taking control while a human exists swaps the seat (DEC-294).
+A Legend the human leaves takes the bot the developer picks (the Rover, or a laner on the lane
+the game picks), or with no pick the role its team lacks (the Rover, else a laner on the free lane;
+DEC-356). Both choosers are in `state/missingRoleChooser.ts`, injected by `Simulation`, and
+`AiSystem` gives the Legend a fresh brain.
 
 Minion plan pull request M2a builds §1–§3, §5 and §6 with these differences, each closed by the
 work named:
@@ -482,8 +500,9 @@ work named:
   (Phase 4), with no controller change needed then.
 - A\* for Legends (M8, §6) is `map/AStarPathfinder` behind the `PathQuery` port (`state.paths`).
   One `WorldMap` serves it and the lane flow fields. The path cache (§6) is `BotMemory`'s
-  `pathGoal*` and `pathStep*` fields, kept by `BotMovement.moveTo`; `PathQuery.isLineClear` is a
-  port method rather than a read of `state.world.grid` so the leaves' tests stub one object.
+  `pathGoal*`, `pathStep*` and `pathVersion` fields, kept by `BotMovement.moveTo`;
+  `PathQuery.isLineClear` and `PathQuery.version` are port members rather than reads of
+  `state.world.grid` so the leaves' tests stub one object.
 - The bot leaves also read the nav grid directly (`state.world.grid`). A bot sent to a point on
   blocked ground (a tower's centre) stops at the edge of that ground on its side
   (`BotMovement.moveTo`, the leaves' navigation in `ai/BotMovement.ts`). To fight an enemy on

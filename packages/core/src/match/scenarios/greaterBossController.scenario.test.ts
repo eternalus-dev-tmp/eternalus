@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { damageStepsWithoutLaneProgress } from '../../combat/__fixtures__/damageSteps';
 import { DamagePipeline } from '../../combat/DamagePipeline';
 import { createDefaultGameConfig } from '../../config/defaultGameConfig';
 import { GREATER_BOSS_PROFILE } from '../../content/ai/bosses/greaterBoss';
@@ -247,11 +248,16 @@ const punish = () => {
     },
     {
       each: (simulation, bossId) => {
-        new DamagePipeline().apply(stateOf(simulation), bossId, PUNISH_HIT, {
-          attackerId,
-          kind: 'weapon',
-          definitionId: 'raptor-talons',
-        });
+        new DamagePipeline(damageStepsWithoutLaneProgress()).apply(
+          stateOf(simulation),
+          bossId,
+          PUNISH_HIT,
+          {
+            attackerId,
+            kind: 'weapon',
+            definitionId: 'raptor-talons',
+          },
+        );
       },
     },
   );

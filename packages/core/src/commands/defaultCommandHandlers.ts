@@ -5,6 +5,7 @@ import { BossMoveHandler } from './handlers/BossMoveHandler';
 import { DevRemoveEntityHandler } from './handlers/DevRemoveEntityHandler';
 import { DevRemoveLegendHandler } from './handlers/DevRemoveLegendHandler';
 import { DevSetBossPhaseHandler } from './handlers/DevSetBossPhaseHandler';
+import { DevSetControllerHandler } from './handlers/DevSetControllerHandler';
 import { DevSpawnHandler } from './handlers/DevSpawnHandler';
 import { DevSpawnLegendHandler } from './handlers/DevSpawnLegendHandler';
 import { DevSpawnMobsHandler } from './handlers/DevSpawnMobsHandler';
@@ -16,11 +17,16 @@ import { UnsupportedCommandHandler } from './handlers/UnsupportedCommandHandler'
 /**
  * The command registry: one line per command type (architecture 02 §9).
  *
- * @param deps - What the handlers need from `content/`, which `commands/` may not read;
+ * @param deps - What the handlers need from `content/`, which `commands/` may not read (the
+ *   Rover controller `dev-spawn-legend` gives a Legend, the two bot choosers of
+ *   `dev-set-controller`, and the boss telegraphs `boss-move` accepts);
  *   `Simulation` passes it in. One object, so a new dependency adds a field, not a parameter.
  */
 export const createDefaultCommandHandlers = ({
   rover,
+  player,
+  missingRole,
+  pickedBot,
   bossTelegraphTicks,
 }: DefaultCommandHandlerDeps): CommandHandlers => {
   const unsupported = new UnsupportedCommandHandler();
@@ -39,6 +45,6 @@ export const createDefaultCommandHandlers = ({
     'dev-remove-entity': removeEntity,
     'dev-remove-legend': new DevRemoveLegendHandler(removeEntity),
     'dev-set-boss-phase': new DevSetBossPhaseHandler(),
-    'dev-set-controller': unsupported, // TODO(sholtzman): with the controller registry (AI)
+    'dev-set-controller': new DevSetControllerHandler(player, missingRole, pickedBot),
   };
 };

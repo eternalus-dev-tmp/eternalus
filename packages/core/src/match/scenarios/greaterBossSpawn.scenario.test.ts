@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { damageStepsWithoutLaneProgress } from '../../combat/__fixtures__/damageSteps';
 import { DamagePipeline } from '../../combat/DamagePipeline';
 import { createDefaultGameConfig } from '../../config/defaultGameConfig';
 import { timelineFrameOf } from '../../config/timelineFrameOf';
@@ -168,11 +169,16 @@ describe('the Greater Boss spawns at the gem eruption (scenario, 12 §3)', () =>
     const died: string[] = [];
     simulation.on('entity-died', ({ entityId }) => died.push(entityId));
     // A Legend's lethal hit, through the damage pipeline as a weapon hit would land.
-    new DamagePipeline().apply(stateOf(simulation), boss.id, BOSS.baseHealth, {
-      attackerId: warriorId,
-      kind: 'weapon',
-      definitionId: 'raptor-talons',
-    });
+    new DamagePipeline(damageStepsWithoutLaneProgress()).apply(
+      stateOf(simulation),
+      boss.id,
+      BOSS.baseHealth,
+      {
+        attackerId: warriorId,
+        kind: 'weapon',
+        definitionId: 'raptor-talons',
+      },
+    );
 
     // 10 s: past any respawn a TUNE value would give a boss, without a minute of simulation.
     stepTo(simulation, simulation.tick + 10 * config.tickRate);

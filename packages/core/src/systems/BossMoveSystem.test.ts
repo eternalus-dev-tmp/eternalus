@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { DamagePipeline } from '../combat/DamagePipeline';
 import { BossMoveCast } from '../components/BossMoveCast';
 import { Health } from '../components/Health';
@@ -48,7 +49,7 @@ const setUp = () => {
   const executed: unknown[] = [];
   state.events.on('boss-move-executed', (payload) => executed.push(payload));
   const system = new BossMoveSystem(
-    new DamagePipeline(),
+    new DamagePipeline(damageStepsWithoutLaneProgress()),
     BOSS_MOVES,
     createDefaultBossMoveEffects(),
   );

@@ -16,6 +16,7 @@ import { GameState } from '../state/GameState';
 import { DeathSystem } from '../systems/DeathSystem';
 import type { Team } from '../teams/teams.types';
 import { DamagePipeline } from './DamagePipeline';
+import { damageStepsWithoutLaneProgress } from './__fixtures__/damageSteps';
 import type { DamageStep } from './DamageStep.types';
 import { KillCredit } from './KillCredit';
 
@@ -40,7 +41,10 @@ const BURN = { attackerId: null, kind: 'status', definitionId: 'gem-burn' } as c
  * @param steps - The damage steps; `[]` lets an ally's hit land, so only `KillCredit` judges it.
  * @param lastLegendHitIds - The definitions whose last Legend hitter per team is kept.
  */
-const setUp = (steps?: readonly DamageStep[], lastLegendHitIds: readonly string[] = []) => {
+const setUp = (
+  steps: readonly DamageStep[] = damageStepsWithoutLaneProgress(),
+  lastLegendHitIds: readonly string[] = [],
+) => {
   const state = new GameState(createDefaultGameConfig(), 1);
   const scoring = loadScoring(state.config.tickRate);
   const score = new Scoring(state, createDefaultScoringRules(scoring));

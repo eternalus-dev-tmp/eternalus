@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { KillCredit } from '../combat/KillCredit';
 import { Aether } from '../components/Aether';
 import { Health } from '../components/Health';
@@ -48,7 +49,17 @@ const LONG_CURVES = new ContentCatalogue<LevelCurveDefinition>([
   { id: 'legend', cap: 10, xpToNext: [100, 100, 100, 100, 100, 100, 100, 100, 100] },
 ]);
 
-const setUp = (curves = CURVES, legendsStartAtMaxLevel = false) => {
+/**
+ * `rules` holds the match mode's progression rules (a Duel's `hasMatchXp: false` and
+ * `legendsStartAtMaxLevel: true`) and the level curves (`CURVES` unless given).
+ */
+const setUp = (
+  rules: {
+    readonly hasMatchXp?: boolean;
+    readonly legendsStartAtMaxLevel?: boolean;
+    readonly curves?: ContentCatalogue<LevelCurveDefinition>;
+  } = {},
+) => {
   const state = new GameState(CONFIG, 1);
   const ids = new IdGenerator();
   const factory = new EntityFactory(
@@ -65,9 +76,9 @@ const setUp = (curves = CURVES, legendsStartAtMaxLevel = false) => {
   };
   const system = new ProgressionSystem(state, {
     units: UNITS,
-    curves,
+    curves: CURVES,
     xpSources: XP_SOURCES,
-    ...(legendsStartAtMaxLevel ? { legendsStartAtMaxLevel } : {}),
+    ...rules,
   });
   const announceSpawn = (entity: Entity, team: Team) => {
     state.events.emit('entity-spawned', { entityId: entity.id, kind: entity.kind, team });
@@ -189,7 +200,10 @@ describe('ProgressionSystem', () => {
     ['after the window, earns none', 30 * 30 + 1, 0],
   ])('the enemy whose hit a gem death is credited to, %s (DEC-346)', (_, wait, xp) => {
     const { state, spawn, run } = setUp();
-    const damage = new DamagePipeline(undefined, new KillCredit(30 * 30, CATHEDRAL_GEM.statusIds));
+    const damage = new DamagePipeline(
+      damageStepsWithoutLaneProgress(),
+      new KillCredit(30 * 30, CATHEDRAL_GEM.statusIds),
+    );
     const enemy = spawn('warrior', 'warrior', 'light');
     const victim = spawn('magus', 'magus', 'dark');
     damage.apply(state, victim.id, 1, { attackerId: enemy.id, kind: 'weapon', definitionId: 'x' });
@@ -261,6 +275,28 @@ describe('ProgressionSystem', () => {
     };
 
     expect(hash()).toBe(hash());
+  });
+
+  it('pays no match XP for a kill, a structure, a camp or a respawn when the match has none (a Duel, DEC-380 (1))', () => {
+    const { state, spawn, kill, run, payloads, destroyStructure, clearCamp } = setUp({
+      hasMatchXp: false,
+    });
+    const warrior = spawn('warrior', 'warrior', 'light');
+
+    kill(warrior, spawn('light-mob', 'light-minion', 'dark'));
+    kill(warrior, spawn('magus', 'magus', 'dark'));
+    destroyStructure('dark');
+    clearCamp(warrior);
+    state.events.emit('legend-respawned', {
+      entityId: warrior.id,
+      team: 'light',
+      position: { x: 0, y: 0 },
+      owedXp: [{ cause: 'kill', victimId: 'entity-gone', victimTeam: 'dark', xp: 300 }],
+    });
+    run();
+
+    expect(warrior.getComponent(Progression)).toMatchObject({ xp: 0, level: 1 });
+    expect(payloads('xp-gained')).toEqual([]);
   });
 
   describe('structure destroyed (DEC-186)', () => {
@@ -411,7 +447,7 @@ describe('ProgressionSystem', () => {
     });
 
     it('gives the killing Legend 5 levels and its team 2.5, each keeping its share of the level, none to the other team (DEC-371 E8a, E8b)', () => {
-      const { spawn, kill, run } = setUp(LONG_CURVES);
+      const { spawn, kill, run } = setUp({ curves: LONG_CURVES });
       const curve = LONG_CURVES.get('legend');
       const killer = spawn('warrior', 'warrior', 'light');
       killer.getComponent(Progression).addXp(150, curve);
@@ -432,7 +468,7 @@ describe('ProgressionSystem', () => {
     });
 
     it("gives the 5 to its team's Legend that hit the boss last when a minion lands the last hit, and only 2.5 when none did (DEC-416)", () => {
-      const { state, spawn, run } = setUp(LONG_CURVES);
+      const { state, spawn, run } = setUp({ curves: LONG_CURVES });
       const damage = new DamagePipeline(
         [],
         new KillCredit(30 * 30, CATHEDRAL_GEM.statusIds, ['greater-boss']),
@@ -476,7 +512,7 @@ describe('ProgressionSystem', () => {
     });
 
     it('stops the Greater Boss lift at the level cap', () => {
-      const { spawn, kill, run } = setUp(LONG_CURVES);
+      const { spawn, kill, run } = setUp({ curves: LONG_CURVES });
       const warrior = spawn('warrior', 'warrior', 'light');
       warrior.getComponent(Progression).addXp(700, LONG_CURVES.get('legend'));
       const mate = spawn('magus', 'magus', 'light');
@@ -618,7 +654,7 @@ describe('ProgressionSystem', () => {
     });
 
     it("owes it the Greater Boss's levels while it waits and pays them, keeping its share of the level, as it returns (DEC-371 E8c)", () => {
-      const { state, spawn, kill, run } = setUp(LONG_CURVES);
+      const { state, spawn, kill, run } = setUp({ curves: LONG_CURVES });
       const curve = LONG_CURVES.get('legend');
       const waiting = spawn('warrior', 'warrior', 'light');
       waiting.getComponent(Progression).addXp(150, curve);
@@ -654,7 +690,7 @@ describe('ProgressionSystem', () => {
     });
 
     it('owes the 5 to the waiting killer, not to a living mate whose hit the boss remembers (DEC-371 E8c, DEC-416)', () => {
-      const { state, spawn, run } = setUp(LONG_CURVES);
+      const { state, spawn, run } = setUp({ curves: LONG_CURVES });
       const damage = new DamagePipeline(
         [],
         new KillCredit(30 * 30, CATHEDRAL_GEM.statusIds, ['greater-boss']),
@@ -726,7 +762,7 @@ describe('ProgressionSystem with legendsStartAtMaxLevel (a Duel, SCRUM-444)', ()
   const LEVELS_RAISED = 3;
 
   it("raises a spawned Legend to its curve's cap with each level's raises, at full health", () => {
-    const { spawn, announceSpawn } = setUp(CURVES, true);
+    const { spawn, announceSpawn } = setUp({ legendsStartAtMaxLevel: true });
     const warrior = spawn('warrior', 'warrior', 'light');
     const health = warrior.getComponent(Health);
     const aether = warrior.getComponent(Aether);
@@ -743,7 +779,7 @@ describe('ProgressionSystem with legendsStartAtMaxLevel (a Duel, SCRUM-444)', ()
   });
 
   it('announces no award: no xp-gained and no level-up', () => {
-    const { spawn, announceSpawn, run, payloads } = setUp(CURVES, true);
+    const { spawn, announceSpawn, run, payloads } = setUp({ legendsStartAtMaxLevel: true });
     const warrior = spawn('warrior', 'warrior', 'light');
     announceSpawn(warrior, 'light');
     run();
@@ -754,7 +790,7 @@ describe('ProgressionSystem with legendsStartAtMaxLevel (a Duel, SCRUM-444)', ()
   });
 
   it('leaves a mob as it is', () => {
-    const { spawn, announceSpawn } = setUp(CURVES, true);
+    const { spawn, announceSpawn } = setUp({ legendsStartAtMaxLevel: true });
     const minion = spawn('light-mob', 'light-minion', 'light');
     const maxHealth = minion.getComponent(Health).max;
 
@@ -765,7 +801,7 @@ describe('ProgressionSystem with legendsStartAtMaxLevel (a Duel, SCRUM-444)', ()
   });
 
   it('raises nothing more when a Legend at the cap spawns again', () => {
-    const { spawn, announceSpawn } = setUp(CURVES, true);
+    const { spawn, announceSpawn } = setUp({ legendsStartAtMaxLevel: true });
     const warrior = spawn('warrior', 'warrior', 'light');
     announceSpawn(warrior, 'light');
     const [maxHealth, maxAether] = [

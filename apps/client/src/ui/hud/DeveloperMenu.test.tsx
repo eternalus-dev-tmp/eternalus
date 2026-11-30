@@ -8,6 +8,10 @@ import { DeveloperMenu } from './DeveloperMenu';
 const STATE: DeveloperMenuState = {
   isOpen: true,
   origins: [{ id: 'gate-a', label: 'gate-a (gate)' }],
+  humanLegendId: 'entity-9',
+  followedLegendId: null,
+  legends: [],
+  controllerIds: { player: 'player', rover: 'rover', laner: 'bot-legend' },
 };
 
 const render = (state: DeveloperMenuState): string =>
@@ -31,6 +35,14 @@ describe('DeveloperMenu', () => {
     expect(html).toContain('aria-label="Developer menu"');
     expect(html).toContain('Light Minion');
     expect(html).toContain('gate-a (gate)');
-    expect(buttonNames(html)).toEqual(['Spawn', 'Add', 'Remove Legend', 'Remove', 'Set phase']);
+    expect(buttonNames(html)).toEqual([
+      'Spawn',
+      'Add',
+      'Remove Legend',
+      'Remove',
+      'Remove human',
+      'Take control',
+      'Set phase',
+    ]);
   });
 });

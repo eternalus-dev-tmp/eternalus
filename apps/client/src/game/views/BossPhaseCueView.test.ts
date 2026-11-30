@@ -26,6 +26,7 @@ const boss = (bossPhase: EntitySnapshot['bossPhase'] = null): EntitySnapshot => 
   elevation: null,
   area: null,
   capture: null,
+  aura: null,
   gem: null,
   bossPhase,
 });
@@ -38,7 +39,14 @@ type Glyph = { readonly glyph: GlyphSpec; readonly at: WorldPoint; readonly colo
 const glyphs = (entity: EntitySnapshot, clock: number): Glyph[] => {
   const renderer = new RecordingRenderer();
   new BossPhaseCueView().draw(
-    { entity, position: AT, facing: { x: 1, y: 0 }, isFocused: false },
+    {
+      entity,
+      position: AT,
+      facing: { x: 1, y: 0 },
+      isFocused: false,
+      frameTick: clock,
+      time: clock,
+    },
     clock,
     renderer,
   );
