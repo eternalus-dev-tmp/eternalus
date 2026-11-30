@@ -4,7 +4,7 @@ description: Proposed tuning values, formulas and balance knobs for the MVP (hor
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [reference, suggestions, balancing, content, testing]
 paths: ['packages/core/src/content/**', 'packages/core/src/config/**']
 related:
@@ -118,7 +118,7 @@ Auras (BuffTower and Stronghold; `TUNE` "reduces enemy health and damage by 10% 
 
 Out-of-combat healing (DEC-188, amended by DEC-215 and DEC-225; the values live in `packages/core/src/content/healing/outOfCombatHealing.ts`, `TUNE`): after 10 s without dealing or taking damage, every Legend and mob regains 2% of max health per second, one flat rate. While its centre point is in the heal zone of a friendly structure that has taken no hit for 10 s, it gains +10 points (lane towers: the box round the fort walls, gateways included) or +15 points (Stronghold: the ground inside its shield, not on the shield's walls, gates or turrets; hits on those do not count as hits on the Stronghold). Two zones never overlap. A heal from an allied Legend adds to this one. The Sovereign has his own rule (DEC-74, DEC-432): after 90 s without dealing or taking damage he regains 2% of max health per second, with no structure bonus (the rate is `TUNE`, provisional).
 
-Guards (`TUNE` "respawn every 2 minutes", "don't leave the tower's perimeter"; counts are `Recommendation:`): SpawnerTower 4 light, BuffTower 6 medium ("numerous"), Stronghold 6 light ranged + 2 heavy melee, minus 2 light per lost SpawnerTower; leash radius 8 m; respawn 120 s after death.
+Guards (`TUNE` "respawn every 2 minutes", "don't leave the tower's perimeter"; counts are `Recommendation:`): SpawnerTower 4 light, BuffTower 6 medium ("numerous"), Stronghold 6 light ranged + 2 heavy melee, minus 2 light per lost SpawnerTower; leash radius 8 m; respawn 120 s after death. The Stronghold also has a second group, its throne-room Host round the King, with the throne room as its leash (DEC-72, DEC-454; provisional numbers DEC-455, in `packages/core/src/content/structures/guardPlans.ts` and `guardLeash.ts`). Owner card HC-Q157 asks how many light and heavy guards it has.
 
 ### Structure damage multipliers
 

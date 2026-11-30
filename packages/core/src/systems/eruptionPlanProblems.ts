@@ -4,7 +4,7 @@ import type { GuardSlot } from '../state/GuardStore.types';
 import type { SpawnPlan } from './SpawnSystem.types';
 
 /** The parts of a laid-out guard post the eruption check reads. */
-type Post = Pick<GuardSlot, 'homeId' | 'mobId'>;
+type Post = Pick<GuardSlot, 'homeId' | 'planId' | 'mobId'>;
 
 /**
  * What is wrong with the Greater Boss's posts on one map (`SpawnSystem`'s check once its guard
@@ -49,10 +49,8 @@ export const checkEruptionPlan = (
   );
   const posts: GuardSlot[] = [];
   state.guards.forEach((slot) => posts.push(slot));
-  const isEruptionPost = ({ homeId }: Post): boolean => {
-    const home = state.entities.get(homeId);
-    return home !== undefined && guards[home.definitionId]?.activation.at === 'gem-eruption';
-  };
+  const isEruptionPost = ({ planId }: Post): boolean =>
+    planId !== undefined && guards[planId]?.activation.at === 'gem-eruption';
   const problems = eruptionPlanProblems(posts, isEruptionPost, bossIds);
   if (problems.length > 0) {
     throw new ContentValidationError(`Invalid Greater Boss plan: ${problems.join('; ')}`);

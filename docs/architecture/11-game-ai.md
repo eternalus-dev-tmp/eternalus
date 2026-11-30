@@ -4,7 +4,7 @@ description: How every non-player entity decides what to do (the Controller cont
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, ai, bots, controllers, core]
 paths: ['packages/core/src/ai/**', 'packages/core/src/content/ai/**']
 related:
@@ -296,8 +296,9 @@ lists it, and `BossMoveSystem` turns a caster with a living attack target to fac
 lands (a boss sets no attack target, so it keeps its facing). The beam hits every non-neutral unit
 on its line; the damage pipeline blocks friendly fire.
 
-The Citadel Host guards the throne room: the Stronghold's guard plan is anchored on the team's
-Sovereign ([18](18-minion-system.md) §7). His slow healing after a long quiet is a family rule of
+The Citadel Host guards the throne room: the Stronghold's second guard plan, its throne-room
+Host, is anchored on the team's Sovereign, and its palace guards stay round the palace (DEC-454,
+[18](18-minion-system.md) §7). His slow healing after a long quiet is a family rule of
 out-of-combat healing ([04](04-entity-architecture.md) §5). The numbers live in his AI profile
 (`content/ai/sovereigns/sovereignProfiles.ts`); the room radius is the Host's leash
 (`GUARD_LEASH.throneRoom`), so the King and his guards share one throne room.

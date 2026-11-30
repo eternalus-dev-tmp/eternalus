@@ -67,11 +67,13 @@ const CAMP_PLANS: Readonly<Record<string, AuthoredGuardPlan>> = {
 };
 
 /**
- * Each structure's guards, keyed by structure definition id (architecture 07 §6, 18 §7). Counts are balancing.md's
- * `Recommendation:` (SpawnerTower 4 light, BuffTower 6 medium, Stronghold 6 light ranged + 2 heavy
- * melee, minus 2 light per lost SpawnerTower), plus the Stronghold's medium guards (DEC-72).
- * Ranged attacks wait for projectiles (sprint 2.3), so the Stronghold's light guards fight in melee
- * for now. The forest camps' groups and the outer capture points' mini-boss follow.
+ * Each structure's guards, keyed by structure definition id (architecture 07 §6, 18 §7), or by a
+ * plan id that names its `home`. Counts are balancing.md's `Recommendation:` (SpawnerTower 4
+ * light, BuffTower 6 medium, Stronghold 6 light ranged + 2 heavy melee, minus 2 light per lost
+ * SpawnerTower). The Stronghold has a second plan, its throne-room Host round the Sovereign
+ * (DEC-72, DEC-454). Ranged attacks wait for projectiles (sprint 2.3), so the Stronghold's light
+ * guards fight in melee for now. The forest camps' groups and the outer capture points' mini-boss
+ * follow.
  */
 export const GUARD_PLANS: Readonly<Record<string, AuthoredGuardPlan>> = {
   'spawner-tower': {
@@ -92,22 +94,33 @@ export const GUARD_PLANS: Readonly<Record<string, AuthoredGuardPlan>> = {
     respawn: { kind: 'each', seconds: RESPAWN },
     canLevel: true, // DEC-165: tower guards level
   },
-  // DEC-72: the Citadel's guard Host of light, medium and heavy units protects the Sovereign, so
-  // its posts ring the throne point and its leash is the throne room.
+  // DEC-454 (HC-Q152 B): the palace guards stand outside the palace, round the Stronghold.
   stronghold: {
     table: [
       { mobId: 'light-guard', count: 6, shrink: { perLost: 'spawner-tower', count: 2 } },
-      // TUNE: provisional, DEC-432: DEC-72 names medium units; no reference count
-      { mobId: 'medium-guard', count: 2 },
       { mobId: 'heavy-guard', count: 2 },
     ],
+    leashRadius: GUARD_LEASH.tower,
+    postGap: GUARD_LEASH.postGap,
+    leashTolerance: TOLERANCE,
+    activation: { at: 'match-start' },
+    respawn: { kind: 'each', seconds: RESPAWN },
+    canLevel: true, // DEC-165: tower guards level
+  },
+  // DEC-454 (HC-Q152 B): a second group, the Citadel's guard Host (DEC-72), stands in the throne
+  // room round the Sovereign: its posts ring the throne point and its leash is the throne room.
+  'stronghold-throne-room': {
+    home: 'stronghold',
+    // TUNE: provisional, DEC-455 (HC-Q153 A): 2 medium guards. No reference gives a light or heavy
+    // count for the throne room: owner card HC-Q157.
+    table: [{ mobId: 'medium-guard', count: 2 }],
     anchor: 'sovereign',
     leashRadius: GUARD_LEASH.throneRoom,
     postGap: GUARD_LEASH.throneRoomPostRing,
     leashTolerance: TOLERANCE,
     activation: { at: 'match-start' },
     respawn: { kind: 'each', seconds: RESPAWN },
-    canLevel: true, // DEC-165: tower guards level
+    canLevel: true, // DEC-165: the Stronghold's guards level as tower guards do
   },
   ...CAMP_PLANS,
   // The outer capture points' mini-boss and its support mobs (18 §7.1, reference 04 "along with

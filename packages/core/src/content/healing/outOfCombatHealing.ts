@@ -33,8 +33,8 @@ export const OUT_OF_COMBAT_HEALING: AuthoredOutOfCombatHealing = {
      */
     sovereign: {
       delaySeconds: 90,
-      // TUNE: provisional, DEC-432: DEC-188's flat rate for every Legend and mob. The mini-boss
-      // anchor (balancing.md, 5% per second) is not slow.
+      // TUNE: provisional, DEC-432, kept by DEC-455: DEC-188's flat rate for every Legend and mob.
+      // The mini-boss anchor (balancing.md, 5% per second) is not slow.
       healthFractionPerSecond: 0.02,
     },
   },

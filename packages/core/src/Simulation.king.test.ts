@@ -132,24 +132,31 @@ describe('the King (DEC-72)', () => {
     );
   });
 
-  it('is guarded by a Host of light, medium and heavy units posted round his throne', () => {
+  it('keeps the palace guards outside the palace and a second guard group in his throne room (DEC-454)', () => {
     const { state, throne } = setUp();
-    const posts: { mobId: string; home: Vec2; post: Vec2 }[] = [];
-    state.guards.forEach((post) => {
-      const home = state.entities.get(post.homeId);
-      if (home?.kind === 'stronghold' && post.team === 'light') {
-        posts.push({
-          mobId: post.mobId,
-          home: { x: post.homeX, y: post.homeY },
-          post: { x: post.postX, y: post.postY },
-        });
-      }
+    type Post = { mobId: string; home: Vec2; post: Vec2; homeRadius: number };
+    const palace: Post[] = [];
+    const throneRoom: Post[] = [];
+    state.guards.forEach((slot) => {
+      if (state.entities.get(slot.homeId)?.kind !== 'stronghold' || slot.team !== 'light') return;
+      const post = {
+        mobId: slot.mobId,
+        home: { x: slot.homeX, y: slot.homeY },
+        post: { x: slot.postX, y: slot.postY },
+        homeRadius: slot.homeRadius,
+      };
+      (slot.planId === 'stronghold-throne-room' ? throneRoom : palace).push(post);
     });
 
-    expect(new Set(posts.map(({ mobId }) => mobId))).toEqual(
-      new Set(['light-guard', 'medium-guard', 'heavy-guard']),
+    expect(new Set(palace.map(({ mobId }) => mobId))).toEqual(
+      new Set(['light-guard', 'heavy-guard']),
     );
-    for (const { home, post } of posts) {
+    for (const { home, post, homeRadius } of palace) {
+      expect(gap(home, throne)).toBeGreaterThan(GUARD_LEASH.throneRoom);
+      expect(gap(post, home)).toBeGreaterThanOrEqual(homeRadius);
+    }
+    expect(new Set(throneRoom.map(({ mobId }) => mobId))).toEqual(new Set(['medium-guard']));
+    for (const { home, post } of throneRoom) {
       expect(gap(home, throne)).toBe(0);
       expect(gap(post, throne)).toBeLessThanOrEqual(GUARD_LEASH.throneRoom);
     }

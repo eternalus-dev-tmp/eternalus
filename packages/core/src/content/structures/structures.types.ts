@@ -105,6 +105,12 @@ export type GuardPostAnchor = 'home' | 'sovereign';
 /** The fields of a guard plan that are the same as authored and as loaded. */
 type GuardPlanBase = {
   readonly table: readonly GuardTableEntry[];
+  /**
+   * The definition id of the structure or zone whose guards this plan places; the plan's own key
+   * when left out. A home can have more than one plan (DEC-454: the Stronghold's palace guards and
+   * its throne-room Host).
+   */
+  readonly home?: string;
   /** What the posts stand around and the leash is measured from; `home` when left out. */
   readonly anchor?: GuardPostAnchor;
   /** How far past the anchor's edge a guard may chase ("don't leave the tower's perimeter"). */

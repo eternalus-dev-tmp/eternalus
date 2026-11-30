@@ -38,8 +38,15 @@ const timingOf = (config: GameConfig) => ({
 });
 
 describe('GuardRoster', () => {
-  /** `sovereignOffset`: a light Monarch this far from the light Stronghold's centre, before layout. */
-  const guarded = (overrides: DeepPartial<GameConfig> = {}, sovereignOffset?: Vec2) => {
+  /**
+   * `sovereignOffset`: a light Monarch this far from the light Stronghold's centre, before layout.
+   * `plans`: the loaded guard plans; the shipped set by default.
+   */
+  const guarded = (
+    overrides: DeepPartial<GameConfig> = {},
+    sovereignOffset?: Vec2,
+    plans = GUARD_PLANS,
+  ) => {
     const config = createDefaultGameConfig({
       match: { countdownSeconds: 6000 },
       ...overrides,
@@ -58,7 +65,7 @@ describe('GuardRoster', () => {
     const roster = new GuardRoster(
       factory,
       factory.definitions,
-      GUARD_PLANS,
+      plans,
       {},
       CHECKPOINT_DEFENDER_LIMIT,
     );
@@ -90,7 +97,7 @@ describe('GuardRoster', () => {
     expect(guardsOf('spawner-tower', 'light').every((id) => id !== null)).toBe(true);
     state.guards.forEach((post) => {
       const gap = Math.hypot(post.postX - post.homeX, post.postY - post.homeY);
-      const plan = GUARD_PLANS[state.entities.get(post.homeId)?.definitionId ?? ''];
+      const plan = GUARD_PLANS[post.planId ?? ''];
       expect(gap).toBeCloseTo(post.homeRadius + (plan?.postGap ?? Number.NaN));
     });
   });
@@ -166,7 +173,7 @@ describe('GuardRoster', () => {
     expect(guardsOf('stronghold', 'light').filter((id) => id !== null)).toHaveLength(8);
   });
 
-  it("rings the Stronghold's Host around its team's Sovereign, leashed to the throne room (DEC-72)", () => {
+  it("posts the Stronghold's palace guards round the palace and its throne-room Host round its team's Sovereign (DEC-454)", () => {
     const { state, step } = guarded({}, { x: -20, y: 0 });
     step();
     const throne = { x: Number.NaN, y: Number.NaN };
@@ -174,31 +181,87 @@ describe('GuardRoster', () => {
       if (entity.family === 'sovereign')
         Object.assign(throne, entity.getComponent(Transform).position);
     });
-    const posts: { team: string; mobId: string; home: Vec2; radius: number; leash: number }[] = [];
+    const ids = new Set<string>();
+    const posts: (GuardSlot & { gap: number })[] = [];
     state.guards.forEach((post) => {
       if (state.entities.get(post.homeId)?.kind !== 'stronghold') return;
-      const gap = Math.hypot(post.postX - post.homeX, post.postY - post.homeY);
-      expect(gap).toBeLessThanOrEqual(post.homeRadius + post.leashRadius);
-      posts.push({
-        team: post.team,
-        mobId: post.mobId,
-        home: { x: post.homeX, y: post.homeY },
-        radius: post.homeRadius,
-        leash: post.leashRadius,
-      });
+      ids.add(post.id);
+      posts.push({ ...post, gap: Math.hypot(post.postX - post.homeX, post.postY - post.homeY) });
     });
-    const light = posts.filter(({ team }) => team === 'light');
-    expect(new Set(light.map(({ mobId }) => mobId))).toEqual(
-      new Set(['light-guard', 'medium-guard', 'heavy-guard']),
+    const of = (team: string, planId: string) =>
+      posts.filter((post) => post.team === team && post.planId === planId);
+    const palace = of('light', 'stronghold');
+    const throneRoom = of('light', 'stronghold-throne-room');
+
+    expect(ids.size).toBe(posts.length);
+    expect(palace.map(({ mobId }) => mobId).sort()).toEqual(
+      GUARD_PLANS.stronghold?.table
+        .flatMap(({ mobId, count }) => Array.from({ length: count }, () => mobId))
+        .sort(),
     );
-    expect(light.every(({ home }) => home.x === throne.x && home.y === throne.y)).toBe(true);
-    expect(
-      light.every(({ radius, leash }) => radius === 0 && leash === GUARD_LEASH.throneRoom),
-    ).toBe(true);
-    // The dark team has no Sovereign here: its Host rings its Stronghold instead.
-    expect(posts.filter(({ team }) => team === 'dark').every(({ radius }) => radius > 0)).toBe(
-      true,
+    expect(throneRoom.map(({ mobId }) => mobId).sort()).toEqual(
+      GUARD_PLANS['stronghold-throne-room']?.table
+        .flatMap(({ mobId, count }) => Array.from({ length: count }, () => mobId))
+        .sort(),
     );
+    // The palace guards ring the palace's edge, leashed as a tower's guards.
+    for (const post of palace) {
+      expect(post.homeRadius).toBeGreaterThan(0);
+      expect(post.leashRadius).toBe(GUARD_LEASH.tower);
+      expect(post.gap).toBeCloseTo(post.homeRadius + GUARD_LEASH.postGap);
+    }
+    // The throne-room Host rings the throne point, leashed to the throne room.
+    for (const post of throneRoom) {
+      expect({ x: post.homeX, y: post.homeY }).toEqual(throne);
+      expect(post.homeRadius).toBe(0);
+      expect(post.leashRadius).toBe(GUARD_LEASH.throneRoom);
+      expect(post.gap).toBeLessThanOrEqual(GUARD_LEASH.throneRoom);
+    }
+    // The dark team has no Sovereign here: its throne-room Host rings its Stronghold instead.
+    const darkHost = of('dark', 'stronghold-throne-room');
+    expect(darkHost.length).toBe(throneRoom.length);
+    expect(darkHost.every(({ homeRadius }) => homeRadius > 0)).toBe(true);
+  });
+
+  it("respawns each post by its own plan's rule when a home has two plans (DEC-454)", () => {
+    const throneRoom = GUARD_PLANS['stronghold-throne-room'];
+    if (throneRoom === undefined) throw new Error('No throne-room plan.');
+    const { state, step } = guarded(
+      {},
+      { x: -20, y: 0 },
+      {
+        ...GUARD_PLANS,
+        'stronghold-throne-room': { ...throneRoom, respawn: { kind: 'never' } },
+      },
+    );
+    step();
+    const firstOf = (planId: string): string | null => {
+      let id: string | null = null;
+      state.guards.forEach((post) => {
+        if (id === null && post.team === 'light' && post.planId === planId) id = post.id;
+      });
+      return id;
+    };
+    const guardOn = (postId: string | null): string | null => {
+      let guardId: string | null = null;
+      state.guards.forEach((post) => {
+        if (post.id === postId) guardId = post.guardId;
+      });
+      return guardId;
+    };
+    const palacePost = firstOf('stronghold');
+    const thronePost = firstOf('stronghold-throne-room');
+    for (const postId of [palacePost, thronePost]) {
+      const guardId = guardOn(postId);
+      if (guardId === null) throw new Error(`Post ${String(postId)} holds no guard.`);
+      state.entities.get(guardId)?.getComponent(Health).applyDamage(1e6);
+    }
+    for (let tick = 0; tick <= 121 * TICK_RATE; tick += 1) {
+      step();
+    }
+
+    expect(guardOn(palacePost)).not.toBeNull();
+    expect(guardOn(thronePost)).toBeNull();
   });
 
   it('hashes a guard post change: filling and vacating a post each change the hash', () => {

@@ -15,7 +15,8 @@ export const MONARCH_PROFILE = {
   // 2.8 m/s / 30 ≈ 0.84 m (as the guards' leash tolerance, DEC-181).
   roomMargin: 1,
   arrivalRadius: 0.5, // TUNE: provisional, DEC-432
-  snipePatienceSeconds: 3, // TUNE: provisional, DEC-432: "keep hitting it" read as 3 s
+  // TUNE: provisional, DEC-432, kept by DEC-455: "keep hitting it" read as 3 s
+  snipePatienceSeconds: 3,
   snipe: {
     id: 'monarch-snipe',
     effect: 'line',
@@ -25,9 +26,10 @@ export const MONARCH_PROFILE = {
     width: 1.5,
     range: 30, // TUNE: snipes an attacker within the beam's length
     damage: MONARCH.attack.damage, // TUNE: DEC-74, its hit: the mini-boss anchor in balancing.md
-    telegraphSeconds: 1, // TUNE: provisional, DEC-432: as the Greater Boss's beam
+    telegraphSeconds: 1, // TUNE: provisional, DEC-432, kept by DEC-455: as the Greater Boss's beam
     recoverSeconds: 1, // TUNE: provisional, DEC-432: as the Greater Boss's beam
-    cooldownSeconds: 2.5, // TUNE: provisional, DEC-432: balancing.md's boss heavy-move interval
+    // TUNE: provisional, DEC-432, kept by DEC-455: balancing.md's boss heavy-move interval
+    cooldownSeconds: 2.5,
   },
 } as const satisfies SovereignProfileDefinition;
 

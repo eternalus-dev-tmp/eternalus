@@ -38,6 +38,8 @@ export type PostLayout = {
   /** The tick the posts are first filled, or `null`: not until `GuardRoster.activate`. */
   readonly firstTick: number | null;
   readonly canLevel: boolean;
+  /** The home's guard plan these posts belong to, by its key; absent for checkpoint defenders. */
+  readonly planId?: string;
   /** The checkpoint whose defenders hold these posts; absent for the home's own guard plan. */
   readonly checkpoint?: number;
   /** The posts' id prefix; the home's id by default. */

@@ -4006,6 +4006,15 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
 
 ## Done
 
+- 2026-11-30 — **Your answers HC-Q152 and HC-Q153: the palace guards stay outside, a second
+  group guards the throne room, and the King numbers stand (DEC-454, DEC-455)** (`feat/king`, PR
+  #178): the palace guards (6 light, 2 heavy) stand round the palace again. A second group, the 2
+  medium guards, stands in the throne room round the King (HC-Q152 B). The King numbers stay as
+  built, marked for tuning (HC-Q153 A). Correction: the card said "throne room 10 m across". The
+  room reaches 10 m from the throne point, so it is 20 m across. Still open: owner card HC-Q157
+  (Owner Calls v113) asks how many light and heavy guards stand in the throne room. Decisions:
+  DEC-454, DEC-455.
+
 - 2026-11-27 — **Your answers HC-Q140 to HC-Q144: the King fights, shows a shield, is drawn in the
   game and spawns first (DEC-432 to DEC-435)** (`feat/king`, PR #178): the King swings at enemies
   and neutrals in his throne room and walks back to his throne. His guard, his long-range shot at
