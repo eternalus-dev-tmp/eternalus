@@ -7,6 +7,7 @@ import { createDefaultCommandHandlers } from '../commands/defaultCommandHandlers
 import { Abilities } from '../components/Abilities';
 import { Aether } from '../components/Aether';
 import { Health } from '../components/Health';
+import { Jump } from '../components/Jump';
 import { StatusEffects } from '../components/StatusEffects';
 import type { AbilityKit, AbilitySlot } from '../content/abilities/AbilityDefinition.types';
 import { loadAbilities } from '../content/abilities/loadAbilities';
@@ -109,6 +110,23 @@ describe('CastValidator through the cast-ability command', () => {
     expect(caster.getComponent(Aether).current).toBe(caster.getComponent(Aether).max);
 
     state.match.holdIdle(false);
+    cast('ability-1');
+    expect(rejected).toEqual(['cannot-cast']);
+    expect(runtime('ability-1')?.pendingCast).toEqual(AIM_EAST);
+  });
+
+  it('rejects a cast in the air as cannot-cast and spends nothing; a landed Legend casts (DEC-420 (4))', () => {
+    const { caster, cast, rejected, runtime } = setUp();
+    const jump = caster.getComponent(Jump);
+    jump.takeOff({ x: 0, y: 0 });
+
+    cast('ability-1');
+    expect(rejected).toEqual(['cannot-cast']);
+    expect(runtime('ability-1')?.pendingCast).toBeNull();
+    expect(runtime('ability-1')?.cooldownUntilTick).toBe(0);
+    expect(caster.getComponent(Aether).current).toBe(caster.getComponent(Aether).max);
+
+    jump.land();
     cast('ability-1');
     expect(rejected).toEqual(['cannot-cast']);
     expect(runtime('ability-1')?.pendingCast).toEqual(AIM_EAST);

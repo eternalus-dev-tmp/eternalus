@@ -2,6 +2,7 @@ import { Abilities } from '../components/Abilities';
 import type { Aim } from '../components/AbilitySlotRuntime.types';
 import { Aether } from '../components/Aether';
 import { Health } from '../components/Health';
+import { Jump } from '../components/Jump';
 import { StatusEffects } from '../components/StatusEffects';
 import type {
   AbilityRejectReason,
@@ -20,9 +21,10 @@ import type { CastRejectReason } from './CastValidator.types';
  * asks again before the cast runs (ADR 0026 decision 2).
  * The checks, in order (the first that fails is the reason): the caster exists and is alive, the
  * slot holds an ability, the ability is built (`unavailable`), no other cast of the caster waits
- * (`casting`), the match does not hold units idle and no status forbids casting (`cannot-cast`:
- * the countdown is a freeze, DEC-88), the cooldown is over, an ultimate's meter is full
- * (`not-charged`), the aether covers the price, the aim suits the ability's targeting (its
+ * (`casting`), the match does not hold units idle, no status forbids casting and the caster is
+ * not in the air (`cannot-cast`: the countdown is a freeze, DEC-88; a Legend casts no ability in
+ * the air, DEC-420 (4); a basic attack does not come here), the cooldown is over, an ultimate's
+ * meter is full (`not-charged`), the aether covers the price, the aim suits the ability's targeting (its
  * `CastTargeting` strategy: a directional cast needs a direction, `no-target`), then each
  * restriction in content order. `slotBlockedBy` runs the same checks without the aim's.
  * A refused cast spends nothing and starts no cooldown.
@@ -101,9 +103,11 @@ export class CastValidator implements SlotReadiness {
     if (abilities.hasPendingCast) {
       return 'casting';
     }
+    // DEC-420 (4): a Legend attacks in the air but casts no ability in the air.
     if (
       state.match.isIdleHeld ||
-      caster.findComponent(StatusEffects)?.has('cannot-cast') === true
+      caster.findComponent(StatusEffects)?.has('cannot-cast') === true ||
+      caster.findComponent(Jump)?.isAirborne === true
     ) {
       return 'cannot-cast';
     }
