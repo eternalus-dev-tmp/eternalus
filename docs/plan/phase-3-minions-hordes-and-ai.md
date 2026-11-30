@@ -173,7 +173,10 @@ Owner: _ (sim lane A). Week 7. Depends on 3.3 and 3.5.
 - [ ] **`Boss` abstract + `MiniBoss` + `GreaterBoss`** with `BossController` (multi-move FSM
       from content: move list, cooldowns, zone restriction; fights anyone from either team).
       Owner: _. Test: a boss never leaves its zone; move selection is seeded-random and
-      replayable. Done when: a new boss is a definition with a move table.
+      replayable. Done when: a new boss is a definition with a move table, and one boss record
+      on it replaces the five boss-by-id lists (`INBOX.md` HC-B12, DEC-283 (2)):
+      `XP_SOURCES.teamKills`, `BOSS_MINION_DAMAGE_TAKEN`, `ZONE_LOCKING_MOBS` and the meter's
+      `bossDamagePerPercent` and `bossKill`.
 - [ ] **Corner boss into the `Boss` family** (DEC-236): the corner camp's `corner-boss` moves
       from its interim `GuardController` stand-in (a `heavy-mob` guard) to the `Boss` family with
       `BossController`. Owner: _. Done when: no guard plan posts a boss, and the boss reaches an

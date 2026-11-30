@@ -6,7 +6,10 @@ import {
   type Snapshot,
 } from '@eternalus/core';
 
+import type { CastMode } from '../bridge/slices/settingsSlice';
 import { isDead } from '../bridge/selectors/isDead';
+import { AbilityCasts } from './AbilityCasts';
+import { AimTargeting } from './AimTargeting';
 import { BuildingRoofs } from './BuildingRoofs';
 import { CathedralCutscene } from './CathedralCutscene';
 import { CUTSCENE } from './CathedralCutscene.constants';
@@ -32,9 +35,11 @@ import { MatchCamera } from './MatchCamera';
 import { MatchViewControls } from './MatchViewControls';
 import type { PlayerActions } from './PlayerActions';
 import { PlayerCommands } from './PlayerCommands';
+import { createDefaultStatusCueRegistry } from './views/defaultStatusCueRegistry';
 import { LegendSprites } from './LegendSprites';
 import { createDefaultViewRegistry } from './views/defaultViewRegistry';
 import { EntityLayer } from './views/EntityLayer';
+import { AimOverlayView } from './views/AimOverlayView';
 import { EruptionView } from './views/EruptionView';
 import { LegendBodyLayer } from './views/LegendBodyLayer';
 import { MapView } from './views/MapView';
@@ -91,6 +96,15 @@ export class Match implements LoopTarget {
 
   private readonly commands: PlayerActions;
 
+  /** The ability keys and the aim-then-click selection (`aiming-slot` goes out when it changes). */
+  private readonly casts: AbilityCasts;
+
+  /** The range overlay of the ability selected for aiming, drawn over the units. */
+  private readonly aimOverlay = new AimOverlayView();
+
+  /** What the range overlay shows each frame, with the simulation's dash reach. */
+  private readonly aiming: AimTargeting;
+
   private readonly bridge: MatchBridge;
 
   private previous: Snapshot | null = null;
@@ -117,12 +131,15 @@ export class Match implements LoopTarget {
     this.current = simulation.snapshot();
     this.legendSprites = new LegendSprites(deps);
     this.healthBars = new HealthBarVisibility(simulation);
+    this.healthBars.observe(this.current, this.playerId);
     this.bodies = new LegendBodies(simulation);
+    this.bodies.observe(this.current);
     this.damageBadges = new DamageBadges(
       simulation,
       () => deps.settings?.()?.hud.shouldShowEveryHit ?? false,
       tickRate,
     );
+    this.damageBadges.observe(this.current, this.playerId);
     this.badgeLayer = new DamageBadgeLayer(
       () => this.damageBadges.badges,
       () => deps.isReducedMotion?.() ?? false,
@@ -137,37 +154,48 @@ export class Match implements LoopTarget {
         ),
       );
     }, this.legendSprites.view);
-    this.entities = new EntityLayer(views, isDead, this.healthBars.healthBarOf);
+    this.entities = new EntityLayer(
+      views,
+      createDefaultStatusCueRegistry(),
+      isDead,
+      this.healthBars.healthBarOf,
+    );
     this.camera = new MatchCamera(camera, map);
+    this.casts = new AbilityCasts(
+      simulation,
+      (slot) => {
+        bridge.bus.emit('aiming-slot', { slot });
+      },
+      {
+        usesAim: (slot) => this.aiming.usesAim(this.current, slot),
+        legendAt: () => {
+          const at = this.playerEntity()?.transform ?? null;
+          return at === null ? null : { x: at.x, y: at.y };
+        },
+      },
+    );
     this.cutscene = new CathedralCutscene(simulation, tickRate);
     this.commands =
       deps.remote?.createActions(this.camera) ??
-      new PlayerCommands(input, simulation, this.camera, mapObjects, views);
+      new PlayerCommands(input, simulation, this.camera, mapObjects, views, this.casts);
     const { scenery, buildings } = presentation;
     this.roofs = new BuildingRoofs(buildings);
     const { hidden: hiddenRoofs } = this.roofs;
     const shown = (): WorldRect => this.camera.visibleArea();
     this.objects = new WorldObjectsView(mapObjects, hiddenRoofs, shown);
-    const { isDestroyed } = this.objects;
+    const { isFallen } = this.objects;
+    this.aiming = new AimTargeting(deps.abilities, this.playerId, deps.dashReach);
     const { isRetired } = this.retired;
     this.atmosphere = new BiomeAtmosphereView(scenery, shown);
     const featureSizes = { 'corner-camp': 2 * CORNER_CAMP_RING.radius } as const;
     const scene = new SceneView([
-      new MapView(
-        map,
-        scenery,
-        hiddenRoofs,
-        shown,
-        buildings,
-        isDestroyed,
-        isRetired,
-        featureSizes,
-      ),
-      new SceneryView(scenery, 'detail', hiddenRoofs, shown, isDestroyed),
+      new MapView(map, scenery, hiddenRoofs, shown, buildings, isFallen, isRetired, featureSizes),
+      new SceneryView(scenery, 'detail', hiddenRoofs, shown, isFallen),
       this.objects,
       new LegendBodyLayer(this.bodies.bodies),
       this.entities,
       this.atmosphere,
+      this.aimOverlay,
       new EruptionView(() => this.cutscene.burst()),
       this.badgeLayer,
     ]);
@@ -188,10 +216,7 @@ export class Match implements LoopTarget {
         this.camera.playerMoved();
       },
     });
-    this.healthBars.observe(this.current, this.playerId);
-    this.damageBadges.observe(this.current, this.playerId);
     this.retired.observe(this.current);
-    this.bodies.observe(this.current);
     this.bridge = new MatchBridge({
       ...bridge,
       tickRate,
@@ -256,10 +281,21 @@ export class Match implements LoopTarget {
    */
   public setPaused(isPaused: boolean): void {
     if (isPaused) {
+      this.casts.cancel();
       this.loop.stop();
     } else {
       this.loop.start();
     }
+  }
+
+  /** Sets how the ability keys cast (the `gameplay.castMode` setting). */
+  public setCastMode(mode: CastMode): void {
+    this.casts.setCastMode(mode);
+  }
+
+  /** Drops the ability selected for aiming (Esc, `cancel-aim`). */
+  public cancelAim(): void {
+    this.casts.cancel();
   }
 
   /** Sets the drawing area in device pixels; call on mount and on every resize. */
@@ -327,6 +363,14 @@ export class Match implements LoopTarget {
       this.livingPlayerAt(),
       (this.current.tick + alpha) / this.deps.tickRate,
       this.camera.isPlayerFollowing,
+    );
+    this.aimOverlay.show(
+      this.aiming.targetOf(
+        this.current,
+        this.casts.aimingSlot,
+        this.casts.aimPoint,
+        this.entities.drawnAt(this.playerId),
+      ),
     );
     scene.draw(renderer);
     miniMap.draw(renderer, this.camera.screenWidth, this.camera.screenHeight);

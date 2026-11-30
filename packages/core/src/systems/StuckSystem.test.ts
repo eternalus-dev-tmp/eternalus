@@ -13,6 +13,7 @@ import { AStarPathfinder } from '../map/AStarPathfinder';
 import { LaneFlowFields } from '../map/LaneFlowFields';
 import { SpaceIndex } from '../physics/SpaceIndex';
 import { GameState } from '../state/GameState';
+import { ReachQuery } from '../state/ReachQuery';
 import { StateHasher } from '../state/StateHasher';
 import { matchWorldOf } from '../state/__fixtures__/matchWorld';
 import { MovementSystem } from './MovementSystem';
@@ -68,7 +69,7 @@ const riftChase = (systems: (state: GameState) => readonly System[]) => {
     new MovementSystem(),
     new SpaceSystem(space),
     ...systems(state),
-    new PathingSystem(STRATEGIES, FORMATIONS, HORDE_STEERING.slotArrivalRadius, {
+    new PathingSystem(STRATEGIES, FORMATIONS, HORDE_STEERING.slotArrivalRadius, new ReachQuery(), {
       flowFields: new LaneFlowFields(
         world.grid,
         BLOCKED_LANE_MAP,
@@ -91,13 +92,13 @@ const riftChase = (systems: (state: GameState) => readonly System[]) => {
     target,
     run,
     detours: () => detours,
-    isInReach: () => state.entities.isInReach(chaser.id, target.id),
+    isInReach: () => new ReachQuery().isInReach(state.entities, chaser.id, target.id),
   };
 };
 
 describe('StuckSystem', () => {
   it('sends a chase held in front of terrain round it along A* to its target (DEC-193)', () => {
-    const chase = riftChase(() => [new StuckSystem(RULE)]);
+    const chase = riftChase(() => [new StuckSystem(RULE, new ReachQuery())]);
 
     chase.run(TICKS);
 
@@ -140,7 +141,7 @@ describe('StuckSystem', () => {
         canLevel: false,
       });
       chase.state.guards.fill(0, chase.chaser.id);
-      const system = new StuckSystem(RULE);
+      const system = new StuckSystem(RULE, new ReachQuery());
       let seen = 0;
       // It stands still in front of the rift: stuck once the window has passed.
       for (let tick = 0; tick <= 3 * config.tickRate; tick += 1) {
@@ -154,7 +155,7 @@ describe('StuckSystem', () => {
   );
 
   it('drops its watch once the unit has no target, and watches no unit without a brain', () => {
-    const chase = riftChase(() => [new StuckSystem(RULE)]);
+    const chase = riftChase(() => [new StuckSystem(RULE, new ReachQuery())]);
     chase.run(1);
     expect(chase.chaser.hasComponent(ChaseWatch)).toBe(true);
     expect(chase.target.hasComponent(ChaseWatch)).toBe(false);
@@ -167,7 +168,7 @@ describe('StuckSystem', () => {
 
   it('judges the chase of a new target by the gap to it, not to the old detour waypoint', () => {
     const chase = riftChase(() => []);
-    const system = new StuckSystem(RULE);
+    const system = new StuckSystem(RULE, new ReachQuery());
     const window = STUCK_DETECTION.windowSeconds * config.tickRate;
     const tick = () => {
       system.update({ state: chase.state, logger });
@@ -202,8 +203,8 @@ describe('StuckSystem', () => {
     const grid = chase.state.world?.grid;
     if (grid === undefined) throw new Error('The rift chase has no nav grid.');
     // A wall across the open lane between the chaser (moved to (12, 20)) and its target (moved to
-    // (40, 20)), west of the rift. It blocks nav rows y 10..30, so the 5 m grid keeps two open rows
-    // above it and two below it (a footprint blocks every cell it overlaps).
+    // (40, 20)), west of the rift. It blocks nav rows y 10..30, so the 2.5 m grid keeps four open
+    // rows above it and four below it (a footprint blocks every cell it overlaps).
     const wall = [
       { x: 24, y: 10 },
       { x: 28, y: 10 },
@@ -213,7 +214,7 @@ describe('StuckSystem', () => {
     grid.stampFootprint(wall);
     chase.chaser.getComponent(Transform).moveBy({ x: -28, y: 0 });
     chase.target.getComponent(Transform).moveBy({ x: -40, y: 0 });
-    const system = new StuckSystem(RULE);
+    const system = new StuckSystem(RULE, new ReachQuery());
     const window = STUCK_DETECTION.windowSeconds * config.tickRate;
     const tick = () => {
       system.update({ state: chase.state, logger });
@@ -234,9 +235,40 @@ describe('StuckSystem', () => {
     expect(watch.waypoint).toBeNull();
   });
 
+  it('sends a stuck unit in a pocket the nav grid closed round it out of the pocket first (DEC-436)', () => {
+    const chase = riftChase(() => []);
+    const grid = chase.state.world?.grid;
+    if (grid === undefined) throw new Error('The rift chase has no nav grid.');
+    // Four thin walls round the chaser at (40, 20), x 36..44 and y 16..24. The grid blocks every
+    // cell a wall touches, so the 2 x 2 cells inside are a pocket with no way out on the grid.
+    const walls = [
+      [36, 16, 36.5, 24],
+      [43.5, 16, 44, 24],
+      [36, 16, 44, 16.5],
+      [36, 23.5, 44, 24],
+    ].map(([left = 0, top = 0, right = 0, bottom = 0]) => [
+      { x: left, y: top },
+      { x: right, y: top },
+      { x: right, y: bottom },
+      { x: left, y: bottom },
+    ]);
+    for (const wall of walls) grid.stampFootprint(wall);
+    const system = new StuckSystem(RULE, new ReachQuery());
+    const window = STUCK_DETECTION.windowSeconds * config.tickRate;
+    // It stands still in the pocket: stuck once the window has passed.
+    for (let step = 0; step <= window; step += 1) {
+      system.update({ state: chase.state, logger });
+      chase.state.advanceTick();
+    }
+
+    const way = chase.chaser.getComponent(ChaseWatch).waypoint;
+    // The nearest open cell outside the walls, on the target's side: (46.25, 21.25).
+    expect(way).toEqual({ x: 46.25, y: 21.25 });
+  });
+
   it('is deterministic: the same chase hashes the same at every second, detours included', () => {
     const hashes = () => {
-      const chase = riftChase(() => [new StuckSystem(RULE)]);
+      const chase = riftChase(() => [new StuckSystem(RULE, new ReachQuery())]);
       const hasher = new StateHasher();
       const seen: number[] = [];
       for (let second = 0; second < 30; second += 1) {
@@ -263,7 +295,7 @@ describe('StuckSystem', () => {
       return unit;
     });
     const chasers = [chase.chaser, ...others];
-    const system = new StuckSystem({ ...RULE, maxPlansPerTick: 1 });
+    const system = new StuckSystem({ ...RULE, maxPlansPerTick: 1 }, new ReachQuery());
     const window = STUCK_DETECTION.windowSeconds * config.tickRate;
     const detouring: number[] = [];
     const due: number[] = [];

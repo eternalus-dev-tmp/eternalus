@@ -1,3 +1,6 @@
+import type { MapFeatureKind } from './maps.types';
+import type { MapObjectTraits } from './mapObjects.types';
+
 /** Stand-in artwork approved by DEC-238; no new gameplay rules. */
 /** Visual materials only: camp allegiance, weights and spawning stay in their existing content. */
 export const CAMP_MATERIALS = {
@@ -37,6 +40,25 @@ export const LANE_CAMP_THEMES = ['heavy', 'medium', 'light'] as const;
 /** Set the lane shrine behind its anchor, leaving the approach across its front steps clear. */
 // TUNE: Visual offset only; fort collision stays in MapFortificationBuilder (DEC-238).
 export const LANE_SHRINE_OFFSET_Y = -14;
+
+/**
+ * The fire at the centre of each camp, forest and corner (DEC-386 (2), DEC-428): a square of
+ * stones that units cannot walk through, with the fire inside. What it does to a shot is in
+ * `CAMP_FIRE_TRAITS`. Side lengths in sketch units, as first drawn (`b013fdc1`).
+ */
+// TUNE: Stand-in sizes from the first camp fire drawing (b013fdc1); no reference value (DEC-238 stand-in art).
+export const CAMP_FIRE_SIZES = { stones: 8, fire: 4 } as const;
+
+/**
+ * What a camp's fire does to a shot, by camp kind; a camp kind that is a key here gets a fire.
+ * Shots fly over every fire (DEC-386 (2)). A forest camp's fire lights an arrow that crosses it
+ * (DEC-409 (1)). A corner camp's fire sits on its stone altar: the altar stops arrows, and the
+ * fire lights none (HC-Q139 A, DEC-428).
+ */
+export const CAMP_FIRE_TRAITS: Readonly<Partial<Record<MapFeatureKind, MapObjectTraits>>> = {
+  camp: { canShotsCross: true, canLightShots: true },
+  'corner-camp': { canShotsCross: true },
+};
 
 /** Faction-readable crystals; all corner shrines use the same orange objective gem. */
 export const CAMP_CRYSTALS = {

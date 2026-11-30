@@ -26,15 +26,26 @@ const unit: EntitySnapshot = {
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 };
 
 /** The colours `HealthBarView` fills for `entity`, in drawing order. */
 const fills = (entity: EntitySnapshot): unknown[] => {
   const renderer = new RecordingRenderer();
   new HealthBarView().draw(
-    { entity, position: { x: 0, y: 0 }, facing: EAST, isFocused: false, frameTick: 0, time: 0 },
+    {
+      entity,
+      position: { x: 0, y: 0 },
+      facing: EAST,
+      tick: 0,
+      isFocused: false,
+      frameTick: 0,
+      time: 0,
+    },
     'enemy',
     renderer,
   );
@@ -55,6 +66,7 @@ describe('HealthBarView', () => {
         entity: foe,
         position: { x: 10, y: 20 },
         facing: EAST,
+        tick: 0,
         isFocused: false,
         frameTick: 0,
         time: 0,
@@ -83,6 +95,7 @@ describe('HealthBarView', () => {
         entity: unit,
         position: { x: 10, y: 20 },
         facing: EAST,
+        tick: 0,
         isFocused: false,
         frameTick: 0,
         time: 0,

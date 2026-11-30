@@ -1,6 +1,6 @@
 import type { Vec2 } from '../utils/geometry.types';
 import type { MutableVec2 } from '../utils/vec2.types';
-import type { AStarLimits } from './AStarPathfinder.types';
+import type { AStarLimits, RouteOutcome } from './AStarPathfinder.types';
 import { CellHeap } from './CellHeap';
 import { CourtExitField } from './CourtExitField';
 import type { ExitWay } from './CourtExitField.types';
@@ -93,16 +93,39 @@ export class AStarPathfinder {
    * whether there is a way. The goal itself when the straight line to it is clear.
    */
   public waypoint(start: Vec2, goal: Vec2, out: MutableVec2): boolean {
+    return this.route(start, goal, out) === 'found';
+  }
+
+  /** The body of `waypoint`; says why there is no way (`RouteOutcome`). */
+  private route(start: Vec2, goal: Vec2, out: MutableVec2): RouteOutcome {
     if (this.grid.isLineClear(start.x, start.y, goal.x, goal.y)) {
       out.x = goal.x;
       out.y = goal.y;
-      return true;
+      return 'found';
     }
     const startCell = this.openCellNear(start);
     const goalCell = this.openCellNear(goal);
-    if (startCell === -1 || goalCell === -1 || this.find(startCell, goalCell) === -1) {
-      return false;
-    }
+    if (startCell === -1 || goalCell === -1) return 'none';
+    if (this.find(startCell, goalCell) === -1) return this.heap.size === 0 ? 'sealed' : 'none';
+    this.pull(start, goal, goalCell, out);
+    return 'found';
+  }
+
+  /**
+   * As `waypoint`, for a stuck unit's detour (`StuckSystem`). When that search ran out of open
+   * ground (the cells it reached are all the walker's start can reach: a pocket the conservative
+   * raster closed round a real gap, DEC-227 (Q-A)), it searches again from the nearest open cell
+   * outside the pocket within `snapCells`, as from a start on blocked ground, and `out` is that
+   * cell. A search that ran out of budget still answers "no way".
+   */
+  public detourWaypoint(start: Vec2, goal: Vec2, out: MutableVec2): boolean {
+    const outcome = this.route(start, goal, out);
+    if (outcome !== 'sealed') return outcome === 'found';
+    const pocket = this.search;
+    // DEC-436: a stuck unit in a pocket the grid closed heads out of it first, then on round.
+    const exitCell = this.openCellNear(start, pocket);
+    const goalCell = this.openCellNear(goal);
+    if (exitCell === -1 || goalCell === -1 || this.find(exitCell, goalCell) === -1) return false;
     this.pull(start, goal, goalCell, out);
     return true;
   }
@@ -136,9 +159,10 @@ export class AStarPathfinder {
 
   /**
    * An open cell near `point`: the nearest on the first ring (by grid steps) that has one, within
-   * `snapCells`, lower index on a tie; -1 when there is none.
+   * `snapCells`, lower index on a tie, skipping the cells search `pocket` reached (`detourWaypoint`;
+   * -1 skips none); -1 when there is none.
    */
-  private openCellNear(point: Vec2): number {
+  private openCellNear(point: Vec2, pocket = -1): number {
     const cell = this.grid.cellAt(point);
     if (cell === null) {
       return -1;
@@ -152,7 +176,8 @@ export class AStarPathfinder {
           const isOnRing = Math.max(Math.abs(row - cell.row), Math.abs(col - cell.col)) === ring;
           const gap = (row - cell.row) ** 2 + (col - cell.col) ** 2;
           // Rows and columns ascend, so a strict comparison keeps the lower index on a tie.
-          if (isOnRing && gap < bestGap && this.isOpen(col, row)) {
+          const isOutside = this.stamp[row * cols + col] !== pocket;
+          if (isOnRing && gap < bestGap && this.isOpen(col, row) && isOutside) {
             best = row * cols + col;
             bestGap = gap;
           }

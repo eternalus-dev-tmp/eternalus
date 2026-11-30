@@ -4,7 +4,7 @@ description: One recipe per kind of addition, from a Legend class to a port and 
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-19
+last-reviewed: 2026-11-23
 tags: [architecture, recipes, extension-points, ocp, registries]
 paths:
   [
@@ -13,6 +13,7 @@ paths:
     'packages/core/src/commands/Command.types.ts',
     'packages/core/src/state/GameEvents.types.ts',
     'apps/client/src/game/views/defaultViewRegistry.ts',
+    'apps/client/src/game/views/defaultStatusCueRegistry.ts',
     'apps/client/src/game/views/SceneView.ts',
     'apps/client/src/game/input/keybindings.ts',
     'apps/client/src/bridge/store.ts',
@@ -61,7 +62,7 @@ R14 "new view" and R16 "new command".
 | -------------------------------------------------------------- | ----------------------------------------- | ------------- |
 | [`new-entity`](../../.claude/skills/new-entity/SKILL.md)       | R1–R7, R14                                | 04, 06, 07    |
 | [`new-content`](../../.claude/skills/new-content/SKILL.md)     | R2, R3, R6, R15, R26 (display names)      | 03 §10, 04 §5 |
-| [`new-ability`](../../.claude/skills/new-ability/SKILL.md)     | R8, R9, R10                               | 05            |
+| [`new-ability`](../../.claude/skills/new-ability/SKILL.md)     | R8, R9, R10, R27                          | 05            |
 | [`new-system`](../../.claude/skills/new-system/SKILL.md)       | R11, R12, R13, R16, R17, R18, R23         | 03, 04, 11    |
 | [`new-screen`](../../.claude/skills/new-screen/SKILL.md)       | R19, R20, R21, R24                        | 09, 13        |
 | [`pr-review`](../../.claude/skills/pr-review/SKILL.md)         | asks "what else changed?" of every recipe | checklists    |
@@ -95,14 +96,17 @@ R14 "new view" and R16 "new command".
   ADR 0018, its phase open in `INBOX.md` HC-Q17). The roster is content
   (`packages/core/src/content/legends/specs/`), and the MVP already ships each spec's display and
   setup part (`loadDisplayContent()`, DEC-49); this recipe adds the gameplay: stat
-  modifiers, ability overrides, a pick-up id and a skin the existing class consumes. Behaviour no
+  modifiers, ability overrides (`kit`), its passive (`passiveId`, one of the class's
+  `passiveOptions`, or `null` for the class's `defaultPassiveId`; DEC-330, DEC-361), a pick-up id and a skin the existing class consumes. Behaviour no
   strategy can express becomes a **sibling** kind under `Legend` (R1), never a fourth level.
 - **Files:** `core/content/legends/specs/<id>.ts` (`LegendSpecDefinition`; the folder is a
   `Recommendation:`) + a catalogue line. `Loadout.specId` already exists (05 §12);
   `Legend.attachComponents` applies the spec over the class definition.
 - **Registry line:** none: the catalogue line is the change.
 - **Tests:** `validateContent()` accepts an empty spec (the Phase 4.1 done-when); a spec changes
-  exactly the documented stat at spawn; a `LoadoutRule` rejects a spec of another class.
+  exactly the documented stat at spawn; a `LoadoutRule` rejects a spec of another class;
+  `KitInPoolRule`, `PassiveInOptionsRule` and `KnownAbilityRefsRule` reject a `kit` or
+  `passiveId` outside the class.
 - **Docs:** the backlog row moves into a phase doc; `01-classes-and-subclasses.md` status.
 - **Skill:** `new-content`, or `new-entity` for a sibling class · [04 §9](04-entity-architecture.md#9-sub-classes-and-specialisations-d11).
 
@@ -189,7 +193,7 @@ R14 "new view" and R16 "new command".
 - **Docs:** 07 §7; `../reference/game-design/04-objectives-capture-points-and-bosses.md`.
 - **Skill:** `new-entity` · [07 §7](07-structures-obstacles-and-destructibles.md#7-capture-points).
 
-## 3. Abilities, status effects and gear (R8–R10)
+## 3. Abilities, status effects and gear (R8–R10, R27)
 
 ### R8. Add an ability
 
@@ -198,13 +202,30 @@ R14 "new view" and R16 "new command".
   **rule** (not a new use of one) is needed.
 - **Files:** `core/content/abilities/<camelId>.ts` exporting `<SCREAMING_ID>` (`satisfies
 AbilityAuthoring`: `classId`, `slot`, `targeting`, `effects[]`, `varieties[]`, `restrictions[]`)
-  - `abilityCatalogue.ts` line; the `LegendDefinition` slot that names it. Only if needed:
-    `core/abilities/effects/<Kind>Effect.ts` or `restrictions/<Rule>Restriction.ts` + `.test.ts`.
+  - `abilityCatalogue.ts` line; for a passive, the class `passiveOptions` and the class
+    `defaultPassiveId` or the spec `passiveId` that names it (DEC-330, DEC-361); otherwise the
+    `LegendDefinition` slot that names it. Only if needed:
+    `core/abilities/effects/<Kind>Effect.ts` (an `AbilityEffect`: `validate`, `describe`,
+    `apply`), `shapes/<Kind>Shape.ts` (an `AreaShape`: `validate`, `overlaps`,
+    `overlapsPolygon`, `centreFor`) or `restrictions/<Rule>Restriction.ts`, each + `.test.ts`;
+    a new effect or shape kind also adds its spec type to the content union
+    (`AbilityDefinition.types.ts`), and a new shape kind one client painter
+    (`game/views/aimShapePainters.ts`, which does not compile without it).
 - **Registry line:** none for content; one `core/abilities/defaultAbilityRegistry.ts` line for a
-  new class (`registry.registerEffect(new <Kind>Effect());`).
-- **Tests:** `abilityCatalogue.test.ts` (`validateContent()`);
+  new class (`registry.registerEffect(new <Kind>Effect());` or
+  `registry.registerShape(new <Kind>Shape());`), which also injects the content the class reads
+  (the statuses a debuff names, the knock-back tuning).
+- **Loading:** no loader changes. `loadAbilities` knows no effect or shape kind: it checks the
+  ability's own fields and that every time is 0 or more, and turns every `<name>Seconds` field
+  of a step, at any depth, into `<name>Ticks`. The rest of a step is its strategy's to check:
+  `createDefaultAbilityRegistry` runs each step's and each shape's `validate` in
+  `AbilityRegistry.resolveAll`, at boot. The aim overlay's rows (`AbilityDisplay.steps`) come
+  from each strategy's `describe`, bound into core's `loadDisplayContent`.
+- **Tests:** `abilityCatalogue.test.ts` (`validateContent()`); the new class's `validate` and
+  `describe` in its own test, and `defaultAbilityRegistry.test.ts` for the boot failure;
   `core/abilities/scenarios/<id>.test.ts` drives a `Simulation`: cast, effects, cooldown and
-  aether accounting, `command-rejected` reasons.
+  aether accounting, `command-rejected` reasons. The litmus (`abilities/litmus.test.ts`)
+  authors a new kind as content through `loadAbilities` and casts it with one registry line.
 - **Docs:** `../reference/game-design/06-abilities-and-progression.md`; values in `balancing.md`.
 - **Skill:** `new-ability` · [05 §14](05-abilities-weapons-and-loadouts.md#14-abilityregistry-the-single-place-of-change), [05 §17](05-abilities-weapons-and-loadouts.md#17-recipes-and-mvp-status).
   Untouched: `AbilitySystem`, `applyCommand`, `AbilityBar` (it reads slots and `<KeyGlyph/>`).
@@ -219,6 +240,9 @@ AbilityAuthoring`: `classId`, `slot`, `targeting`, `effects[]`, `varieties[]`, `
   in `StatusEffectRuntime.reapply` (the one closed switch, 05 §8); a new **flag** or modifier
   **stat** is one union member read by the component that owns the stat. Producers apply it
   through the match's one `StatusEffectApplier` (DEC-41), never `StatusEffects` directly.
+- **Seen on the canvas (if it has a cue):** one `StatusCueView` in `client/game/views/` and one
+  `defaultStatusCueRegistry.ts` line ([08 §8](08-game-engine.md#8-render-pipeline)); the boot
+  check refuses a cue for a status core does not publish.
 - **Tests:** content validation (ids resolve); the table-driven stacking test if a mode was
   added; a scenario: apply, modifier table, `status-applied` / `status-expired`.
 - **Docs:** the status table in `../reference/suggestions/more-abilities.md` §7; reference 06.
@@ -233,13 +257,46 @@ AbilityAuthoring`: `classId`, `slot`, `targeting`, `effects[]`, `varieties[]`, `
   `strategy` and `onHit`, `damageMultipliers`, `allowedClasses`, `uniqueTo`) +
   `weaponCatalogue.ts` line. Artifact: `core/content/artifacts/<camelId>.ts` (an
   `AbilityDefinition` with `slot: 'gadget'`, modes as `varieties`) + `artifactCatalogue.ts` line
-  and the `LegendDefinition.allowedArtifactIds` entries.
+  and the `LegendDefinition.allowedArtifactIds` entries. A ranged weapon: the attack names
+  `projectile: { projectileId, falloff }` (a `ProjectileLaunch`); `KnownProjectileRule` checks that
+  `projectileId` is a projectile (R27). A melee weapon attack is `strategy: 'melee-sweep'` with
+  `arcDegrees` (above 0, at most 180; `loadWeapons` checks it); its `reach` is only the weapon's
+  part, because the class adds `LegendDefinition.meleeReach` (DEC-304, DEC-305).
 - **Registry line:** none; `defaultStrategyRegistry.ts` only for a new `AttackStrategy`.
 - **Tests:** content validation; the attack strategy test with `onHit`; the loadout fixtures
   (`WeaponAllowedRule`, `ArtifactClassRule`); an artifact cast through
   `cast-ability { slot: 'gadget-1' }`.
 - **Docs:** `../reference/game-design/07-weapons-and-artifacts.md`; `more-weapons.md`.
 - **Skill:** `new-ability` · [05 §10](05-abilities-weapons-and-loadouts.md#10-weapons), [05 §11](05-abilities-weapons-and-loadouts.md#11-artifacts-gadgets-z-and-c).
+
+### R27. Add a projectile or a projectile impact kind
+
+- **When:** a new shot (a weapon or ability fires something with its own speed, range or end
+  look), or a new thing a shot does where it lands (an impact kind, for example an ability's
+  shot). `ProjectileSystem` flies and sweeps every shot the same way; only the landing varies by
+  kind. A new weapon that fires an existing shot is R10 alone.
+- **Files:** a projectile: `core/content/projectiles/<camelId>.ts` (a `ProjectileDefinition`:
+  `footprintRadius`, `movementProfile`, `range`, `slowFrom`, `endDuration`) and its line in
+  `projectileCatalogue.ts`. A client ending look for it in
+  `apps/client/src/game/views/ProjectileView.constants.ts` (`PROJECTILE_ENDING_LOOKS`); the view
+  throws on an id with no entry. An impact kind: one entry in `ProjectileImpactDataByKind`
+  (`core/components/ProjectilePayload.types.ts`) and one class that implements
+  `ProjectileImpact<'<kind>'>` (`core/combat/ProjectileImpact.types.ts`): `core/combat/<Name>Impact.ts`
+  for a weapon-like impact, `core/abilities/<Name>Impact.ts` for an ability's. It gets its services
+  (ability registry, damage, statuses) by constructor. The payload holds plain data because
+  `entities/` may not import `combat/` or `abilities/`; the list of kinds is in `systems/` because
+  `combat/` may not import `abilities/`.
+- **Registry line:** a projectile: the `projectileCatalogue.ts` line. An impact kind: one key in
+  `core/systems/defaultProjectileImpacts.ts` (`createDefaultProjectileImpacts`, used by
+  `DefaultSystemPipeline` and the test helpers). A missing key does not compile. The dispatch is
+  `impacts[hit.impact.kind].land(state, hit)`, never a `switch`.
+- **Tests:** content validation (`KnownProjectileRule` accepts the id; `loadProjectiles` rules);
+  `ProjectileView.test.ts` fails when the looks' keys and core's projectile ids
+  (`DisplayContent.projectileIds`) differ; for an impact kind, the
+  class alone with a small `GameState`, and one `ProjectileSystem` scenario that lands a shot of
+  that kind; the determinism check, because `StateHasher` hashes the shot's payload.
+- **Docs:** 05 §10 (weapons and shots); 02 §9 (the registry row); 10 §7 if the flight changes.
+- **Skill:** `new-ability` · [05 §10](05-abilities-weapons-and-loadouts.md#10-weapons).
 
 ## 4. Systems, components and strategies (R11–R13)
 
@@ -615,6 +672,10 @@ HC-T1); R1's word for the locked class's id changes with that id's content renam
   `lockedClasses`), `content/teams/teamDisplayNames.ts` and `content/profile/profileDisplayName.ts`.
   The ids are unchanged; the client adds only the locked card's look
   (`game/content/classPresentation.ts`).
+- **A projectile or an impact kind** (R27, `feat/ranged-attacks`, 2026-11-21; DEC-314): built.
+  `ProjectileSystem` flies every shot and lands it through the `ProjectileImpact` of its kind;
+  `createDefaultProjectileImpacts` holds the kinds. The only kind today is `weapon`
+  (`WeaponImpact`); an ability's kind is later work.
 - **A8:** the renderer is created (`Canvas2dRenderer.fromCanvas`) in `game/createBrowserMatch.ts`,
   the match factory bound only by `main.tsx` (DEC-50); it is still the composition root, so the
   anti-recipe's intent holds.

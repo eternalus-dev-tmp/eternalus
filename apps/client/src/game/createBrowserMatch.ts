@@ -7,6 +7,7 @@ import {
 } from '@eternalus/core';
 
 import type { BridgeEventMap } from '../bridge/events';
+import { settingsSlice } from '../bridge/slices/settingsSlice';
 import type { TypedEventBus } from '../bridge/TypedEventBus';
 import type { MatchEvidence } from '../data/logging/ErrorReport.types';
 import type { LogSink } from '../data/logging/LogSink.types';
@@ -56,10 +57,10 @@ export type BrowserMatchDeps = {
   readonly isDeveloperMenuEnabled?: boolean;
   readonly bus: TypedEventBus<BridgeEventMap>;
   /**
-   * The player's bindings when the match starts (later changes arrive as `settings` events), and
-   * the current settings the match reads while it runs (the damage numbers, W5c).
+   * The player's bindings and cast mode when the match starts (later changes arrive as `settings`
+   * events), and the current settings the match reads while it runs (the damage numbers, W5c).
    */
-  readonly settings: Pick<SettingsController, 'bindings' | 'current'>;
+  readonly settings: Pick<SettingsController, 'bindings' | 'castMode' | 'current'>;
   /** The system's `prefers-reduced-motion` (13 §7), read each frame; `main.tsx` asks `matchMedia`. */
   readonly prefersReducedMotion: () => boolean;
   /** Stamps the match's log records (the engine clock; core never reads time). */
@@ -175,6 +176,9 @@ export function createBrowserMatch(deps: BrowserMatchDeps): MatchFactory {
         camera,
         input,
         logger,
+        abilities: request.abilities,
+        dashReach: (origin, direction, distance, radius) =>
+          simulation.dashReach(origin, direction, distance, radius),
         observer: request.observer,
         isDeveloperMenuEnabled: deps.isDeveloperMenuEnabled === true,
         ...matchSettingReaders(deps),
@@ -204,6 +208,7 @@ export function createBrowserMatch(deps: BrowserMatchDeps): MatchFactory {
       evidence: () => readEvidence(simulation, ring),
       currentTick: () => simulation.tick,
     });
+    match.setCastMode(settings.castMode ?? settingsSlice.getInitialState().gameplay.castMode);
     // A throw here has already been undone by the host (every listener, the match, the adapters).
     host.start();
     return host;

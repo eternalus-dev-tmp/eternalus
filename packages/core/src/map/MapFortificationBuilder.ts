@@ -118,7 +118,7 @@ export class MapFortificationBuilder extends MapDecorationBuilder {
    * belongs to the same object and is hidden when that piece falls.
    */
   private wall({ id, role, box: { x, y, width, height }, color, roof, partOf }: FortWall): void {
-    if (partOf !== undefined) this.beginObject(id, 'wall', partOf, role);
+    if (partOf !== undefined) this.beginObject(id, 'wall', { partOf, fortWall: role });
     this.blockRect(id, x, y, width, height, color);
     if (roof !== undefined) this.rect(`${id}-roof`, x + 3, y + 3, width - 6, height - 6, roof);
     if (partOf !== undefined) this.beginObject(partOf, 'fort');

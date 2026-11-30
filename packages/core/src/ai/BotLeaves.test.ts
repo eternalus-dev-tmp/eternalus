@@ -14,12 +14,17 @@ import { matchWorldOf } from '../state/__fixtures__/matchWorld';
 import { SeededRandom } from '../utils/SeededRandom';
 import type { BotTurn } from './BotLegendController.types';
 import { BotLeaves } from './BotLeaves';
+import { allReady } from '../state/__fixtures__/stubReadiness';
 import { NO_PATH } from './BotMovement.constants';
 import { Perception } from './perception/Perception';
+import { SHIPPED_LINE_OF_FIRE, SHIPPED_REACH } from '../state/__fixtures__/shippedLineOfFire';
 
 const leaves = new BotLeaves({
   difficulties: { normal: NORMAL_BOT },
   retreatTo: RETREAT_STRUCTURES,
+  readiness: allReady,
+  lineOfFire: SHIPPED_LINE_OF_FIRE,
+  reach: SHIPPED_REACH,
 });
 
 /** A pathfinder stub: past x 50 it leads via (60, 34), otherwise straight to the goal. */
@@ -30,6 +35,7 @@ const STUB_PATHS: PathQuery = {
     out.y = isBlocked ? 34 : goal.y;
     return true;
   },
+  detourWaypoint: (start, goal, out) => STUB_PATHS.waypoint(start, goal, out),
   exitWaypoint: () => false,
   // Blocked past x 50, except the line to the stub's own waypoint.
   isLineClear: (_start, end) => end.x <= 50 || (end.x === 60 && end.y === 34),
@@ -39,6 +45,7 @@ const STUB_PATHS: PathQuery = {
 /** A pathfinder stub that never finds a way. */
 const NO_WAY: PathQuery = {
   waypoint: () => false,
+  detourWaypoint: () => false,
   exitWaypoint: () => false,
   isLineClear: () => false,
   version: 0,
@@ -268,6 +275,7 @@ describe('BotLeaves.moveTo path cache (11 §6)', () => {
         calls.searches += 1;
         return STUB_PATHS.waypoint(start, goal, out);
       },
+      detourWaypoint: () => false,
       exitWaypoint: () => false,
       isLineClear: (start, end) => isClear && STUB_PATHS.isLineClear(start, end),
       version: 0,
@@ -303,6 +311,9 @@ describe('BotLeaves.moveTo path cache (11 §6)', () => {
     const fresh = new BotLeaves({
       difficulties: { normal: NORMAL_BOT },
       retreatTo: RETREAT_STRUCTURES,
+      readiness: allReady,
+      lineOfFire: SHIPPED_LINE_OF_FIRE,
+      reach: SHIPPED_REACH,
     });
     const second = decide(paths, { x: 42, y: 21 }, { x: 81, y: 20 }, first.next, fresh);
 

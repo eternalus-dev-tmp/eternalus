@@ -55,9 +55,24 @@ Owner: _ (sim lane A). Week 7. Follows [04-entity-architecture.md](../architectu
       as a `MovementStrategy` flag). Owner: _. Test: a Sentinel reaches `maxSpeed` after the
       content-defined number of ticks and then satisfies Phase 2's sprint-through rule. Done
       when: the sprint-through dummy flag from Phase 2 is replaced by the Sentinel definition.
-- [ ] **Class passives as content** (`TUNE`: Sentinel "Wrecking Run", Magus "Studious" (name
-      pending) and "Necromancy") applied through `StatusEffects`/modifiers. Owner: _. Test: each
+- [ ] **Class passives as content** (`TUNE`: Sentinel "Wrecking Run", Magus "Erudition" (was
+      "Studious", DEC-330) and "Necromancy") applied through `StatusEffects`/modifiers. Owner: _. Test: each
       passive changes the documented stat. Done when: passives are entries, not subclasses.
+      **Status (2026-11-22, branch `feat/class-passives`, PR 8; DEC-307):** Wrecking Run's movement
+      is built as content: the Sentinel's `movementProfile.momentum` (a turn slides and loses
+      speed, a head-on hit stops it, it builds along a wall; 10 §12). The box stays unticked: the
+      rest of Wrecking Run (stun and self damage at full speed, barging through objects and
+      walls), Studious and Necromancy wait for the owner's answers on the PR 8 cards (DEC-307:
+      numbers on a page first).
+      **Status (2026-11-23, branch `feat/magus-passives`, PR 8 part 2; DEC-330):** Erudition and
+      Necromancy are built: each is a passive ability whose `buff` step puts on a permanent status
+      (05 §18, "Magus passives"). The sub-class sets the passive (`LegendSpecDefinition.passiveId`:
+      Heretic Necromancy, Catalyst and Oracle Erudition). Tests: each spec holds its passive's
+      status after the first tick, and a Duel round reset puts it back on. The box stays unticked
+      for the rest of Wrecking Run (above).
+      **Status (2026-11-26):** all PR 8 cards are answered (DEC-330, DEC-367). Erudition and
+      Necromancy are built on `feat/magus-passives` (DEC-330 (5)); a Wrecking Run hits PR builds
+      W3, W4 and DEC-367 and updates the docs that DEC-367 names. Owner of the hits PR: _.
 - [ ] **`LegendSpecDefinition` extension point** (D11: sub-classes as data-driven
       specializations; MVP since ADR 0018: the specs ship as display and setup data, and the phase
       that builds their gameplay is open, `INBOX.md` HC-Q17). Owner: _. Test: an empty spec is
@@ -92,6 +107,28 @@ Owner: _ (sim lane B). Week 7. Follows
       simple"). Owner: _. Test: a restriction added in content blocks a cast with a reason. Done
       when: no restriction is code.
 
+**Status (2026-11-13, `feat/ability-framework`):** the owner set the build order (DEC-196): the
+framework first, with one ability for each class (Blade Runner, Slam, Shockwave), then one PR for
+each class. PR 1 builds the framework: the `Abilities` component with one slot runtime per bar
+slot, aether regeneration in its own system (DEC-201), the `AbilityRegistry` with the `damage`,
+`debuff`, `knockback` and `dash` effects, area shapes and one restriction kind (`min-level`), the
+cast check shared by the command handler, `AbilitySystem`, the HUD snapshot and the bots, and
+kits from a class pool with an optional kit per Legend (DEC-198, DEC-199, DEC-209 (2)). The
+effect kinds follow architecture 05 §3, not the list above. Bots cast any ready ability on the
+existing timer and chance (DEC-205); situational casting is a follow-up PR. The decisions beyond
+architecture 05 are ADR 0026 (accepted 2026-11-16, DEC-263); what is built is in 05 §18. The boxes stay open until the
+per-class PRs close them.
+
+**Status (2026-11-20, `feat/ability-framework`):** the owner scheduled the framework's open
+follow-ups after the 2026-11-20 freeze (DEC-284), each a follow-up PR, none built: a guard's post
+keeps the extra distance a push gives it, and `guard-within-leash` allows it (`INBOX.md` HC-Q63);
+an ability area reaches a structure by its outline, and one cast may damage the map object and the
+structure (HC-Q64); the capture point boss gets the Sentinel's mass, and the middle boss gets its
+mass when it is built (HC-S12 (d)); the 0.2 s landing stagger after a knock-up, the kit and Oracle
+icons, the aether cost on the HUD bar and a browser check of the Legend panels, one small PR each
+or one PR for the last three (HC-S12 (e) to (h)). Situational bot casting (DEC-205) and the page
+of proposed prices (DEC-197) stay scheduled as before.
+
 **Success metric:** the framework tests prove the litmus test — adding "Fake Bolt" in a test
 touches three places — and abilities cost ≤ 0.5 ms per tick with 20 Legends casting
 (`Recommendation:` budget).
@@ -124,6 +161,15 @@ and Ultimate Abilities tables; N/X values are content placeholders until balance
       explosion; opposing `Death Ray` lock. Owner: _. Test: only if implemented. Done when:
       documented as an `AbilityEffect` recipe either way.
 
+**Status (2026-11-13, `feat/ability-framework`):** the kits are content (DEC-199, DEC-209 (2)):
+Vanguard Blade Runner, Veil, Hamstring, ultimate Fury; Sentinel Slam, Rip & Tear, Shield Wall,
+ultimate Berserk; Magus Shockwave, Sanctuary, Imbue, ultimate Death Ray. PR 1 builds Blade Runner
+(Physical variety), Slam and Shockwave with scenario tests; the other nine are content with no
+effects and cannot be cast yet. Next: one PR for each class, the Vanguard first, with the ultimate
+meter and Fury, then the Sentinel (Rip & Tear: DEC-204, DEC-206; Fear: DEC-203, DEC-207) and the
+Magus. The seven abilities with no price in `balancing.md` get proposed numbers on a page for the
+owner before they ship (DEC-197).
+
 **Success metric:** 100% of MVP abilities and ultimates have a passing scenario test that
 asserts the documented effect, and the product owner signs off each ability's feel in the
 browser.
@@ -145,6 +191,23 @@ Owner: _ (sim lane). Week 8.
       (an arc where the weapon sweeps); a projectile weapon goes along the aim. Everything in that
       area takes damage, so a minion and an object in one sweep are both hit. A click does not
       need a target under the cursor.
+      **Status (2026-11-20, branch `feat/ranged-attacks`, PR 1; DEC-300):** `ranged-projectile` is built
+      beside `melee`, with projectile content in `content/projectiles/`, the Magus staff's ranged basic
+      attack and the new `obsidian-bow`. The two weapon boxes above stay unticked: the
+      `AttackStrategy` box also needs the flex attack, heavy attack and parry, and the
+      `WeaponDefinition` box needs the loadout validation test (SCRUM-290). All numbers are `TUNE`
+      (DEC-306, DEC-310). The staff's melee attack is on its own action, default F (DEC-308).
+      Stand-in until PR 2 (melee sweeps, which builds the click that needs no target): the
+      player fires only at a target under the cursor (`attack-target`), and the shot flies at
+      that target, not along the aim that DEC-184 sets. PR 2 adds aimed fire for ranged weapons
+      with the same command.
+      **Status (2026-11-21, branch `feat/melee-sweeps`, PR 2; DEC-319):** `melee-sweep` is built:
+      the talons, Wuuthrad and the staff's melee attack hit every enemy body in a wedge (arcs
+      DEC-304), reach is the class's part plus the weapon's (DEC-305), and the player's attack
+      button and melee key attack along the aim with the new `attack-aim` command, so the PR 1
+      stand-in above has ended. The owner's answers are built: DEC-322 (aim at a building to hit it, the AI's reading of "attacking", one area-hit rule), the DEC-317 addendum (shots go into walls) and DEC-326 (the attack button, a busy minion). The two weapon boxes stay unticked for the reasons above; PR 3
+      adds the remaining weapons and their arcs.
+
 - [ ] **`ArtifactDefinition` content + gadget slots Z/C** (`TUNE`: Sentinel Mortar with impact
       and air-burst modes; Magus Soul Orb (pending) with Cast Forward and Follower; the second
       Sentinel artifact and the Warrior artifact per INBOX). Owner: _. Test: artifacts are
@@ -218,6 +281,12 @@ Owner: _ (client lane). Weeks 7–8.
 - [ ] **Ability targeting overlay** (range rings and dash previews on the overlay layer through
       `Renderer`). Owner: _. Test: overlay draw calls with a fake context. Done when: `views/`
       still reads `Snapshot` only.
+
+**Status (2026-11-13, `feat/ability-framework`):** the HUD slots read core's `Snapshot.player`
+(cooldowns, aether cost, readiness); the charge stays `null` until the ultimate meter exists. The
+targeting overlay is built (`game/views/AimOverlayView.ts`): it shows each step's area from the
+display data in aim-then-click mode (DEC-200, DEC-209 (3)), tested through the
+`RecordingRenderer`. The two cast modes are a setting.
 
 **Success metric:** a rebinding in the settings store updates every ability glyph and prompt on
 the next render, verified by a test and by a reviewer in the browser.

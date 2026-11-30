@@ -31,11 +31,18 @@ export const MAGUS = {
     specialty: 'Arcane Intellect', // Figma 72:761
   },
   baseHealth: 800, // TUNE:
+  meleeReach: 3, // TUNE: DEC-305
   baseAether: 140, // TUNE: balancing.md (level 1)
   weaponBias: 'staff',
   damageFocus: 'magic',
   pickUp: 'levitate',
-  passiveOptions: ['studious', 'necromancy'],
+  abilityPool: ['shockwave', 'sanctuary', 'imbue', 'death-ray'], // DEC-198: every ability and ultimate of the class
+  defaultKit: {
+    abilities: ['shockwave', 'sanctuary', 'imbue'], // DEC-209 (2): keys 1-3, similar effects share a key
+    ultimate: 'death-ray', // DEC-209 (2): key 4
+  },
+  passiveOptions: ['erudition', 'necromancy'], // DEC-330: Erudition was "Studious"
+  defaultPassiveId: null, // each Magus spec names its own (DEC-330 P1)
   defaultAction: 'revive',
   referenceHeight: 3, // TUNE: ~10 ft (Hades)
   spriteWidth: 7.8, // TUNE: tuneable after game testing (DEC-424: the body ratio of DEC-06; the Warrior's x 1.5)

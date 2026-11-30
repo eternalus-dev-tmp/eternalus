@@ -20,6 +20,7 @@ import { AStarPathfinder } from '../map/AStarPathfinder';
 import { BLOCKED_LANE_MAP } from '../map/__fixtures__/blockedLaneMap';
 import { stampWalledCourt, WALLED_COURT } from '../map/__fixtures__/walledCourt';
 import { FORMATIONS, logger, STRATEGIES } from './__fixtures__/pathingSystemSetup';
+import { ReachQuery } from '../state/ReachQuery';
 
 describe('PathingSystem', () => {
   describe('guards (18 §7)', () => {
@@ -73,7 +74,12 @@ describe('PathingSystem', () => {
           space.add(entity.id, x, y);
         });
         space.commit();
-        new PathingSystem(STRATEGIES, FORMATIONS, HORDE_STEERING.slotArrivalRadius).update({
+        new PathingSystem(
+          STRATEGIES,
+          FORMATIONS,
+          HORDE_STEERING.slotArrivalRadius,
+          new ReachQuery(),
+        ).update({
           state,
           logger,
         });
@@ -213,9 +219,13 @@ describe('PathingSystem', () => {
           space.add(entity.id, x, y);
         });
         space.commit();
-        new PathingSystem(STRATEGIES, FORMATIONS, HORDE_STEERING.slotArrivalRadius, {
-          forts: [WALLED_COURT.box],
-        }).update({ state, logger });
+        new PathingSystem(
+          STRATEGIES,
+          FORMATIONS,
+          HORDE_STEERING.slotArrivalRadius,
+          new ReachQuery(),
+          { forts: [WALLED_COURT.box] },
+        ).update({ state, logger });
       };
       return { state, guard, add, step };
     };

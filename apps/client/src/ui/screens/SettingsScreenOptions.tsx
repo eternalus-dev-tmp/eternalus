@@ -2,11 +2,17 @@ import type { ReactElement } from 'react';
 
 import { emitIntent } from '../../bridge/eventBus';
 import { useAppSelector } from '../../bridge/hooks';
-import { type SettingsPatch, settingsSlice } from '../../bridge/slices/settingsSlice';
+import {
+  CAST_MODES,
+  type CastMode,
+  type SettingsPatch,
+  settingsSlice,
+} from '../../bridge/slices/settingsSlice';
 import { STRINGS } from '../strings';
 import styles from './SettingsScreenOptions.module.css';
 
-const { selectAccessibility, selectAudio, selectHud, selectVideo } = settingsSlice.selectors;
+const { selectAccessibility, selectAudio, selectGameplay, selectHud, selectVideo } =
+  settingsSlice.selectors;
 const VOLUMES = ['master', 'music', 'effects'] as const;
 // TUNE: render-scale choices and the 5 % volume step (below) are provisional UI options.
 const RENDER_SCALES: readonly number[] = [0.5, 0.75, 1];
@@ -20,18 +26,42 @@ function update(patch: SettingsPatch): void {
 }
 
 /**
- * The Audio, Video and Accessibility tabs: sliders and toggles bound to `settingsSlice`. The Video
- * tab also holds "Damage numbers for every hit" (W5c, DEC-410).
+ * The Gameplay, Audio, Video and Accessibility tabs: sliders and toggles bound to `settingsSlice`.
+ * The Video tab also holds "Damage numbers for every hit" (W5c, DEC-410).
  */
 export function SettingsScreenOptions({
   tab,
 }: {
-  readonly tab: 'audio' | 'video' | 'accessibility';
+  readonly tab: 'gameplay' | 'audio' | 'video' | 'accessibility';
 }): ReactElement {
   const audio = useAppSelector(selectAudio);
   const video = useAppSelector(selectVideo);
   const accessibility = useAppSelector(selectAccessibility);
+  const gameplay = useAppSelector(selectGameplay);
   const hud = useAppSelector(selectHud);
+
+  if (tab === 'gameplay') {
+    return (
+      <div className={styles.options}>
+        <label className={styles.field}>
+          <span>{STRINGS.settings.castMode}</span>
+          <select
+            value={gameplay.castMode}
+            onChange={(event) => {
+              // The options are CAST_MODES, so the value is one of them.
+              update({ gameplay: { castMode: event.currentTarget.value as CastMode } });
+            }}
+          >
+            {CAST_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {STRINGS.settings.castModes[mode]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    );
+  }
 
   if (tab === 'audio') {
     return (

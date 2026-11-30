@@ -1,25 +1,21 @@
+import type {
+  AbilityRejectReason,
+  AbilitySlot,
+} from '../content/abilities/AbilityDefinition.types';
+import type { Aim } from '../components/AbilitySlotRuntime.types';
+import type { AttackMode } from '../content/units/units.types';
 import type { PlayableTeam, Team } from '../teams/teams.types';
 import type { EntityId } from '../state/EntityStore.types';
 import type { Vec2 } from '../utils/geometry.types';
 
-/** An ability bar slot (architecture 05 §6); `ability-4` is the ultimate. */
-export type AbilitySlot =
-  | 'ability-1'
-  | 'ability-2'
-  | 'ability-3'
-  | 'ability-4'
-  | 'gadget-1'
-  | 'gadget-2'
-  | 'default-action';
+export type { AbilitySlot } from '../content/abilities/AbilityDefinition.types';
+export type { Aim } from '../components/AbilitySlotRuntime.types';
 
 /** Where a developer-menu horde appears (architecture 13 §4). */
 export type SpawnOrigin =
   | { readonly kind: 'structure'; readonly structureId: string }
   | { readonly kind: 'lane'; readonly lane: string; readonly t: number }
   | { readonly kind: 'point'; readonly at: Vec2 };
-
-/** Where an ability is aimed: a world point and, for targeted abilities, the target. */
-export type Aim = { readonly point: Vec2; readonly targetId: EntityId | null };
 
 /**
  * The human's per-tick input with no key names in it (architecture 13 §6.2): movement axes as one
@@ -29,6 +25,8 @@ export type Aim = { readonly point: Vec2; readonly targetId: EntityId | null };
 export type InputIntent = {
   /** Whether the existing basic-attack binding is held. */
   readonly isAttacking?: boolean;
+  /** Whether the melee-attack binding is held (DEC-308); it wins over `isAttacking`. */
+  readonly isMeleeAttacking?: boolean;
   /** Whether the jump binding is held (DEC-390). */
   readonly isJumping?: boolean;
   readonly move: Vec2;
@@ -48,7 +46,27 @@ type CommandPayloads = {
    * and again on each landing. Sent only when the held state changes, like `move`.
    */
   readonly jump: { readonly actorId: EntityId; readonly isHeld: boolean };
-  readonly 'attack-target': { readonly actorId: EntityId; readonly targetId: EntityId };
+  readonly 'attack-target': {
+    readonly actorId: EntityId;
+    readonly targetId: EntityId;
+    /** Which attack to use; absent means `'basic'`, so recorded replays stay valid (DEC-308). */
+    readonly mode?: AttackMode;
+  };
+  /**
+   * Attack towards a world point with no target (DEC-184): a sweep hits what its wedge reaches, a
+   * shot flies along the line. `aim: null` stops the aimed attack.
+   */
+  readonly 'attack-aim': {
+    readonly actorId: EntityId;
+    readonly aim: Vec2 | null;
+    /** Which attack to use; absent means `'basic'`. */
+    readonly mode?: AttackMode;
+  };
+  /**
+   * Loads one of a turret's ammo (architecture 11 §4.5): its `Combat` fires that ammo's attack from
+   * then on. Its attack timer stays, so a switch never gives a free shot.
+   */
+  readonly 'switch-ammo': { readonly actorId: EntityId; readonly ammoId: string };
   readonly 'cast-ability': {
     readonly actorId: EntityId;
     readonly slot: AbilitySlot;
@@ -116,8 +134,9 @@ export type Command<K extends CommandType = CommandType> = {
   readonly [P in K]: { readonly type: P } & CommandPayloads[P];
 }[K];
 
-/** Why a command was not applied; sent with `command-rejected`. */
+/** Why a command was not applied; sent with `command-rejected`. A refused cast gives its `AbilityRejectReason`. */
 export type CommandRejectReason =
+  | AbilityRejectReason
   | 'unknown-entity'
   | 'unknown-kind'
   | 'unknown-definition'
@@ -132,6 +151,8 @@ export type CommandRejectReason =
   | 'map-only'
   | 'invalid-direction'
   | 'not-movable'
+  | 'not-a-turret'
+  | 'unknown-ammo'
   | 'cannot-attack'
   | 'cannot-jump'
   | 'invalid-target'

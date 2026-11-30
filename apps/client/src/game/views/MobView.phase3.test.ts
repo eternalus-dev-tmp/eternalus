@@ -30,6 +30,9 @@ const MINION: EntitySnapshot = {
   capture: null,
   aura: null,
   gem: null,
+  statuses: null,
+  projectile: null,
+  swing: null,
 };
 
 const AT = { x: 0, y: 0 };
@@ -43,7 +46,15 @@ describe('MobView', () => {
     const renderer = new RecordingRenderer();
 
     new MobView().draw(
-      { entity: MINION, position: AT, facing: SOUTH, isFocused: false, frameTick: 0, time: 0 },
+      {
+        entity: MINION,
+        position: AT,
+        facing: SOUTH,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -68,6 +79,7 @@ describe('MobView', () => {
       entity: { ...MINION, team },
       position: AT,
       facing: SOUTH,
+      tick: 0,
       isFocused: false,
       frameTick: 0,
       time: 0,

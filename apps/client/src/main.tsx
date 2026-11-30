@@ -46,6 +46,7 @@ import type { MatchViewport } from './game/MatchViewport.types';
 import { prepareMatchWorld } from './game/prepareMatchWorld';
 import { SettingsController } from './game/settings/SettingsController';
 import { SessionController } from './game/SessionController';
+import { createDefaultStatusCueRegistry } from './game/views/defaultStatusCueRegistry';
 import { createRosterRng } from './game/session/createRosterRng';
 import { createDefaultSessionStates } from './game/session/defaultSessionStates';
 import { LcgRng } from './game/session/LcgRng';
@@ -145,7 +146,9 @@ const resources = new ResourceController({
 // Loaded once at boot (a content error stops it here): the session runs on it and the viewport
 // names the teams from it.
 const catalogue = createCoreCatalogue({
+  tickRate: gameConfig.tickRate,
   knownAssetIds: new Set(ASSET_MANIFEST.assets.map((entry) => entry.id)),
+  drawnStatusIds: createDefaultStatusCueRegistry().statusIds,
   overrides: developer.displayOverrides,
 }).load();
 // The Duel server's address (ADR 0016): read here only, like every other build-time setting.
@@ -157,7 +160,7 @@ const browserMatchDeps: BrowserMatchDeps = {
   document,
   gameConfig,
   // Each class's sprite width (core content, DEC-424): the sprites and the player's camera.
-  legendSpriteWidths: legendSpriteWidthsOf(loadDisplayContent().legends),
+  legendSpriteWidths: legendSpriteWidthsOf(loadDisplayContent(gameConfig.tickRate).legends),
   bus: eventBus,
   settings,
   prefersReducedMotion: () => reducedMotionQuery.matches,

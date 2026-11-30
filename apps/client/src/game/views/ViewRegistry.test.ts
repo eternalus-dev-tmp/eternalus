@@ -19,8 +19,11 @@ const entity = (kind: string, family: string): EntitySnapshot => ({
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 });
 
 describe('ViewRegistry', () => {

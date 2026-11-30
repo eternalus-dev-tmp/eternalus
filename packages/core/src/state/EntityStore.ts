@@ -1,5 +1,9 @@
+import { Abilities } from '../components/Abilities';
+import type { Aim } from '../components/AbilitySlotRuntime.types';
 import { BossMoveCast } from '../components/BossMoveCast';
+import { CathedralGemState } from '../components/CathedralGemState';
 import { ChaseWatch } from '../components/ChaseWatch';
+import { Collider } from '../components/Collider';
 import { Combat } from '../components/Combat';
 import { CombatHitbox } from '../components/CombatHitbox';
 import { ControllerBinding } from '../components/ControllerBinding';
@@ -9,17 +13,19 @@ import { Health } from '../components/Health';
 import { Jump } from '../components/Jump';
 import { MapObjectBody } from '../components/MapObjectBody';
 import { Movement } from '../components/Movement';
-import { Transform } from '../components/Transform';
+import type { Outline } from '../components/Outline.types';
+import { StatusEffects } from '../components/StatusEffects';
 import { TeamMembership } from '../components/TeamMembership';
+import { Transform } from '../components/Transform';
+import type { AbilitySlot } from '../content/abilities/AbilityDefinition.types';
+import type { AttackMode } from '../content/units/units.types';
 import type { Team } from '../teams/teams.types';
-import { distance, isPointInAnyPolygon, nearestPointOnPolygons } from '../utils/geometry';
-import type { Polygon, Vec2 } from '../utils/geometry.types';
-import type { MutableVec2 } from '../utils/vec2.types';
+import type { Vec2 } from '../utils/geometry.types';
 import type { Entity } from '../entities/Entity';
 import type {
-  AimedAt,
   EntityClass,
   EntityId,
+  EntityPlace,
   RemovalCause,
   RemovalRecord,
 } from './EntityStore.types';
@@ -35,8 +41,6 @@ export class EntityStore {
   private readonly removals: RemovalRecord[] = [];
   private added = 0;
   private sizeAtStart = 0;
-  /** Scratch for `isInReach`: the aim point, then the nearest point on a big boss's body. */
-  private readonly aim: MutableVec2 = { x: 0, y: 0 };
 
   /** Number of live entities. */
   public get size(): number {
@@ -149,6 +153,23 @@ export class EntityStore {
   }
 
   /**
+   * The entity's position and footprint radius (its `Transform`, read-only), or `undefined` for an
+   * unknown id or one without a `Transform`. Lets `ai/` read where a structure stands (the space
+   * index holds units only) without importing `components/`.
+   */
+  public placeOf(id: EntityId): EntityPlace | undefined {
+    return this.entities.get(id)?.findComponent(Transform);
+  }
+
+  /**
+   * The entity's velocity in metres per tick (its `Movement`), or `undefined` for an unknown id or
+   * one that cannot move. Lets `ai/` lead a moving target without importing `components/`.
+   */
+  public velocityOf(id: EntityId): Vec2 | undefined {
+    return this.entities.get(id)?.findComponent(Movement)?.velocity;
+  }
+
+  /**
    * Records whether the entity's jump key is held (`Jump`, DEC-390). Lets `commands/` jump
    * without importing `components/`, as `steer` does for movement.
    *
@@ -170,131 +191,113 @@ export class EntityStore {
   }
 
   /**
-   * Whether `targetId` is within `attackerId`'s attack reach, measured edge to edge between the
-   * two footprints (architecture 05 §10) to the point `aimPointOf` gives: on the target's outline
-   * when it has one (`outlineOf`: a map object, a lane tower's fort, DEC-185, or a big boss's
-   * body, DEC-381), standing inside an outline counting as in reach; else to its collider circle.
-   * A big boss reaches a unit from its whole drawn body (`gapPastEdgeOf`, DEC-421).
-   * `false` when either is unknown, either has no `Transform`, or the attacker cannot attack.
+   * The outline attack reach to `id` is measured to, a chase of it aims at and a shot hits
+   * (`ReachQuery`): a big boss's body outline where it stands now (`CombatHitbox`, DEC-381), else
+   * its `MapObjectBody`, else its structure `Footprint` (a lane tower's fort, the Stronghold's outer
+   * walls and throne, DEC-185; a gate's outline, DEC-217 (17)). `undefined` for a body that is only
+   * its collider circle, a body shape with no `Transform`, or an unknown id.
    */
-  public isInReach(attackerId: EntityId, targetId: EntityId): boolean {
-    const attacker = this.entities.get(attackerId);
-    const combat = attacker?.findComponent(Combat);
-    const from = attacker?.findComponent(Transform);
-    const to = this.entities.get(targetId)?.findComponent(Transform);
-    if (attacker === undefined || combat === undefined || from === undefined || to === undefined) {
-      return false;
-    }
-    const aimed = this.aimPointOf(targetId, from.position, this.aim);
-    if (aimed === null) {
-      return false;
-    }
-    if (aimed === 'centre') {
-      return this.gapPastEdgeOf(attacker, from, to.position) - to.radius <= combat.attack.reach;
-    }
-    // ponytail: a big boss still reaches an outlined target (a building) from its circle; guards
-    // only take units (`LeashBehaviour` acquires through `unitsWithin`). Upgrade: an outline-to-
-    // outline gap when a unit with a body shape can attack a building.
-    return distance(from.position, this.aim) <= from.radius + combat.attack.reach;
-  }
-
-  /**
-   * How far `point` lies past the attacker's edge, where its attack reach starts: its drawn body
-   * outline when it has one (`CombatHitbox`: a big boss hits from its whole body, DEC-421), 0
-   * inside the outline; else its collider circle, negative inside the circle.
-   */
-  private gapPastEdgeOf(attacker: Entity, from: Transform, point: Vec2): number {
-    const hitbox = attacker.findComponent(CombatHitbox);
-    if (hitbox === undefined) {
-      return distance(from.position, point) - from.radius;
-    }
-    // ponytail: a new world polygon on each call, as `outlineOf` (see its note).
-    const body = [hitbox.polygonAt(from.position, from.facing)];
-    return isPointInAnyPolygon(point, body) ? 0 : nearestPointOnPolygons(point, body, this.aim);
-  }
-
-  /**
-   * The outlines attack reach to `id` is measured to and a chase of it aims at: a big boss's body
-   * outline where it stands now (`CombatHitbox`, DEC-381), else its map object's footprints, else
-   * its structure `Footprint`'s polygons (a lane tower's fort, the Stronghold's palace, DEC-185; a
-   * gate's outline, DEC-217 (17)). `undefined` for a body that is only its collider circle, a body
-   * shape with no `Transform`, or an unknown id.
-   */
-  public outlineOf(id: EntityId): readonly Polygon[] | undefined {
+  public outlineOf(id: EntityId): Outline | undefined {
     const entity = this.entities.get(id);
-    if (entity === undefined) return undefined;
-    const hitbox = entity.findComponent(CombatHitbox);
-    const transform = entity.findComponent(Transform);
+    const hitbox = entity?.findComponent(CombatHitbox);
+    const transform = entity?.findComponent(Transform);
     if (hitbox !== undefined && transform !== undefined) {
-      // ponytail: a new world polygon on each call (a few a tick per attacker of a big boss); 08 §9
-      // says profile first. Upgrade: keep one polygon per CombatHitbox, rebuilt when it moves.
-      return [hitbox.polygonAt(transform.position, transform.facing)];
+      // ponytail: a new world outline on each call (a few a tick per attacker of a big boss); 08 §9
+      // says profile first. Upgrade: keep one outline per CombatHitbox, rebuilt when it moves.
+      return hitbox.outlineAt(transform.position, transform.facing);
     }
-    return (
-      entity.findComponent(MapObjectBody)?.object.footprints ??
-      entity.findComponent(Footprint)?.polygons
-    );
+    return entity?.findComponent(MapObjectBody) ?? entity?.findComponent(Footprint);
   }
 
   /**
-   * Writes into `out` the point of `targetId` that attack reach from `from` is measured to, which a
-   * chase heads for (`StuckSystem`, `PathingSystem`): `from` itself when it stands inside the
-   * target's outline (`outlineOf`), so it is in reach and a chase holds there (DEC-234); else the
-   * point of the outline nearest `from`; else the target's centre (reach then also spans its
-   * collider radius). An attacker outside the outline faces this point (`facingPointOf`, DEC-216
-   * (11)). Returns what it aimed at (`AimedAt`), so the inside test runs only here, or
-   * `null`, leaving `out` as it was, when the target is unknown, has no position, or its outline
-   * has no corners.
+   * The entity's attack target (its lock, `Combat.targetId`), or `null` when it has none, cannot
+   * attack or is unknown. It does not count aimed hits; `victimsOf` does.
    */
-  public aimPointOf(targetId: EntityId, from: Vec2, out: MutableVec2): AimedAt | null {
-    const outline = this.outlineOf(targetId);
-    if (outline !== undefined) {
-      if (isPointInAnyPolygon(from, outline)) {
-        out.x = from.x;
-        out.y = from.y;
-        return 'inside';
-      }
-      return nearestPointOnPolygons(from, outline, out) === Number.POSITIVE_INFINITY
-        ? null
-        : 'outline';
-    }
-    const at = this.entities.get(targetId)?.findComponent(Transform)?.position;
-    if (at === undefined) {
-      return null;
-    }
-    out.x = at.x;
-    out.y = at.y;
-    return 'centre';
-  }
-
-  /**
-   * Writes into `out` the point `attackerId` faces while it attacks `targetId`: the aim point
-   * (`aimPointOf`, DEC-216 (11)), except that an attacker standing inside the target's outline,
-   * whose aim point is where it stands (DEC-234), faces the target's centre (DEC-220 (1)). A
-   * fort's court is outside its outline, so a unit there faces the aim point (DEC-226). Reach and
-   * chase keep `aimPointOf`. `false`, leaving `out` as it was, when either has no position or the
-   * target has no aim point.
-   */
-  public facingPointOf(attackerId: EntityId, targetId: EntityId, out: MutableVec2): boolean {
-    const from = this.entities.get(attackerId)?.findComponent(Transform)?.position;
-    const centre = this.entities.get(targetId)?.findComponent(Transform)?.position;
-    if (from === undefined || centre === undefined) {
-      return false;
-    }
-    const aimed = this.aimPointOf(targetId, from, out);
-    if (aimed === 'inside') {
-      out.x = centre.x;
-      out.y = centre.y;
-    }
-    return aimed !== null;
-  }
-
-  /** The entity's attack target, or `null` when it has none, cannot attack or is unknown. */
   public attackTargetOf(id: EntityId): EntityId | null {
     return this.entities.get(id)?.findComponent(Combat)?.targetId ?? null;
   }
 
-  /** Clears the entity's attack target; does nothing when it cannot attack or is unknown. */
+  /**
+   * Whom the entity attacks at `tick` (DEC-322 (2)): its lock, when it holds one, first; then each
+   * other living body its last attack hit while the hits count (`Combat.hitsAt`). So a player who
+   * aims, with no lock, attacks what it hits, and a locked sweep attacks every body it cut, not
+   * only its lock. Empty when it attacks nothing, cannot attack or is unknown.
+   */
+  public victimsOf(id: EntityId, tick: number): readonly EntityId[] {
+    const combat = this.entities.get(id)?.findComponent(Combat);
+    if (combat === undefined) return [];
+    const { targetId } = combat;
+    const hits = combat.hitsAt(tick).filter((hitId) => hitId !== targetId && this.isAlive(hitId));
+    return targetId === null ? hits : [targetId, ...hits];
+  }
+
+  /** Whether `attackerId` attacks `victimId` at `tick` (`victimsOf`). */
+  public isAttacking(attackerId: EntityId, victimId: EntityId, tick: number): boolean {
+    return this.victimsOf(attackerId, tick).includes(victimId);
+  }
+
+  /**
+   * The world point the entity attacks towards (`Combat.aimPoint`, set by `attack-aim`), or `null`
+   * when it holds no aimed attack, cannot attack or is unknown. Lets `ai/` see an aim it must stop
+   * without importing `components/`.
+   */
+  public attackAimOf(id: EntityId): Vec2 | null {
+    return this.entities.get(id)?.findComponent(Combat)?.aimPoint ?? null;
+  }
+
+  /**
+   * Records that an attack of `attackerId` touched `bodyIds` at `tick`, on its `Combat`
+   * (`Combat.recordHits`, at its `attackSpeedOf`), so the AI sees whom it attacks (`victimsOf`,
+   * DEC-322 (2)). The one place every contact point reports a hit: a sweep's bodies, a one-target
+   * hit, a shot's body, an ability's targets. Does nothing for an attacker that is unknown, dead or
+   * cannot attack.
+   */
+  public recordHits(attackerId: EntityId, bodyIds: readonly EntityId[], tick: number): void {
+    const attacker = this.entities.get(attackerId);
+    const combat = attacker?.findComponent(Combat);
+    if (combat === undefined || bodyIds.length === 0) return;
+    if (attacker?.findComponent(Health)?.isDead === true) return;
+    combat.recordHits(bodyIds, tick, this.attackSpeedOf(attackerId));
+  }
+
+  /**
+   * The entity's attack-speed multiplier from its statuses (0.7 concussed, 3 under Fury), 1 when it
+   * has none or is unknown. The one read of it, for the cooldown (`CombatSystem`) and the hits.
+   */
+  public attackSpeedOf(id: EntityId): number {
+    return this.entities.get(id)?.findComponent(StatusEffects)?.multiplier('attackSpeed') ?? 1;
+  }
+
+  /**
+   * Whether the entity takes no damage now: its collider is unbreakable (a wall or gate before its
+   * breakability rule passes, a forest camp, the Cathedral gem). The one rule for it (DEC-333 (2)):
+   * the damage pipeline blocks such a hit, a bot's line of fire stops on such a body, and an arc
+   * shot never lands on it (`ArcLanding`), the gem too. Whether any other hit lands on it at all
+   * is `ignoresHits`. `false` for an unknown entity or one with no collider.
+   */
+  public takesNoDamage(id: EntityId): boolean {
+    return this.entities.get(id)?.findComponent(Collider)?.isUnbreakable === true;
+  }
+
+  /**
+   * Whether no weapon, shot or ability area lands on the entity (DEC-317 addendum): it takes no
+   * damage now (`takesNoDamage`), so a hit on it would do nothing, and no damage, on-hit step or
+   * hit record follows. The Cathedral gem takes no damage too, but a hit on it lands, so the
+   * damage pipeline blocks it and `CathedralGemSystem` strikes the hitter (DEC-292: "projectiles
+   * and abilities also apply").
+   */
+  public ignoresHits(id: EntityId): boolean {
+    // ponytail: the gem's component marks the one body that answers a blocked hit. Ceiling: a
+    // second such body needs an edit here; upgrade then to a content flag on its breakability rule.
+    return (
+      this.takesNoDamage(id) && this.entities.get(id)?.hasComponent(CathedralGemState) !== true
+    );
+  }
+
+  /**
+   * Clears the entity's attack target and aim point (`Combat.setTarget(null)` drops both); does
+   * nothing when it cannot attack or is unknown.
+   */
   public clearAttackTarget(id: EntityId): void {
     this.entities.get(id)?.findComponent(Combat)?.setTarget(null);
   }
@@ -334,15 +337,45 @@ export class EntityStore {
    * Points the entity's `Combat` at `targetId`. Lets `commands/` set a
    * target without importing `components/`, as `steer` does for movement.
    *
-   * @returns `false` when the entity is unknown or cannot attack.
+   * @param mode - Which attack to use (`'melee'` needs a melee attack).
+   * @returns `false` when the entity is unknown or cannot attack (or has no melee for `'melee'`).
    */
-  public setAttackTarget(id: EntityId, targetId: EntityId): boolean {
-    const combat = this.entities.get(id)?.findComponent(Combat);
-    if (combat === undefined) {
+  public setAttackTarget(id: EntityId, targetId: EntityId, mode: AttackMode = 'basic'): boolean {
+    return this.entities.get(id)?.findComponent(Combat)?.setTarget(targetId, mode) ?? false;
+  }
+
+  /**
+   * Points the entity's `Combat` at the world point `aim` (an aimed attack with no target, DEC-319),
+   * dropping any target; `null` stops an aimed attack. Lets `commands/` set it without importing
+   * `components/`, as `setAttackTarget` does.
+   *
+   * @param mode - Which attack to use (`'melee'` needs a melee attack).
+   * @returns `false` when the entity is unknown or cannot attack (or has no melee for `'melee'`).
+   */
+  public setAttackAim(id: EntityId, aim: Vec2 | null, mode: AttackMode = 'basic'): boolean {
+    return this.entities.get(id)?.findComponent(Combat)?.setAim(aim, mode) ?? false;
+  }
+
+  /**
+   * Queues a checked cast on the entity's ability slot for `AbilitySystem` (05 §7). Lets
+   * `commands/` queue a cast without importing `components/`, as `setAttackTarget` does.
+   *
+   * @returns `false` when the entity is unknown or has no such slot.
+   */
+  public queueCast(id: EntityId, slot: AbilitySlot, aim: Aim): boolean {
+    const runtime = this.entities.get(id)?.findComponent(Abilities)?.slot(slot);
+    if (runtime === undefined) {
       return false;
     }
-    combat.setTarget(targetId);
+    runtime.queue(aim);
     return true;
+  }
+
+  /** The slots of the entity's ability bar that hold an ability, in bar order; empty for an entity without a bar. */
+  public filledSlotsOf(id: EntityId): readonly AbilitySlot[] {
+    return (this.entities.get(id)?.findComponent(Abilities)?.slots ?? [])
+      .filter(({ abilityId }) => abilityId !== null)
+      .map(({ slot }) => slot);
   }
 
   /**

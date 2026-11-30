@@ -9,11 +9,13 @@ import { Progression } from '../components/Progression';
 import { TeamMembership } from '../components/TeamMembership';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { ContentCatalogue } from '../content/ContentCatalogue';
+import type { DuelProgressionRules } from '../content/duel/duelRules.types';
 import { WARRIOR } from '../content/legends/warrior';
 import { LIGHT_MINION } from '../content/mobs/lightMinion';
 import { CATHEDRAL_GEM } from '../content/structures/cathedralGem';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import type { LevelCurveDefinition } from '../content/progression/progression.types';
+import { ULTIMATE_CHARGE } from '../content/progression/ultimateCharge';
 import { STRUCTURE_DEFINITIONS } from '../content/structures/structureCatalogue';
 import { NullLogger } from '../diagnostics/NullLogger';
 import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
@@ -26,6 +28,7 @@ import { StateHasher } from '../state/StateHasher';
 import type { Team } from '../teams/teams.types';
 import { IdGenerator } from '../utils/IdGenerator';
 import { ProgressionSystem } from './ProgressionSystem';
+import { loadTurrets } from '../content/structures/loadTurrets';
 import { loadWeapons } from '../content/weapons/loadWeapons';
 
 const CONFIG = createDefaultGameConfig();
@@ -43,6 +46,14 @@ const XP_SOURCES = {
     'greater-boss': { levels: 2.5, lastHitterLevels: 5 },
   },
   checkpointCleared: { xp: { 1: 60 }, shareRadius: 10, evenShare: 0.6 },
+  destroyerOnly: { turret: 250 },
+};
+
+/** A match with none of a Duel's progression rules; a test switches one on with `rules`. */
+const NO_DUEL_RULES: DuelProgressionRules = {
+  legendsStartAtMaxLevel: false,
+  ultimateStartCharge: 0,
+  hasMatchXp: true,
 };
 /** A curve long enough to show a 5-level lift below its cap. */
 const LONG_CURVES = new ContentCatalogue<LevelCurveDefinition>([
@@ -51,15 +62,15 @@ const LONG_CURVES = new ContentCatalogue<LevelCurveDefinition>([
 
 /**
  * `rules` holds the match mode's progression rules (a Duel's `hasMatchXp: false` and
- * `legendsStartAtMaxLevel: true`) and the level curves (`CURVES` unless given).
+ * `legendsStartAtMaxLevel: true`; none = an ordinary match with no Duel slice) and the level
+ * curves (`CURVES` unless given).
  */
-const setUp = (
-  rules: {
-    readonly hasMatchXp?: boolean;
-    readonly legendsStartAtMaxLevel?: boolean;
-    readonly curves?: ContentCatalogue<LevelCurveDefinition>;
-  } = {},
-) => {
+const setUp = ({
+  curves = CURVES,
+  ...rules
+}: Partial<DuelProgressionRules> & {
+  readonly curves?: ContentCatalogue<LevelCurveDefinition>;
+} = {}) => {
   const state = new GameState(CONFIG, 1);
   const ids = new IdGenerator();
   const factory = new EntityFactory(
@@ -68,17 +79,26 @@ const setUp = (
     ids,
     loadWeapons(CONFIG.tickRate),
   );
-  const structures = new EntityFactory(createDefaultEntityRegistry(), STRUCTURE_DEFINITIONS, ids);
+  const structures = new EntityFactory(
+    createDefaultEntityRegistry(),
+    STRUCTURE_DEFINITIONS,
+    ids,
+    null,
+    null,
+    loadTurrets(CONFIG.tickRate).ammo,
+  );
   const spawn = (kind: string, definitionId: string, team: Team): Entity => {
-    const entity = factory.create(kind, definitionId, { position: { x: 0, y: 0 }, team });
+    const source = STRUCTURE_DEFINITIONS.has(definitionId) ? structures : factory;
+    const entity = source.create(kind, definitionId, { position: { x: 0, y: 0 }, team });
     state.entities.add(entity);
     return entity;
   };
   const system = new ProgressionSystem(state, {
     units: UNITS,
-    curves: CURVES,
+    curves,
     xpSources: XP_SOURCES,
-    ...rules,
+    ultimateCharge: ULTIMATE_CHARGE,
+    ...(Object.keys(rules).length > 0 && { duel: { ...NO_DUEL_RULES, ...rules } }),
   });
   const announceSpawn = (entity: Entity, team: Team) => {
     state.events.emit('entity-spawned', { entityId: entity.id, kind: entity.kind, team });
@@ -101,8 +121,14 @@ const setUp = (
       .recentEvents()
       .filter((event) => event.type === type)
       .map((event) => event.payload);
-  const destroyStructure = (team: Team, kind = 'spawner-tower') => {
-    state.events.emit('structure-destroyed', { entityId: 'entity-gone', kind, team, lane: null });
+  const destroyStructure = (team: Team, kind = 'spawner-tower', entityId = 'entity-gone') => {
+    state.events.emit('structure-destroyed', {
+      entityId,
+      kind,
+      definitionId: kind,
+      team,
+      lane: null,
+    });
   };
   const clearCamp = (killer: Entity | null) => {
     const camp = structures.create('camp', 'forest-camp-light', {
@@ -396,6 +422,88 @@ describe('ProgressionSystem', () => {
       expect(warrior.getComponent(Progression).xp).toBe(0);
       expect(payloads('xp-gained')).toEqual([]);
     });
+
+    it("pays the last mob's kill XP and the clear bonus, and fills the meter for the kill (DEC-272)", () => {
+      // One system holds both the camp bonus and the ultimate meter (the phase/3 merge joins them).
+      const { spawn, kill, run, payloads, clearCamp } = setUp();
+      const clearer = spawn('warrior', 'warrior', 'light');
+      const mob = spawn('light-mob', 'light-minion', 'neutral');
+
+      kill(clearer, mob);
+      const camp = clearCamp(clearer);
+      run();
+
+      expect(payloads('xp-gained')).toEqual([
+        {
+          entityId: clearer.id,
+          amount: LIGHT_MINION.xpValue,
+          victimId: mob.id,
+          victimTeam: 'neutral',
+          cause: 'kill',
+        },
+        {
+          entityId: clearer.id,
+          amount: 50,
+          victimId: camp.id,
+          victimTeam: 'neutral',
+          cause: 'camp-cleared',
+        },
+      ]);
+      const point = 1 / ULTIMATE_CHARGE.fullMeter; // a mob kill gives 1 point (DEC-272)
+      expect(payloads('ultimate-charged')).toEqual([
+        { entityId: clearer.id, amount: point, charge: point, cause: 'mob-kill' },
+      ]);
+    });
+  });
+
+  describe('a structure that pays only its destroyer (DEC-341)', () => {
+    it("pays a wall turret's XP to the Legend that lands the killing hit, and none to its team", () => {
+      const { spawn, kill, run, payloads, destroyStructure } = setUp();
+      const destroyer = spawn('warrior', 'warrior', 'light');
+      const ally = spawn('magus', 'magus', 'light');
+      const turret = spawn('turret', 'turret', 'dark');
+
+      kill(destroyer, turret);
+      destroyStructure('dark', 'turret', turret.id);
+      run();
+
+      expect(destroyer.getComponent(Progression).xp).toBe(250);
+      expect(ally.getComponent(Progression).xp).toBe(0);
+      expect(payloads('xp-gained')).toEqual([
+        {
+          entityId: destroyer.id,
+          amount: 250,
+          victimId: turret.id,
+          victimTeam: 'dark',
+          cause: 'kill',
+        },
+      ]);
+    });
+
+    it('pays no team-wide XP for a wall turret the store no longer holds (the event names its definition)', () => {
+      const { spawn, run, payloads, destroyStructure } = setUp();
+      const ally = spawn('magus', 'magus', 'light');
+
+      destroyStructure('dark', 'turret', 'entity-not-in-store');
+      run();
+
+      expect(ally.getComponent(Progression).xp).toBe(0);
+      expect(payloads('xp-gained')).toEqual([]);
+    });
+
+    it('pays no one when a minion destroys the turret', () => {
+      const { spawn, kill, run, payloads, destroyStructure } = setUp();
+      const warrior = spawn('warrior', 'warrior', 'light');
+      const minion = spawn('light-mob', 'light-minion', 'light');
+      const turret = spawn('turret', 'turret', 'dark');
+
+      kill(minion, turret);
+      destroyStructure('dark', 'turret', turret.id);
+      run();
+
+      expect(warrior.getComponent(Progression).xp).toBe(0);
+      expect(payloads('xp-gained')).toEqual([]);
+    });
   });
 
   describe('team kill (DEC-237)', () => {
@@ -547,6 +655,7 @@ describe('ProgressionSystem', () => {
         units: UNITS,
         curves: bigSteps,
         xpSources: XP_SOURCES,
+        ultimateCharge: ULTIMATE_CHARGE,
       });
       const fresh = spawn('warrior', 'warrior', 'light');
       const capped = spawn('magus', 'magus', 'light');

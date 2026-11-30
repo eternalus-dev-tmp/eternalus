@@ -28,15 +28,18 @@ const UNIT: EntitySnapshot = {
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 };
 
 /** The points of the one path the chevron draws for `facing`. */
 const chevron = (facing: WorldPoint): readonly WorldPoint[] => {
   const renderer = new RecordingRenderer();
   drawFacingChevron(
-    { entity: UNIT, position: AT, facing, isFocused: false, frameTick: 0, time: 0 },
+    { entity: UNIT, position: AT, facing, tick: 0, isFocused: false, frameTick: 0, time: 0 },
     renderer,
   );
   const [call, ...rest] = renderer.calls;
@@ -104,6 +107,7 @@ describe('drawFacingChevron (DEC-192)', () => {
         entity: { ...UNIT, transform: null },
         position: AT,
         facing: { x: 1, y: 0 },
+        tick: 0,
         isFocused: false,
         frameTick: 0,
         time: 0,

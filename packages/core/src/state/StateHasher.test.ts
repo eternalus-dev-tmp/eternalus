@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
+import { Abilities } from '../components/Abilities';
+import type { CastInProgress } from '../components/Abilities.types';
 import { Aether } from '../components/Aether';
 import { BossMoveCast } from '../components/BossMoveCast';
 import { Capturable } from '../components/Capturable';
 import { CathedralGemState } from '../components/CathedralGemState';
 import { Collider } from '../components/Collider';
 import { Health } from '../components/Health';
+import { Loadout } from '../components/Loadout';
 import { Jump } from '../components/Jump';
 import { MapFeatureLink } from '../components/MapFeatureLink';
 import { Movement } from '../components/Movement';
 import { ChaseWatch } from '../components/ChaseWatch';
+import { Combat } from '../components/Combat';
 import { CombatClock } from '../components/CombatClock';
 import { LastEnemyHit } from '../components/LastEnemyHit';
+import { ProjectileFlight } from '../components/ProjectileFlight';
+import { ProjectilePayload } from '../components/ProjectilePayload';
 import { LastLegendHits } from '../components/LastLegendHits';
 import { Progression } from '../components/Progression';
 import { TeamMembership } from '../components/TeamMembership';
@@ -43,6 +49,25 @@ class Soldier extends Entity {
   }
 }
 
+class Champion extends Entity {
+  public readonly kind = 'champion';
+  public readonly family = 'legend';
+
+  public constructor(
+    id: string,
+    private readonly team: 'light' | 'dark',
+  ) {
+    super(id, 'champion-definition');
+  }
+
+  protected installComponents(): void {
+    this.addComponent(new TeamMembership(this.team));
+  }
+}
+
+/** The attack both of a scout's test weapons carry; the hash reads which one is in hand, not its numbers. */
+const SCOUT_ATTACK = { strategy: 'melee', damage: 1, reach: 1, interval: 1 } as const;
+
 class Scout extends Entity {
   public readonly kind = 'scout';
   public readonly family = 'test';
@@ -54,6 +79,30 @@ class Scout extends Entity {
     this.addComponent(new Vision(10));
     this.addComponent(new Aether(50));
     this.addComponent(new Progression('test'));
+    this.addComponent(
+      new Loadout(
+        { weaponId: 'test-talons', attacks: { basic: SCOUT_ATTACK } },
+        { weaponId: 'test-bow', attacks: { basic: SCOUT_ATTACK } },
+      ),
+    );
+  }
+}
+
+/** A unit with momentum (as the Sentinel's Wrecking Run, DEC-307), which keeps the walls it touched. */
+class Runner extends Entity {
+  public readonly kind = 'runner';
+  public readonly family = 'test';
+
+  protected installComponents(): void {
+    this.addComponent(new Transform({ x: 3, y: 4 }, 0.5));
+    this.addComponent(
+      new Movement({
+        maxSpeed: 2,
+        acceleration: 0.5,
+        mass: 1,
+        momentum: { walkSpeed: 1, rampDuration: 10, grip: 0.5 },
+      }),
+    );
   }
 }
 
@@ -65,6 +114,15 @@ class Bare extends Entity {
     // No components: every component field hashes as null.
   }
 }
+
+/** The attack a test shot carries; the hash reads its impact kind, not its numbers. */
+const SHOT_ATTACK = {
+  strategy: 'ranged-projectile',
+  damage: 1,
+  reach: 1,
+  interval: 1,
+  projectile: { projectileId: 'magus-bolt', falloff: null },
+} as const;
 
 const stateWithSoldier = (seed = 1): { state: GameState; soldier: Soldier } => {
   const state = new GameState(createDefaultGameConfig(), seed);
@@ -130,6 +188,138 @@ describe('StateHasher', () => {
     expect(hasher.hash(state)).not.toBe(before);
   });
 
+  it('hashes an ability bar only once a slot leaves its initial state, then each slot field', () => {
+    const { state, soldier } = stateWithSoldier();
+    const before = hasher.hash(state);
+    const bar = new Abilities({
+      abilities: ['slam', 'rip-and-tear', 'shield-wall'],
+      ultimate: 'berserk',
+    });
+    soldier.addComponent(bar);
+    // A fresh bar (a match where nobody cast) hashes as before: the golden replays stay valid.
+    expect(hasher.hash(state)).toBe(before);
+
+    const hashes = new Set<number>([before]);
+    bar.slot('ability-1')?.queue({ point: { x: 1, y: 1 }, targetId: null });
+    hashes.add(hasher.hash(state));
+    bar.slot('ability-1')?.takePending();
+    bar.slot('ability-1')?.recordCast(0, 480);
+    hashes.add(hasher.hash(state));
+    const ultimate = bar.slot('ability-4');
+    if (ultimate !== undefined) ultimate.charge = 0.5;
+    hashes.add(hasher.hash(state));
+
+    expect(hashes.size).toBe(4);
+  });
+
+  it('hashes the granted slot while it holds an ability, and the ability it holds', () => {
+    const { state, soldier } = stateWithSoldier();
+    const bar = new Abilities({
+      abilities: ['slam', 'rip-and-tear', 'shield-wall'],
+      ultimate: 'berserk',
+    });
+    soldier.addComponent(bar);
+    const empty = hasher.hash(state);
+    const granted = bar.slot('granted');
+
+    granted?.hold('fury-dash');
+    const furyDash = hasher.hash(state);
+    granted?.hold('leap');
+    const leap = hasher.hash(state);
+    granted?.hold(null);
+
+    expect(new Set([empty, furyDash, leap]).size).toBe(3);
+    // Empty again, the bar hashes as one never granted anything: the golden replays stay valid.
+    expect(hasher.hash(state)).toBe(empty);
+  });
+
+  it('hashes a passive only while it is due (05 §7, DEC-330)', () => {
+    const kit = {
+      abilities: ['slam', 'rip-and-tear', 'shield-wall'],
+      ultimate: 'berserk',
+    } as const;
+    const { state: plain, soldier: none } = stateWithSoldier();
+    none.addComponent(new Abilities(kit));
+    const { state, soldier } = stateWithSoldier();
+    const bar = new Abilities(kit, 'necromancy');
+    soldier.addComponent(bar);
+    const without = hasher.hash(plain);
+
+    const due = hasher.hash(state);
+    bar.takeDuePassive();
+    const putOn = hasher.hash(state);
+    bar.rearmPassive();
+
+    expect(due).not.toBe(without);
+    // Put on, the bar hashes as one with no passive: the golden replays stay valid.
+    expect(putOn).toBe(without);
+    expect(hasher.hash(state)).toBe(due);
+  });
+
+  it('hashes a cast in progress only while one waits, then each of its fields (05 §4)', () => {
+    const { state, soldier } = stateWithSoldier();
+    const bar = new Abilities({
+      abilities: ['slam', 'rip-and-tear', 'shield-wall'],
+      ultimate: 'berserk',
+    });
+    soldier.addComponent(bar);
+    const before = hasher.hash(state);
+    const cast: CastInProgress = {
+      abilityId: 'fury-dash',
+      slot: 'granted',
+      aim: { point: { x: 4, y: 4 }, targetId: null },
+      origin: { x: 3, y: 4 },
+      casterLevel: 2,
+      tick: 5,
+      nextStep: 1,
+    };
+    /** The hash with one cast in progress: `cast` with `change` over it. */
+    const hashWith = (change: Partial<CastInProgress> = {}): number => {
+      bar.endCasts();
+      bar.keepCast({ ...cast, ...change });
+      return hasher.hash(state);
+    };
+
+    const hashes = [
+      hashWith(),
+      hashWith({ abilityId: 'blade-runner' }),
+      hashWith({ slot: 'ability-1' }),
+      hashWith({ aim: { point: { x: 5, y: 4 }, targetId: null } }),
+      hashWith({ aim: { point: { x: 4, y: 5 }, targetId: null } }),
+      hashWith({ aim: { point: { x: 4, y: 4 }, targetId: 'entity-9' } }),
+      hashWith({ origin: { x: 2, y: 4 } }),
+      hashWith({ origin: { x: 3, y: 5 } }),
+      hashWith({ casterLevel: 3 }),
+      hashWith({ tick: 6 }),
+      hashWith({ nextStep: 2 }),
+    ];
+    bar.endCasts();
+
+    expect(new Set([before, ...hashes]).size).toBe(12);
+    // With none left, the bar hashes as one that never waited: the golden replays stay valid.
+    expect(hasher.hash(state)).toBe(before);
+  });
+
+  it('hashes forced motion only while a push is under way, then each push field', () => {
+    const { state, soldier } = stateWithSoldier();
+    const before = hasher.hash(state);
+    const movement = soldier.getComponent(Movement);
+
+    movement.push({ x: 3, y: 0 }, 8);
+    const pushed = hasher.hash(state);
+    const { state: other, soldier: twin } = stateWithSoldier();
+    twin.getComponent(Movement).push({ x: 0, y: 3 }, 8);
+    const pushedElsewhere = hasher.hash(other);
+    movement.takeForcedStep();
+    const stepped = hasher.hash(state);
+    for (let tick = 1; tick < 8; tick += 1) movement.takeForcedStep();
+
+    expect(new Set([before, pushed, pushedElsewhere, stepped]).size).toBe(4);
+    // Once the push ends, the entity hashes as one never pushed: the golden replays stay valid.
+    expect(movement.isForced).toBe(false);
+    expect(hasher.hash(state)).toBe(before);
+  });
+
   it('changes when a minion counts a kill', () => {
     const { state, soldier } = stateWithSoldier();
     const veterancy = new Veterancy();
@@ -139,6 +329,193 @@ describe('StateHasher', () => {
     veterancy.recordKill(2);
 
     expect(hasher.hash(state)).not.toBe(before);
+  });
+
+  it('changes with a shot owner, target, weapon and origin, which decide who it spares, what it may hit and how hard', () => {
+    const payload = ({
+      ownerId = 'a',
+      targetId = 't',
+      weaponId = 'magus-staff',
+      originX = 1,
+    }: {
+      ownerId?: string;
+      targetId?: string;
+      weaponId?: string;
+      originX?: number;
+    }) =>
+      new ProjectilePayload({
+        ownerId,
+        team: 'light',
+        ownerLevel: 1,
+        source: { attackerId: ownerId, kind: 'weapon', definitionId: weaponId },
+        targetId,
+        impact: { kind: 'weapon', attack: SHOT_ATTACK },
+        origin: { x: originX, y: 0 },
+      });
+    const hashWith = (shot: ProjectilePayload | null): number => {
+      const { state, soldier } = stateWithSoldier();
+      if (shot !== null) soldier.addComponent(shot);
+      return hasher.hash(state);
+    };
+    const plain = hashWith(null);
+    const base = hashWith(payload({}));
+
+    expect(base).not.toBe(plain);
+    expect(hashWith(payload({}))).toBe(base);
+    expect(hashWith(payload({ ownerId: 'b' }))).not.toBe(base);
+    expect(hashWith(payload({ targetId: 'u' }))).not.toBe(base);
+    expect(hashWith(payload({ weaponId: 'obsidian-bow' }))).not.toBe(base);
+    expect(hashWith(payload({ originX: 2 }))).not.toBe(base);
+  });
+
+  it('changes when a shot ends and as its ending counts down', () => {
+    const { state, soldier } = stateWithSoldier();
+    soldier.addComponent(
+      new ProjectilePayload({
+        ownerId: 'a',
+        team: 'light',
+        ownerLevel: 1,
+        source: { attackerId: 'a', kind: 'weapon', definitionId: 'magus-staff' },
+        targetId: 't',
+        impact: { kind: 'weapon', attack: SHOT_ATTACK },
+        origin: { x: 1, y: 0 },
+      }),
+    );
+    const flight = new ProjectileFlight(100, 80, 5);
+    soldier.addComponent(flight);
+    const flying = hasher.hash(state);
+
+    flight.end();
+    const ending = hasher.hash(state);
+    flight.tickEnding();
+    const later = hasher.hash(state);
+
+    expect(ending).not.toBe(flying);
+    expect(later).not.toBe(ending);
+  });
+
+  it("changes with a shot's range and where it slows, which an arc shot cuts to its aim point (DEC-342)", () => {
+    const hashWith = (range: number, slowFrom: number, shortenTo?: number): number => {
+      const { state, soldier } = stateWithSoldier();
+      soldier.addComponent(
+        new ProjectilePayload({
+          ownerId: 'a',
+          team: 'light',
+          ownerLevel: 1,
+          source: { attackerId: 'a', kind: 'weapon', definitionId: 'magus-staff' },
+          targetId: null,
+          impact: { kind: 'weapon', attack: SHOT_ATTACK },
+          origin: { x: 1, y: 0 },
+        }),
+      );
+      const flight = new ProjectileFlight(range, slowFrom, 5, true);
+      if (shortenTo !== undefined) flight.shortenTo(shortenTo);
+      soldier.addComponent(flight);
+      return hasher.hash(state);
+    };
+    const base = hashWith(100, 80);
+
+    expect(hashWith(100, 80)).toBe(base);
+    expect(hashWith(100, 60)).not.toBe(base);
+    expect(hashWith(100, 80, 90)).not.toBe(base);
+    // Cut below where it slows, both change: the same as a shot authored that way.
+    expect(hashWith(100, 80, 50)).toBe(hashWith(50, 50));
+  });
+
+  it('hashes an unlit shot as before shots could catch fire: only a lit shot adds a field (HC-Q89, DEC-345)', () => {
+    const { state, soldier } = stateWithSoldier();
+    soldier.addComponent(
+      new ProjectilePayload({
+        ownerId: 'a',
+        team: 'light',
+        ownerLevel: 1,
+        source: { attackerId: 'a', kind: 'weapon', definitionId: 'bow' },
+        targetId: null,
+        impact: { kind: 'weapon', attack: SHOT_ATTACK },
+        origin: { x: 1, y: 0 },
+      }),
+    );
+    soldier.addComponent(
+      new ProjectileFlight(100, 80, 5, false, [
+        { kind: 'debuff', statusId: 'burn', shape: { kind: 'hit' } },
+      ]),
+    );
+    // The soldier's fields, then the shot's as `StateHasher` hashed them before DEC-345.
+    const legacy = [
+      state.tick,
+      state.match.phase,
+      state.rng.getState(),
+      [
+        [
+          soldier.id,
+          soldier.kind,
+          soldier.definitionId,
+          'light',
+          [3, 4, 0.5],
+          [100, 100],
+          [0, 0, 0],
+          ['projectile', 'a', null, 'weapon', 'bow', 1, 0, -1, 100, 80],
+        ],
+      ],
+    ];
+
+    expect(hasher.hash(state)).toBe(fnv1a(JSON.stringify(legacy)));
+  });
+
+  it('changes when a shot catches fire (HC-Q89, DEC-345)', () => {
+    const { state, soldier } = stateWithSoldier();
+    soldier.addComponent(
+      new ProjectilePayload({
+        ownerId: 'a',
+        team: 'light',
+        ownerLevel: 1,
+        source: { attackerId: 'a', kind: 'weapon', definitionId: 'obsidian-bow' },
+        targetId: null,
+        impact: { kind: 'weapon', attack: SHOT_ATTACK },
+        origin: { x: 1, y: 0 },
+      }),
+    );
+    const flight = new ProjectileFlight(100, 80, 5, false, [
+      { kind: 'debuff', statusId: 'burn', shape: { kind: 'hit' } },
+    ]);
+    soldier.addComponent(flight);
+    const unlit = hasher.hash(state);
+
+    flight.light();
+
+    expect(hasher.hash(state)).not.toBe(unlit);
+  });
+
+  it('hashes the walls a unit with momentum touched only while it has some, then each normal', () => {
+    const state = new GameState(createDefaultGameConfig(), 1);
+    const runner = new Runner('entity-1', 'runner-definition');
+    runner.spawn({});
+    state.entities.add(runner);
+    const movement = runner.getComponent(Movement);
+    const before = hasher.hash(state);
+
+    movement.hitBlock([{ x: -1, y: 0 }]);
+    const walled = hasher.hash(state);
+    movement.hitBlock([{ x: 0, y: -1 }]);
+    const walledElsewhere = hasher.hash(state);
+    movement.hitBlock([]);
+
+    expect(new Set([before, walled, walledElsewhere]).size).toBe(3);
+    expect(hasher.hash(state)).toBe(before);
+  });
+
+  it('adds a speed limit only once one is set, so an entity without one hashes as before', () => {
+    const { state, soldier } = stateWithSoldier();
+    const movement = soldier.getComponent(Movement);
+    const before = hasher.hash(state);
+
+    movement.limitSpeed(1);
+    const limited = hasher.hash(state);
+    movement.limitSpeed(0.5);
+
+    expect(limited).not.toBe(before);
+    expect(hasher.hash(state)).not.toBe(limited);
+    expect(hasher.hash(stateWithSoldier().state)).toBe(before);
   });
 
   it('changes while a push waits, and is back to before once the step uses it up', () => {
@@ -200,6 +577,21 @@ describe('StateHasher', () => {
     };
 
     expect(hashGrantedBy('zone-1')).not.toBe(hashGrantedBy('zone-2'));
+  });
+
+  it('hashes the weapon in hand only while the second one is, so a run that never swaps hashes as before (DEC-303)', () => {
+    const state = new GameState(createDefaultGameConfig(), 1);
+    const scout = new Scout('entity-1', 'scout-definition');
+    scout.spawn({});
+    state.entities.add(scout);
+    const before = hasher.hash(state);
+
+    scout.getComponent(Loadout).swap();
+    const swapped = hasher.hash(state);
+    scout.getComponent(Loadout).swap();
+
+    expect(swapped).not.toBe(before);
+    expect(hasher.hash(state)).toBe(before);
   });
 
   it('changes when an entity turns, and changes back when it turns back (DEC-192)', () => {
@@ -269,6 +661,98 @@ describe('StateHasher', () => {
     expect(hit).not.toBe(bare);
     expect(byAnother).not.toBe(hit);
     expect(hasher.hash(state)).not.toBe(byAnother);
+  });
+
+  it('hashes an aim point only while one is set, and tells aim points apart (DEC-184)', () => {
+    const { state, soldier } = stateWithSoldier();
+    const combat = new Combat({ basic: { strategy: 'melee', damage: 1, reach: 1, interval: 5 } });
+    soldier.addComponent(combat);
+    combat.setTarget('entity-9');
+    const targeting = hasher.hash(state);
+
+    combat.setAim({ x: 5, y: 6 });
+    const aimed = hasher.hash(state);
+    combat.setAim({ x: 5, y: 7 });
+    const aimedElsewhere = hasher.hash(state);
+    combat.setAim(null);
+    combat.setTarget('entity-9');
+
+    expect(aimed).not.toBe(targeting);
+    expect(aimedElsewhere).not.toBe(aimed);
+    // Without an aim the field is the same as before aimed attacks existed: back to the old hash.
+    expect(hasher.hash(state)).toBe(targeting);
+  });
+
+  it('hashes a unit with a target, and a melee target, exactly as before aimed attacks existed (DEC-184)', () => {
+    // Pinned from the hasher at the commit before `attack-aim`; a changed value breaks old replays.
+    const hashWith = (mode: 'basic' | 'melee', isReady: boolean): number => {
+      const { state, soldier } = stateWithSoldier();
+      const attack = { strategy: 'melee', damage: 1, reach: 1, interval: 5 } as const;
+      const combat = new Combat({ basic: attack, melee: attack });
+      soldier.addComponent(combat);
+      combat.setTarget('entity-9', mode);
+      if (isReady) combat.beginAttack(2);
+      return hasher.hash(state);
+    };
+
+    expect(hashWith('basic', false)).toBe(1983316836);
+    expect(hashWith('basic', true)).toBe(3886219609);
+    expect(hashWith('melee', false)).toBe(3814708316);
+    expect(hashWith('melee', true)).toBe(2312166913);
+  });
+
+  it('hashes an aimed attack that has not yet landed, with no target and no cooldown', () => {
+    const { state, soldier } = stateWithSoldier();
+    const combat = new Combat({ basic: { strategy: 'melee', damage: 1, reach: 1, interval: 5 } });
+    soldier.addComponent(combat);
+    const idle = hasher.hash(state);
+
+    combat.setAim({ x: 5, y: 6 });
+
+    expect(hasher.hash(state)).not.toBe(idle);
+  });
+
+  it('hashes recorded hits once there are some, with their ids and the tick they stop counting, which decide whom the AI sees a unit attack (DEC-322 (2))', () => {
+    const { state, soldier } = stateWithSoldier();
+    const combat = new Combat({ basic: { strategy: 'melee', damage: 1, reach: 1, interval: 5 } });
+    soldier.addComponent(combat);
+    combat.setTarget('entity-9');
+    combat.beginAttack(2);
+    const before = hasher.hash(state);
+
+    combat.recordHits(['entity-9'], 2, 1);
+    const hit = hasher.hash(state);
+    combat.recordHits(['entity-8'], 2, 1);
+    const twoHits = hasher.hash(state);
+    combat.recordHits(['entity-9'], 3, 1);
+    const later = hasher.hash(state);
+
+    expect(hit).not.toBe(before);
+    expect(twoHits).not.toBe(hit);
+    expect(later).not.toBe(hit);
+  });
+
+  it('hashes recorded hits on a unit with no target, no aim and no cooldown: an ability cast before any attack', () => {
+    const { state, soldier } = stateWithSoldier();
+    const combat = new Combat({ basic: { strategy: 'melee', damage: 1, reach: 1, interval: 5 } });
+    soldier.addComponent(combat);
+    const idle = hasher.hash(state);
+
+    combat.recordHits(['entity-9'], 0, 1);
+
+    expect(hasher.hash(state)).not.toBe(idle);
+  });
+
+  it('does not hash the swing record, which is display only (DEC-304)', () => {
+    const { state, soldier } = stateWithSoldier();
+    const combat = new Combat({ basic: { strategy: 'melee', damage: 1, reach: 1, interval: 5 } });
+    soldier.addComponent(combat);
+    combat.setTarget('entity-9');
+    const before = hasher.hash(state);
+
+    combat.recordSwing({ atTick: 3, direction: { x: 1, y: 0 }, radius: 3, arcDegrees: 90 });
+
+    expect(hasher.hash(state)).toBe(before);
   });
 
   it("changes with a team's last Legend hitter, with which Legend, and with each team (DEC-416)", () => {
@@ -378,6 +862,12 @@ describe('StateHasher', () => {
       'progression',
       (scout) => {
         scout.getComponent(Progression).addXp(1, { id: 'test', cap: 2, xpToNext: [10] });
+      },
+    ],
+    [
+      'the weapon in hand (DEC-303)',
+      (scout) => {
+        scout.getComponent(Loadout).swap();
       },
     ],
   ])('changes when %s changes on an entity that has it', (_, change) => {
@@ -849,6 +1339,34 @@ describe('StateHasher', () => {
 
       expect(hasher.hash(state)).toBe(none);
       expect(new Set(hashes).size).toBe(5);
+    });
+  });
+
+  describe('Legend hits (DEC-335)', () => {
+    const withHits = (...ticks: readonly number[]): number => {
+      const { state } = stateWithSoldier();
+      for (const entity of [new Champion('light-1', 'light'), new Champion('dark-1', 'dark')]) {
+        entity.spawn({});
+        state.entities.add(entity);
+      }
+      for (const tick of ticks) {
+        while (state.tick < tick) state.advanceTick();
+        state.events.emit('damage-applied', {
+          targetId: 'light-1',
+          amount: 1,
+          absorbed: 0,
+          source: { attackerId: 'dark-1', kind: 'weapon', definitionId: 'sword' },
+        });
+      }
+      while (state.tick < 10) state.advanceTick();
+      return hasher.hash(state);
+    };
+
+    it('hashes a recorded Legend hit, and the tick of it', () => {
+      const hashes = [withHits(), withHits(5), withHits(6)];
+
+      expect(new Set(hashes).size).toBe(3);
+      expect(withHits(5)).toBe(withHits(5));
     });
   });
 });

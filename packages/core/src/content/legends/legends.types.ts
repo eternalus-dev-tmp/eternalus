@@ -1,3 +1,4 @@
+import type { AbilityKit } from '../abilities/AbilityDefinition.types';
 import type { LevelCurveId, LevelScalingDefinition } from '../progression/progression.types';
 import type { UnitDefinition } from '../units/units.types';
 
@@ -45,6 +46,11 @@ export type LegendDefinition = UnitDefinition & {
   readonly kind: LegendKind;
   /** One line for the character-select screen. */
   readonly roleBlurb: string;
+  /**
+   * The class's part of melee reach in metres (DEC-305), added to the reach of every melee attack
+   * of its weapon; the weapon adds its own part. Not added to a ranged attack.
+   */
+  readonly meleeReach: number;
   /** Full aether (MP) pool; abilities and class default actions spend it (`01-classes`). */
   readonly baseAether: number;
   /** The XP table this class levels along (`content/progression/levelCurves.ts`). */
@@ -67,8 +73,24 @@ export type LegendDefinition = UnitDefinition & {
   readonly weaponBias: WeaponBias;
   readonly damageFocus: DamageFocus;
   readonly pickUp: PickUpStyle;
+  /**
+   * Every ability and ultimate this class may equip, by content id (DEC-198): a loadout picks three
+   * abilities and one ultimate from it. `KnownAbilityRefsRule` checks the ids.
+   */
+  readonly abilityPool: readonly string[];
+  /**
+   * The kit a Legend of this class equips unless its spec carries its own (`LegendSpecDefinition.kit`;
+   * DEC-198, DEC-199, DEC-209 (2)); `KitInPoolRule` checks it against `abilityPool`.
+   */
+  readonly defaultKit: AbilityKit;
   /** The passives this class may choose from; empty when it has none. */
   readonly passiveOptions: readonly PassiveId[];
+  /**
+   * The passive a Legend of this class has unless its spec names its own
+   * (`LegendSpecDefinition.passiveId`; `passiveOf`), or `null` for none. One of `passiveOptions`
+   * (`PassiveInOptionsRule`).
+   */
+  readonly defaultPassiveId: PassiveId | null;
   /** The always-available action, or `null` when the class has none. */
   readonly defaultAction: DefaultActionId | null;
   /** Reference height in metres, for art and hit-box tuning (not used by physics). */

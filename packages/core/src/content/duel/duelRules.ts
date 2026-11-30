@@ -1,4 +1,4 @@
-import type { DuelArenaRules } from './duelRules.types';
+import type { DuelArenaRules, DuelProgressionRules } from './duelRules.types';
 
 /**
  * The Duel arena: only the two Legends in a closed Cathedral whose walls cannot break, its gem
@@ -8,12 +8,14 @@ import type { DuelArenaRules } from './duelRules.types';
 const DUEL_ARENA: DuelArenaRules = {
   spawnsMobs: false,
   hasCaptureObjectives: false,
-  // DEC-348: "no towers, gates, camps or Strongholds". Not `cathedral`: the gem stays.
+  // DEC-348: "no towers, gates, camps or Strongholds"; wall turrets go with their tower (DEC-348
+  // (1)). Not `cathedral`: the gem stays.
   omittedStructureIds: [
     'stronghold',
     'spawner-tower',
     'buff-tower',
     'gate',
+    'turret',
     'forest-camp-light',
     'forest-camp-medium',
     'forest-camp-heavy',
@@ -33,6 +35,13 @@ const DUEL_ARENA: DuelArenaRules = {
   unbreakableCathedralKinds: ['wall'], // DEC-348 (2)
 };
 
+/** How a Duel changes levels and the ultimate meter. */
+const DUEL_PROGRESSION: DuelProgressionRules = {
+  legendsStartAtMaxLevel: true, // SCRUM-444
+  ultimateStartCharge: 0.5, // TUNE: DEC-380 (1): "starts half-charged"
+  hasMatchXp: false, // DEC-380 (1): no kill, structure, camp, checkpoint or respawn award
+};
+
 /** The online Duel's rules (ADR 0016, DEC-36, FR-115). */
 export const DUEL_RULES = {
   /** Kills that win a Duel. TUNE: the owner's "always the minimum" of 10 or 20. */
@@ -43,14 +52,6 @@ export const DUEL_RULES = {
   startOffset: 50, // TUNE: inside the transept, outside the capture floor (radius 31)
   /** What of the normal match's world a Duel keeps. */
   arena: DUEL_ARENA,
-  /**
-   * Every Legend enters a Duel at its level curve's cap (SCRUM-444). Only Legends are raised; a
-   * mob added from the developer menu keeps its normal level.
-   */
-  legendsStartAtMaxLevel: true,
-  /**
-   * A Duel earns no match XP: no kill, structure, camp, checkpoint or respawn award (DEC-380 (1)).
-   * Profile XP, once built, is apart from this.
-   */
-  hasMatchXp: false,
+  /** How a Duel changes levels and the ultimate meter (`ProgressionSystem`). */
+  progression: DUEL_PROGRESSION,
 } as const;

@@ -24,8 +24,11 @@ const entity = (
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 });
 
 const PLAYER = entity('player', 'legend', 'light', 100);

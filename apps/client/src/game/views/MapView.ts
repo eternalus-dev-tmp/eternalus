@@ -44,7 +44,7 @@ export class MapView implements WorldLayer {
     private readonly hiddenRoofs: ReadonlySet<string> = new Set(),
     detailArea?: () => WorldRect,
     private readonly buildings: readonly MapBuilding[] = [],
-    private readonly isDestroyed: (id: string) => boolean = () => false,
+    private readonly isFallen: (id: string) => boolean = () => false,
     private readonly isRetired: (id: string) => boolean = () => false,
     private readonly featureSizes: Readonly<Partial<Record<MapFeatureKind, number>>> = {},
   ) {
@@ -55,7 +55,7 @@ export class MapView implements WorldLayer {
         piece.replacesFeature === undefined ? [] : [piece.replacesFeature],
       ),
     );
-    this.groundScenery = new SceneryView(scenery, 'ground', hiddenRoofs, detailArea, isDestroyed);
+    this.groundScenery = new SceneryView(scenery, 'ground', hiddenRoofs, detailArea, isFallen);
   }
 
   /** Draws the whole map for the main view. */
@@ -92,9 +92,12 @@ export class MapView implements WorldLayer {
     }
   }
 
-  /** A feature is gone when its map object is destroyed or its structure has fallen. */
+  /**
+   * A feature is gone when its map object has fallen (destroyed, or a ruin, DEC-341) or its
+   * structure has fallen.
+   */
   private isGone(id: string): boolean {
-    return this.isDestroyed(id) || this.isRetired(id);
+    return this.isFallen(id) || this.isRetired(id);
   }
 
   /** Team features use their team colour; neutral ones use the colour for their kind. */

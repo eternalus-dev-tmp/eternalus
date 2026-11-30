@@ -12,6 +12,8 @@ export type {
   CommandType,
   InputIntent,
 } from './commands/Command.types';
+export type { AbilityRejectReason } from './content/abilities/AbilityDefinition.types';
+export type { AttackMode } from './content/units/units.types';
 export { ConfigValidationError } from './config/ConfigValidationError';
 export { createDefaultGameConfig, GEM_ERUPTION_ENTRY_ID } from './config/defaultGameConfig';
 export type {
@@ -36,6 +38,8 @@ export type {
   LegendDefinition,
   LegendKind,
 } from './content/legends/legends.types';
+// The kit rule the client's kit rows share with the simulation (ADR 0026 decision 1).
+export { kitOf } from './content/legends/specs/kitOf';
 export type {
   LegendName,
   LegendSpecDefinition,
@@ -43,8 +47,13 @@ export type {
 } from './content/legends/specs/legendSpecs.types';
 export type { ControllerId } from './content/ai/ai.types';
 export { DUEL_RULES } from './content/duel/duelRules';
-export { loadDisplayContent } from './content/loadDisplayContent';
-export type { DisplayContent } from './content/loadDisplayContent';
+// The display loader with the shipped effect strategies describing each ability's steps.
+export { loadShippedDisplayContent as loadDisplayContent } from './abilities/loadShippedDisplayContent';
+export type {
+  AbilityDisplay,
+  AbilityDisplayStep,
+  DisplayContent,
+} from './content/loadDisplayContent';
 export { DEFAULT_MAP_CONFIG } from './content/maps/defaultMapConfig';
 export { CORNER_CAMP_RING } from './content/structures/cornerCampRing';
 export type {
@@ -98,12 +107,16 @@ export type { MatchResult, Verdict } from './state/MatchResult.types';
 export type { ScheduledMark } from './state/MatchState.types';
 export type { LegendStats, TeamStats } from './state/ScoringState.types';
 export type {
+  AbilitySlotSnapshot,
   CaptureSnapshot,
   EntitySnapshot,
   FeatureKeyedGroup,
   GemSnapshot,
   MatchSnapshot,
+  ProjectileSnapshot,
   Snapshot,
+  StatusSnapshot,
+  SwingSnapshot,
 } from './state/Snapshot.types';
 export { StateHasher } from './state/StateHasher';
 // DEC-178: the client uses core's "other team" rule instead of a copy.

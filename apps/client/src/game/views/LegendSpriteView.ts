@@ -7,6 +7,7 @@ import { drawFacingChevron } from './facingChevron';
 import { LEGEND_SPRITE_RING_SCALE } from './LegendSpriteView.constants';
 import type { LegendSpriteSource } from './LegendSpriteView.types';
 import { LegendView } from './LegendView';
+import { drawSwingWedge } from './swingWedge';
 
 /**
  * Draws a Legend as an atlas sprite with its feet on the entity's position: the view passes only
@@ -21,7 +22,10 @@ export class LegendSpriteView extends LegendView {
     super();
   }
 
-  /** Draws the sprite, then its team ring, its facing chevron and, when focused, the focus ring. */
+  /**
+   * Draws the swing wedge (DEC-304) under the sprite, then the sprite, its team ring, its facing
+   * chevron and, when focused, the focus ring. A Legend without a sprite gets `LegendView`'s draw.
+   */
   public override draw(state: EntityDrawState, renderer: Renderer): void {
     const { position, entity, isFocused, frameTick } = state;
     const size = this.sprites.sizeOf(entity);
@@ -30,6 +34,7 @@ export class LegendSpriteView extends LegendView {
       super.draw(state, renderer);
       return;
     }
+    drawSwingWedge(state, renderer);
     renderer.drawSprite(frame, position, size.width);
     const ring = { shape: 'ring', size: size.width * LEGEND_SPRITE_RING_SCALE } as const;
     renderer.drawWorldGlyph(ring, position, this.colorOf(entity.team));

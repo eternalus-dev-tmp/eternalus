@@ -1,3 +1,5 @@
+import type { MobKind } from '../mobs/mobs.types';
+
 /** Kebab-case id of a level curve, e.g. `legend`. */
 export type LevelCurveId = string;
 
@@ -56,6 +58,11 @@ export type XpSourcesDefinition = {
    * levels whatever the XP (DEC-237), with a last hitter's `lastHitterLevels` (DEC-371 E8b).
    */
   readonly teamKills: Readonly<Record<string, TeamKillReward>>;
+  /**
+   * The structures whose destruction pays only the Legend that lands the killing hit, this much
+   * XP, by structure definition id; they pay no `structureDestroyed` to the team (DEC-341).
+   */
+  readonly destroyerOnly: Readonly<Record<string, number>>;
 };
 
 /** A team-wide kill reward (balancing.md boss table, DEC-237). */
@@ -78,3 +85,38 @@ type TeamKillReward =
        */
       readonly lastHitterLevels?: number;
     };
+
+/**
+ * How many points each source puts in a Legend's ultimate meter (architecture 05 §6, DEC-272,
+ * DEC-273). The meter holds `charge` from 0 to 1, that is `points / fullMeter`; it never fills
+ * passively.
+ */
+export type UltimateChargeDefinition = {
+  /** The points of a full meter. */
+  readonly fullMeter: number;
+  /** For the last hit on an enemy Legend. */
+  readonly legendKill: number;
+  /** For each assist on an enemy Legend's death (the scoring rule's window, DEC-79). */
+  readonly assist: number;
+  /**
+   * For the last hit on an enemy or neutral mob, by weight class: lane minions, tower guards and
+   * camp mobs alike (DEC-273). Keyed by `MobKind`, so a new weight class needs a value.
+   */
+  readonly mobKill: Readonly<Record<MobKind, number>>;
+  /** For each 1% of an enemy structure's max health dealt (absorbed damage included). */
+  readonly structureDamagePerPercent: number;
+  /**
+   * For each 1% of a boss's max health dealt by a Legend not on the boss's team (absorbed damage
+   * included), by mob definition id; a mob not listed pays no damage charge.
+   */
+  readonly bossDamagePerPercent: Readonly<Record<string, number>>;
+  /**
+   * For the last hit on a boss, by mob definition id, in place of its weight class's `mobKill`;
+   * a boss's kill fills the killer's meter (DEC-283), whoever dealt the damage.
+   */
+  readonly bossKill: Readonly<Record<string, number>>;
+  /** For each Legend present when its team's push reaches a capture checkpoint (DEC-273). */
+  readonly checkpointReached: number;
+  /** Taken from the Legend's own meter at its death, whoever killed it; not below 0. */
+  readonly deathLoss: number;
+};

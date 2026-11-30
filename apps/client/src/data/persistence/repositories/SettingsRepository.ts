@@ -45,15 +45,22 @@ export class SettingsRepository {
         if (dto === null) {
           return null;
         }
-        const { bindings, audio, video, accessibility, hud } = dto;
-        return { bindings, audio, video, accessibility, ...(hud === undefined ? {} : { hud }) };
+        const { bindings, audio, video, accessibility, gameplay, hud } = dto;
+        return {
+          bindings,
+          audio,
+          video,
+          accessibility,
+          ...(gameplay === undefined ? {} : { gameplay }),
+          ...(hud === undefined ? {} : { hud }),
+        };
       },
     );
   }
 
   /** Replaces the saved settings of `profileId`. */
   public save(profileId: string, settings: PersistedSettings): Promise<void> {
-    const { bindings, audio, video, accessibility, hud } = settings;
+    const { bindings, audio, video, accessibility, gameplay, hud } = settings;
     const dto: SettingsDtoV1 = {
       schemaVersion: 1,
       profileId,
@@ -61,6 +68,7 @@ export class SettingsRepository {
       audio,
       video,
       accessibility,
+      ...(gameplay === undefined ? {} : { gameplay }),
       ...(hud === undefined ? {} : { hud }),
     };
     return this.adapter.transaction([SETTINGS_STORE], 'readwrite', (tx) =>

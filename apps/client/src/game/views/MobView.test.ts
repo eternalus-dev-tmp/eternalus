@@ -28,8 +28,11 @@ const MINION: EntitySnapshot = {
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 };
 
 const AT = { x: 0, y: 0 };
@@ -46,6 +49,7 @@ describe('MobView', () => {
         facing: { x: 1, y: 0 },
         entity: MINION,
         position: AT,
+        tick: 0,
         isFocused: false,
         frameTick: 0,
         time: 0,
@@ -77,7 +81,15 @@ describe('MobView', () => {
     };
 
     new MobView().draw(
-      { entity: boss, position: AT, facing: SOUTH, isFocused: false, frameTick: 0, time: 0 },
+      {
+        entity: boss,
+        position: AT,
+        facing: SOUTH,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -94,6 +106,7 @@ describe('MobView', () => {
       facing: { x: 1, y: 0 },
       entity: { ...MINION, team },
       position: AT,
+      tick: 0,
       isFocused: false,
       frameTick: 0,
       time: 0,

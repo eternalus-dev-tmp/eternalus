@@ -8,8 +8,8 @@ import type { MutableVec2 } from '../utils/vec2.types';
  * when a stun or the countdown hold catches it in the air (DEC-420). While airborne,
  * `MovementSystem` moves the Legend by `velocity`, the velocity it had at takeoff (momentum). The
  * height is only drawn: collision does not change in the air, and no combat code reads it, so a
- * Legend attacks in the air as on the ground (DEC-420, HC-Q126 C; the ability system must block
- * casting in the air when it is built).
+ * Legend attacks in the air as on the ground (DEC-420, HC-Q126 C), but `CastValidator` refuses a
+ * cast in the air (DEC-420 (4)).
  *
  * @remarks The velocity is copied in place, so a jump allocates nothing.
  */

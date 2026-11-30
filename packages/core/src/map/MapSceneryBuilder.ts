@@ -1,4 +1,6 @@
 import type { MapDecoration, MapDefinition, MapFeature } from '../content/maps/maps.types';
+import type { MapObjectTraits } from '../content/maps/mapObjects.types';
+import { CAMP_FIRE_SIZES, CAMP_FIRE_TRAITS } from '../content/maps/campScenery';
 import {
   MAP_PALETTE as P,
   SCENERY_SETTINGS as S,
@@ -131,6 +133,8 @@ export class MapSceneryBuilder extends MapDecorationBuilder {
       } else if (isCampArtKind(feature.kind)) {
         this.pieces.push(...this.clearOfForts(CAMP_ART[feature.kind](feature, mirrorWidth)));
       }
+      const fireTraits = CAMP_FIRE_TRAITS[feature.kind];
+      if (fireTraits !== undefined) this.campFire(feature, fireTraits);
     });
     const cathedral = this.map.features.find((f) => f.kind === 'cathedral');
     if (cathedral !== undefined)
@@ -251,6 +255,29 @@ export class MapSceneryBuilder extends MapDecorationBuilder {
         );
       }
     }
+  }
+
+  /**
+   * The fire at a camp's centre (DEC-386 (2), DEC-428): units cannot walk through its stones, and
+   * `traits` (`CAMP_FIRE_TRAITS`, by camp kind) say what it does to a shot. A forest camp's fire
+   * lights an arrow that crosses it (DEC-409 (1)); a corner camp's fire sits on the stone altar and
+   * lights none (HC-Q139 A). It is its own `furniture` object, apart from the camp art, because the
+   * camp art builders (`MapCampBuilder`, `NeutralCampBuilder`) build no fire and give every piece
+   * they build the `camp` kind.
+   */
+  private campFire({ id, position: { x, y } }: MapFeature, traits: MapObjectTraits): void {
+    const { stones, fire } = CAMP_FIRE_SIZES;
+    this.beginObject(`${id}-camp-fire`, 'furniture', traits);
+    this.blockRect(
+      `${id}-camp-fire-stone`,
+      x - stones / 2,
+      y - stones / 2,
+      stones,
+      stones,
+      P.stoneDark,
+    );
+    this.rect(`${id}-camp-fire`, x - fire / 2, y - fire / 2, fire, fire, P.lavaLight);
+    this.endObject();
   }
 
   private boulder(id: string, point: Vec2, size: number): void {

@@ -121,8 +121,11 @@ describe('Simulation', () => {
         aether: { current: 100, max: 100 },
         area: null,
         capture: null,
+        statuses: [],
+        projectile: null,
         aura: null,
         gem: null,
+        swing: null,
       },
     ]);
   });

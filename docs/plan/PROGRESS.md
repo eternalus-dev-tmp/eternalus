@@ -9258,6 +9258,113 @@ docs:check` pass on this entry.
 - Next step: the owner runs the push script, then the merge script; GL-16 and
   `feat/duel-leave-victory` merge phase/3 after #93 merges.
 
+### 2026-11-13 — Phase 4 / sprints 4.2–4.3 and 4.7: ability framework (PR 1) — feat/ability-framework — sholtzman + Claude Code
+
+- What was done: the owner's rulings DEC-196 to DEC-209 (framework first, then one PR per class;
+  `balancing.md` numbers as `TUNE`; class pool and a kit per Legend; the kits; two cast modes;
+  aether refill; one ultimate meter; Fear; Rip & Tear; bots cast any ready ability; knock-back
+  mass and stacking; structure multipliers, slot order and the range overlay). Built in six
+  slices: (S1) ability content, twelve kit abilities, `knockup` and `staggered`, kit rules; (S2)
+  `Abilities` slots, `AbilityRegistry`, `CastValidator`, `CastAbilityHandler`, `AbilitySystem`,
+  `AetherRegenSystem`, two invariants; (S3) `damage`, `debuff`, `knockback` and `dash` effects,
+  forced motion on `Movement`, status duration override, Blade Runner, Slam and Shockwave with
+  scenario tests and a golden replay; (S4) `Snapshot.player`, the `SlotReadiness` port, bots
+  pick any ready slot; (S5) quick and aim-then-click casting, Esc cancels an aim (Gameplay
+  settings tab); (S6) kit rows from content, live HUD slots, the range overlay. Integration:
+  casts refused during the countdown (DEC-88), a re-applied status keeps the longer time, the
+  overlay cuts a dash where the cast does. Decisions beyond 05: ADR 0026 (proposed, HC-Q48);
+  INBOX HC-B5, HC-Q49 to HC-Q53, HC-S12. Docs: 05, 04, 10, 13, 11, 03, 02, reference 09 and 12,
+  `more-abilities.md`, `balancing.md`, backlog, phase-4 plan.
+- Checks run: `npm run check` → exit 0 on the tree merged with phase/3 `9e2516cf`: core "Tests
+  1542 passed (1542)"; protocol "Tests 18 passed (18)"; client "Tests 1958 passed (1958)";
+  server "Tests 79 passed (79)"; "Documentation check passed." Docs pass: `npm run docs:check` →
+  `Documentation check passed.`; `npx prettier --check docs INBOX.md` →
+  `All matched files use Prettier code style!`
+- Next step: critic and ponytail gate, then the PR; next the per-class PRs, the Vanguard first
+  with the ultimate meter and Fury (DEC-202), then the Sentinel (Rip & Tear, Fear) and the Magus.
+
+### 2026-11-14 — Phase 4 / sprints 4.2–4.3 and 4.7: ability framework, critic rounds 1 and 2 — feat/ability-framework — sholtzman + Claude Code
+
+- What was done: merged `phase/3-sprint-3-work` `76d1007d` (#81; only this file conflicted, both
+  sides kept). Fixed critic round 1 (4 blockers): a dash stops where walking stops, through the
+  `CollisionQuery` port and the match's one `CollisionResolver` (it was clamped on the nav grid,
+  so a Blade Runner beside a wall moved 0 m and was paid for); forced motion is in `StateHasher`;
+  one `Aim` type, so `state/` no longer imports `commands/`; effect and shape strategies
+  `validate` and `describe` themselves, so `loadAbilities` and `loadDisplayContent` name no kind.
+  Also: ability areas hit map objects by their footprints; one `CastValidator` per match, which
+  is the `SlotReadiness` port (`CastCheck` and `CastReadiness` removed); `kitOf` and an injected
+  Legend spec source; a `DashReach` port for the client, and the aim overlay view gets a finished
+  target; the ponytail cuts. Critic round 2 (no blockers): a destroyed map object leaves the
+  collision index at once (a dash in the next tick was still cut by it); the map-bounds rule
+  lives in the resolver; the `collisions` port is on `GameState`; the dash's overlay row carries
+  only its distance and the display step `kind` is open (the litmus proves the overlay row too).
+  `packages/core/AGENTS.md`: the `abilities/` and `commands/` import rows. INBOX: HC-B6, HC-Q54,
+  HC-Q55, HC-Q56 added; HC-Q51 and HC-Q52 corrected. ADR 0026 (proposed) decisions 1, 2, 4 and 7
+  follow the code. Not changed: critic finding C6 (HC-Q55); a dash that starts inside a wall
+  (precondition stated on `CollisionQuery.reach`).
+- Checks run: `npm run check` → `EXIT=0`: core "Test Files 277 passed (277)", "Tests 1589
+  passed (1589)"; protocol "Tests 18 passed (18)"; client "Test Files 290 passed (290)", "Tests
+  1965 passed (1965)"; server "Tests 79 passed (79)"; "All matched files use Prettier code
+  style!"; "Documentation check passed."
+- Next step: critic round 3 on the round 2 fixes, then the PR into `phase/3-sprint-3-work`; the
+  owner's answers to HC-Q48, HC-B5 and HC-B6; then the per-class PRs, the Vanguard first.
+
+### 2026-11-14 — Phase 4 / sprints 4.2–4.3 and 4.7: ability framework, critic round 3 — feat/ability-framework — sholtzman + Claude Code
+
+- What was done: critic round 3 (the last) on the round 2 fixes: the architecture reviewer
+  approved; the correctness critic found no blocker and no should-fix. Fixed its nits: a dash
+  throws for a caster with no `Movement` (it skipped the motion and still ran the path and end
+  steps); `Simulation` holds the map-object store and the collision index in locals for the
+  `entity-removed` handler, with no optional chaining; a test that the dash's overlay row gets a
+  `null` shape; `WorldObjectStore.destroyedIds` removed (no caller; the test keeps its check
+  through `snapshot().isDestroyed`); the two status entries in architecture 10 and 02 marked
+  "updated 2026-11-14"; comment wording. Built better-than-design item H: `WithoutTimes` now
+  sits beside `InTicks` in `content/abilities/AbilityDefinition.types.ts`. INBOX HC-Q56: item
+  (4) corrected, item (5) added (one subscriber for a retired map object, not built). Both new
+  tests failed first: the dash test before the fix ("expected [Function] to throw an error"),
+  the overlay test with `shape ?? null` changed to `shape` ("expected undefined to be null").
+- Checks run: `npm run check` → `EXIT=0`: core "Test Files 277 passed (277)", "Tests 1590
+  passed (1590)"; protocol "Tests 18 passed (18)"; client "Test Files 290 passed (290)", "Tests
+  1965 passed (1965)"; server "Tests 79 passed (79)"; "All matched files use Prettier code
+  style!"; "Documentation check passed."
+- Next step: the PR into `phase/3-sprint-3-work`; the owner's answers to HC-Q48, HC-B5, HC-B6
+  and HC-Q54..Q56; a browser check of the aim overlay; then the per-class PRs, the Vanguard
+  first.
+
+### 2026-11-14 — Phase 4 / sprints 4.2–4.3 and 4.7: ability framework, merge of phase/3 (#85, #86) — feat/ability-framework — sholtzman + Claude Code
+
+- What was done: merged `phase/3-sprint-3-work` (#85, #86) into PR #123 (`ba5e34aa`; conflict
+  notes in its commit message). Correction to the round 3 entry: `WorldObjectStore.destroyedIds`
+  is kept, not removed, because a new phase/3 owner test reads it. Merge breaks fixed in
+  `TargetQuery`, `DefaultSystemPipeline` and `pickReadySlot` tests. The ability replay
+  `abilityCastsSeed11.replay.ts` was regenerated: it diverged at tick 350 only because of DEC-188
+  out-of-combat healing (without `OutOfCombatHealingSystem` the old hashes passed 2/2);
+  checkpoints 0-300 and the commands are unchanged. No critic reviewed the r3 fixes or the merges
+  (three rounds is the owner's maximum).
+- Checks run: `npm run check` → `EXIT=0`: core "Test Files 287 passed (287)", "Tests 1711
+  passed (1711)"; protocol "Tests 18 passed (18)"; client "Test Files 290 passed (290)", "Tests
+  1965 passed (1965)"; server "Tests 79 passed (79)"; "All matched files use Prettier code
+  style!"; "Documentation check passed."
+- Next step: push and update the PR #123 body (owner); the owner's answers to HC-Q48, HC-B5,
+  HC-B6 and HC-Q49..Q56; a browser check of the aim overlay; then the Vanguard PR.
+
+### 2026-11-15 — Phase 4 / sprints 4.2–4.3 and 4.7: ability framework, merge of phase/3 (#79, #93) — feat/ability-framework — sholtzman + Claude Code
+
+- What was done: merged `phase/3-sprint-3-work` `fcc48a7b` (#79, #93) into PR #123; 38 files
+  conflicted, both sides kept (notes in the merge commit). `MovementSystem` keeps forced motion
+  and faces the entity's own velocity (DEC-192), so a push does not turn it (new test; it failed
+  first with facing on the whole step: "expected { x: +0, y: 1 } to deeply equal { x: 1, y: +0 }").
+  Merge breaks fixed in five core and client tests. The ability replay was regenerated: phase/3
+  now hashes facing and the scoring state; with those two fields left out the old hashes passed
+  2/2, and the commands and checkpoint 0 are unchanged. The INBOX clash is gone: #93's item is
+  HC-Q57. No critic reviewed the merge.
+- Checks run: `npm run check` → `EXIT=0`: core "Test Files 295 passed (295)", "Tests 1837
+  passed (1837)"; protocol "Tests 18 passed (18)"; client "Test Files 299 passed (299)", "Tests
+  2061 passed (2061)"; server "Tests 79 passed (79)"; "All matched files use Prettier code
+  style!"; "Documentation check passed."
+- Next step: push and update the PR #123 body (owner); a teammate's review; the owner's answers
+  to HC-Q48, HC-B5, HC-B6 and HC-Q49..Q56; a browser check of the aim overlay.
+
 ### 2026-11-14 — Phase 3 / CI: job time limit 25 minutes (DEC-254) — chore/ci-timeout — sholtzman + Claude Code
 
 - What was done: the `check` job in `.github/workflows/ci.yml` has `timeout-minutes: 25`
@@ -9434,6 +9541,211 @@ docs:check` pass on this entry.
 - Checks run: `npm run check` → `EXIT=0`.
 - Next step: reviewer approval; the team merges.
 
+### 2026-11-16 — Phase 4 / sprints 4.2–4.3 and 4.7: ability framework, merge of phase/3 (#127, #113, #102) — feat/ability-framework — sholtzman + Claude Code
+
+- What was done: merged `phase/3-sprint-3-work` `330e969a` (#127 CI timeout, #113 vite 8.3.8 /
+  vitest 5.1.0, #102 Duel rules) into PR #123, because the PR was CONFLICTING (a reviewer
+  blocker). Conflicts, both sides kept: `Simulation.ts` (options `abilities` and `duel`; the
+  pipeline gets `abilities`, `validator` and `duelStarts`), `Simulation.types.ts`, core
+  `index.ts` (`DUEL_RULES` and the display loader), `loadDisplayContent.test.ts`, the
+  `MatchBridge.ts` imports and this file. `npm ci` after the dependency change. The ability
+  replay did not change. No critic has reviewed the merge yet.
+- Checks run: `npm run check` → `EXIT=0`: core "Test Files 299 passed (299)", "Tests 1857
+  passed (1857)"; protocol "Tests 29 passed (29)"; client "Test Files 302 passed (302)", "Tests
+  2087 passed (2087)"; server "Tests 84 passed (84)"; "All matched files use Prettier code
+  style!"; "Documentation check passed."
+  (`eternalus-agent-work/abilities/check-merge-127-113-102.log`).
+- Next step: the critic on the merge changes; push (owner); the owner's sign-off of ADR 0026,
+  HC-B5 and HC-B6 on PR #123; a browser check of the aim overlay and quick cast.
+
+### 2026-11-16 — Phase 4 / sprints 4.2–4.3 and 4.7: ability framework, merge critic fixes and the owner's sign-offs (DEC-263 to DEC-265) — feat/ability-framework — sholtzman + Claude Code
+
+- What was done: (1) The critic on the merge of phase/3 (`architecture-reviewer`,
+  `ba5e34aa..c53dec60`) approved it with no blockers. Its findings, fixed in `e8870548`:
+  `DuelRoundSystem` ends a dash or knock-back under way when a round resets
+  (`Movement.endPushes()`); a `MovementSystem` test that a pushed unit faces its own walking;
+  a `ponytail:` note on `CastInstance`; three new-code imports of `AbilitySlot` and `Aim` from
+  their source paths. Not fixed: #102's TSDoc order in `DefaultSystemPipeline.types.ts` (not
+  this branch's code). Its better-than-design idea, a list of reset steps for the Duel round,
+  is added to `INBOX.md` HC-Q55. (2) A browser pass of the aim overlay and quick cast (Blade
+  Runner, Slam, Shockwave, Esc, the wall clamp, a clean console): all 7 checks pass
+  (`eternalus-agent-work/abilities/browser-pass/`). (3) The owner answered group A of the
+  Vanguard kit page (owner decisions log, batch 2026-11-16): ADR 0026 accepted, HC-B5 and HC-B6
+  signed off, the two `packages/core/AGENTS.md` rows approved (DEC-263); a dash or knock-back
+  does not turn the unit (DEC-264, as built); the stop hook waits 600 s for `check:quick`
+  (DEC-265: `scripts/hooks/stop-check.mjs` 600 s, `.claude/settings.json` `Stop` timeout 620 s).
+  Docs: ADR 0026 Status accepted and decision 4 names DEC-264; ADR 0018's Status line names the
+  amendment of point 2; 04 §3 (forced motion does not turn), 16 (hook timeout), the phase 4 plan;
+  `INBOX.md` HC-Q48, HC-B5 and HC-B6 answered.
+- Tests: `DuelRoundSystem` (a reset ends a push; failed first: "expected true to be false");
+  `MovementSystem` "faces its own walking while pushed" (failed first under a never-turn-while-
+  pushed break: "expected { x: 1, y: +0 } to deeply equal { x: -1, y: +0 }").
+- Checks run: on `e8870548`, `npm run check` → `EXIT=0`: core "Tests 1859 passed (1859)";
+  protocol "Tests 29 passed (29)"; client "Tests 2087 passed (2087)"; server "Tests 84 passed
+  (84)"; Prettier and the docs check pass
+  (`eternalus-agent-work/abilities/check-critic-merge-fixes.log`). On the records tree (this
+  entry's commit, before this line was added): `npm run check` → `EXIT=0`, the same four test
+  counts, "All matched files use Prettier code style!", "Documentation check passed."
+  (`eternalus-agent-work/abilities/check-records-dec-263.log`).
+- Next step: push (owner); the owner's sign-off comment on PR #123 and the updated PR body; the
+  reviewers re-check. Then the Vanguard PRs (DEC-266 on; meter and Fury first).
+
+### 2026-11-16 — Phase 4 / Vanguard PR 2a: the ultimate meter (DEC-272, DEC-273) — feat/vanguard-kit — sholtzman + Claude Code
+
+- What was done: (1) `6c65d0a6` records the owner's Vanguard kit calls (DEC-266 to DEC-275, the
+  readings paragraph, OQ-18 and the Fury dash row of `09-controls.md`). (2) The ultimate meter:
+  the table `content/progression/ultimateCharge.ts` (a record, `UltimateChargeDefinition`), the
+  helper `systems/UltimateCharge.ts` that `ProgressionSystem` owns and pays after the XP (Legend
+  kill, assist, mob kill by weight class, structure damage per 1%, checkpoint, death loss with
+  floor 0; no gain for a dead Legend; clamp to 1), the events `ultimate-charged` and
+  `assist-earned` (emitted by `LegendDeathRule`, so assists stay scoring's), the ledger
+  `state/ChargeLedger.ts` (`GameState.charges`) and the periodic invariant
+  `ultimate-never-fills-passively`; `Snapshot.player` reports `charge` on the ultimate slot, so
+  the HUD's ultimate bar is live. `abilityMatch` takes an optional invariant config; the meter
+  scenario runs with `TEST_DEBUG_CONFIG`. Docs: 05 §18 (new "Ultimate meter" bullet; the ability
+  framework bullet's ultimate line), 03 §4 (the two events, `checkpoint-reached` listener);
+  `INBOX.md` HC-B7 (four better-than-design items: the record, the helper class, `assist-earned`,
+  the ledger). 05 §6, §13 and §16 design text is not changed.
+- Tests: `systems/UltimateCharge.test.ts` (9), `state/ChargeLedger.test.ts` (3),
+  `UltimateNeverFillsPassivelyInvariant.test.ts` (3), `abilities/scenarios/ultimateMeter.test.ts`
+  (2, real `Simulation`, every invariant on), an assist test in `match/Scoring.test.ts`, the
+  ultimate slot in `PlayerSnapshotter.test.ts`. Each failed first under a deliberate break (13
+  breaks, each restored and checked with `cmp`; log
+  `eternalus-agent-work/abilities/meter-breaks.log`): no team check on a kill (2 red), no dead
+  check (1), no clamp to 1 (1), no floor at 0 (3), absorbed damage dropped (1), no
+  `assist-earned` listener (1), no `assist-earned` emit (1), no ledger reset on an ultimate cast
+  (2), invariant compared with 0 (1 unit; 2 scenario), ledger not fed by `ultimate-charged` (2
+  scenario), snapshot `charge: null` (1), no `pay` call (2). The golden replay did not change.
+- Checks run: on the tree of this commit (before this line was added), `npm run check` →
+  `EXIT=0`: core "Tests 1877 passed (1877)"; protocol "Tests 29 passed (29)"; client "Tests 2087
+  passed (2087)"; server "Tests 84 passed (84)"; "All matched files use Prettier code style!";
+  "Documentation check passed." (`eternalus-agent-work/abilities/check-meter.log`).
+- Next step: Fury (Vanguard PR 2a commit 3: `buff` effect, `fury` status with on-hit knock-back,
+  the status-granted `granted` slot and `fury-dash`), then the pre-PR gate.
+
+### 2026-11-16 — Phase 4 / Vanguard PR 2a: Fury (DEC-270, DEC-271) — feat/vanguard-kit — sholtzman + Claude Code
+
+- What was done: Fury, the Vanguard's ultimate. Content: `content/abilities/fury.ts` (self, one
+  `buff` step), the status `content/status-effects/fury.ts` (8 s, `refresh`, attack speed × 3,
+  damage × 1.5, `onHit` knock-back 1 m, `grants: 'fury-dash'`; `TUNE`, balancing.md:185) and
+  `content/abilities/furyDash.ts` (3 m, 0.3 s, 1 s cooldown, targeting `heading`). Core: the
+  `buff` effect (`abilities/effects/BuffEffect.ts`, caster only); status fields `onHit` and
+  `grants` (`onHit` loaded in ticks); `abilities/HitEffects.ts` runs the attacker's statuses'
+  `onHit` steps after each landed basic attack (`CombatSystem`); the `hit` shape
+  (`abilities/shapes/HitShape.ts`); the eighth slot `granted` (slot kind `granted`), filled and
+  emptied by `StatusEffectApplier`, through `AbilitySlotRuntime.hold` (a change ends the
+  cooldown); `LastCast.abilityId`, read by `no-cast-while-not-ready`; `heading` aim in
+  `AbilitySystem`; `abilities/checkStatusLinks.ts` and `AbilityRegistry.checkSteps`, run at boot
+  by `DefaultSystemPipeline`. Protocol and client: `'granted'` in the parser's slot set,
+  `InputAction` (Space, "Fury dash"), `CAST_SLOTS`; `AbilityCasts` casts it at once;
+  `MatchBridge` and `HudSlotId` leave it out of the HUD; the aim overlay draws nothing for `hit`.
+  Docs: 05 §18 (new "Fury" bullet; pointers in the framework and meter bullets and §8's status),
+  13 §10 (Fury's dash; the stale "until its meter is built" line); `INBOX.md` HC-B8 (five
+  better-than-design items). The design text of 05 §3, §6, §8 and §15 is not changed.
+- Tests: `abilities/scenarios/fury.test.ts` (7, real `Simulation`, every invariant on: meter and
+  `not-charged`, 8 s, ×3 and ×1.5, push 1 m and 1/6 m with `staggered`, dash by facing and by
+  heading, `empty-slot` and `on-cooldown`, a dash in Fury's last tick, same hash);
+  `effects/BuffEffect.test.ts` (5), `checkStatusLinks.test.ts` (4), `HitEffects.test.ts` (3),
+  `shapes/HitShape.test.ts` (4); new cases in `AbilityRegistry.test.ts` (`checkSteps`),
+  `StatusEffectApplier.test.ts` (4: fill, empty on remove and on expiry, another ability kept,
+  no ability bar), `loadStatusEffects.test.ts` (`onHit` in ticks, its time check),
+  `AbilitySlotRuntime.test.ts` (`hold`), `pickReadySlot.test.ts` (a filled `granted` slot);
+  `packages/protocol` `ClientMessageParser.test.ts` (the too-many-slots boundary follows
+  `ABILITY_SLOTS.size + 1`; new case "accepts every slot once, the status-granted slot
+  included"); list updates in the catalogue, display, registry, `Legend`, `Abilities` and
+  snapshot tests. Each new test failed first under a deliberate break (24 breaks: 23 in core, 1
+  in protocol; each source restored and compared; log
+  `eternalus-agent-work/abilities/fury-breaks.log`). The golden replay did not change.
+- Fixes found by the full check: knip "Unused exported types: CastSource", so `CastSource` is
+  now file-local in `CastInstance.types.ts`; the protocol test "refuses too many slots as
+  malformed" sent 8 slots, which is now legal (fixed as above).
+- Checks run: `npm run check` (log `eternalus-agent-work/abilities/check-fury-3.log`): EXIT=0;
+  core "Tests 1909 passed (1909)"; protocol "Tests 30 passed (30)"; client "Tests 2087 passed
+  (2087)"; server "Tests 84 passed (84)"; "All matched files use Prettier code style!";
+  "Documentation check passed.".
+- Next step: commit, then the pre-PR gate (critic against base `ecac47ac`, ponytail review,
+  re-check), then the PR on `feat/ability-framework` (stacked, DEC-275).
+
+### 2026-11-18 — Phase 4 / Vanguard PR 2a: critic round 1 — feat/vanguard-kit — sholtzman + Claude Code
+
+- What was done: the pre-PR gate's round 1 on `62c4387a` (base `ecac47ac`; architecture
+  reviewer REWORK with one blocker, correctness critic eight findings, ponytail minor; table and
+  dispositions in `eternalus-agent-work/abilities/critic-pr2a-r1-findings.md`). Fixed:
+  - Granted slot: `DuelRoundSystem` ends each status through the match's `StatusEffectApplier`
+    (a Duel round reset left Fury's dash in the slot); the applier gives the slot the ability of
+    the last remaining granting status on `remove` and `expire`; `StateHasher` hashes the held
+    ability when it differs from `AbilitySlotRuntime.builtWith` (03 §9); new invariant
+    `granted-slot-matches-status` (tick, `error`); a pipeline test proves the boot status-link
+    check runs; `hold` TSDoc.
+  - Targeting: `abilities/targeting/` (`SelfTargeting`, `DirectionalTargeting`,
+    `HeadingTargeting`, contract `CastTargeting`), registered with `registerTargeting` and bound
+    per ability; `CastValidator` and `AbilitySystem` no longer branch on the kind (rule 12).
+  - Client: a `granted` press casts at once in both cast modes with the latest pointer point.
+  - Meter: `charge` rounds to a grid of a millionth (`UltimateCharge.constants.ts`), so whole
+    points worth a full meter make exactly 1; `KindSet.hasKind` is a type predicate, used for
+    mob kinds; a test for the death loss of a victim already at 0 health.
+  - On-hit: `HitEffects.afterHit(state, attackerId, targetId)` (no `Entity` import, no
+    allocation when there is no `onHit`), called by `MeleeAttackStrategy` through
+    `AttackContext.hits` (05 §10).
+  - Docs: 05 §18 (meter, Fury: Duel reset, refill, hash, invariant, targeting strategies,
+    client), 12 §13 implementation status (`assist-earned`), 13 §10, `fury.ts` TSDoc;
+    `INBOX.md` HC-B7 (3), HC-B8 rewritten (four sign-off items and two notes; new (6): the
+    `abilities/` row of `packages/core/AGENTS.md` needs "targeting", not changed), new HC-Q61
+    (three Fury questions) and HC-Q62 (how the client knows a cast needs no pointer).
+- Tests: each new or changed test failed first under a deliberate break (26 breaks: 23 core, 3
+  client; each source restored and its bytes compared, tree hash the same before and after;
+  log `eternalus-agent-work/abilities/fury-r1-breaks.log`). The golden replays did not change.
+- Checks run: on the tree of this commit (before this entry), `npm run check` → `EXIT=0`: core
+  "Tests 1931 passed (1931)"; protocol "Tests 30 passed (30)"; client "Tests 2090 passed
+  (2090)"; server "Tests 84 passed (84)"; "All matched files use Prettier code style!";
+  "Documentation check passed." (`eternalus-agent-work/abilities/check-fury-r1.log`).
+- Next step: critic round 2 on the round 1 delta, then ponytail, re-check and the PR (stacked
+  on `feat/ability-framework`, DEC-275), after PR #123 takes phase/3 (#99, #101).
+
+### 2026-11-19 — Phase 4 / Vanguard PR 2a: critic round 2 — feat/vanguard-kit — sholtzman + Claude Code
+
+- What was done: the fixes from the pre-PR gate's round 2 on `4396178b` (architecture reviewer
+  APPROVE, correctness critic three Low, ponytail one cut rejected; table and dispositions in
+  `eternalus-agent-work/abilities/critic-pr2a-r2-findings.md`):
+  - C2-2: `StatusEffectApplier.expire` skips the regrant when an `onExpire` follow-up lands a
+    grant of its own, so a follow-up that grants the same ability keeps the cooldown (it went
+    to `null` and back). The critic's proposal (regrant after the follow-ups) was not used: when
+    the follow-up refreshes a status in place and a later status grants another ability, the
+    regrant would replace the follow-up's later `apply`. 05 §18 notes the rule.
+  - N1/C2-1: `AbilitySlotRuntime.hold` TSDoc says `reset` is planned (05 §6), not built.
+  - N2/C2-3: a client test pins that Space queues nothing before the pointer has had any world
+    point.
+  - S1 and BTD1: `INBOX.md` HC-Q62 now has (1) with option B3 (`usesAim` per slot,
+    recommended) and (2) whether Space in aim-then-click shows the overlay first (DEC-209 (3)).
+- Tests: each new test failed first under a deliberate break (3 breaks: 2 core, 1 client; each
+  source restored; log `eternalus-agent-work/abilities/fury-r2-breaks.log`).
+- Checks run: on the tree of this commit (before this line), `npm run check` → `EXIT=0`: core
+  "Tests 1933 passed (1933)"; protocol "Tests 30 passed (30)"; client "Tests 2091 passed
+  (2091)"; server "Tests 84 passed (84)"; "All matched files use Prettier code style!";
+  "Documentation check passed." (`eternalus-agent-work/abilities/check-fury-r2.log`).
+- Next step: commit, critic round 3 (the last) on this delta, then merge the new
+  `feat/ability-framework` (phase/3 `af54fe96`) into this branch.
+
+### 2026-11-19 — Phase 4 / Vanguard PR 2a: critic round 3 — feat/vanguard-kit — sholtzman + Claude Code
+
+- What was done: the fixes from the pre-PR gate's round 3 (the last) on `67ebf01e` (architecture
+  reviewer APPROVE, correctness critic two Low, ponytail no cuts; table in
+  `eternalus-agent-work/abilities/critic-pr2a-r3-findings.md`):
+  - C3-1: two `StatusEffectApplier` tests pin both conditions of the `expire` skip: the slot
+    empties when the `onExpire` follow-up does not land (dead holder) and when it lands but grants
+    no ability (`control-immune`).
+  - R3-1: the follow-up fixture uses a fixed 8 s Fury, so the "follow-up's grant wins" test does
+    not depend on Fury's `TUNE` duration. C3-2: the class TSDoc says "an ended status's
+    `onExpire`". R3-2 (a helper for the one-line slot rule) rejected: no second caller.
+- Tests: breaks B4 and B5 turn the two new tests red, and B2, re-run on the new fixture, is still
+  red (source restored, SHA-256 matched; `eternalus-agent-work/abilities/fury-r3-breaks.log`).
+- Checks run: on the tree of this commit (before this line), `npm run check` → `EXIT=0`: core
+  "Tests 1935 passed (1935)"; protocol "Tests 30 passed (30)"; client "Tests 2091 passed
+  (2091)"; server "Tests 84 passed (84)"; "All matched files use Prettier code style!";
+  "Documentation check passed." (`eternalus-agent-work/abilities/check-fury-r3.log`).
+- Next step: merge the new `feat/ability-framework` (phase/3 `d85bc2f5`) into this branch, then
+  ponytail on the branch diff, re-check and the stacked PR (base `feat/ability-framework`).
+
 ### 2026-11-16 — Phase 3 / sprint 3 work: merge phase/3 (`330e969a`) into feat/capture-point-boss (PR #99) — feat/capture-point-boss-merge (local, from `d3dd9822`) — Aryan Walanj + Claude Code
 
 - What was done: claudiodh's re-review of `d3dd9822` asked for the current phase branch to be
@@ -9480,6 +9792,45 @@ docs:check` pass on this entry.
   (2005)"; server "Test Files 21 passed (21)", "Tests 84 passed (84)"; "✓ built in 3.09s";
   "Documentation check passed."
 - Next step: push `feat/capture-point-boss` and update the PR #99 body.
+
+### 2026-11-18 — Phase 4 / sprints 4.2–4.3 and 4.7: ability framework, merge of phase/3 (#101, #99) — feat/ability-framework — sholtzman + Claude Code
+
+- What was done: merged `origin/phase/3-sprint-3-work` at `af54fe96` (#101 bound key actions,
+  #99 capture point boss) into `feat/ability-framework` for PR #123 (reviewers' blocker:
+  CONFLICTING). Ten files conflicted; each keeps both sides. `Simulation.ts` and
+  `Simulation.types.ts`: the `abilities` option and #99's `guardPlans` both stay, and the
+  pipeline gets `guards` beside the shared-resolver `CollisionSystem` (HC-B6 (1)).
+  `MatchHost.types.ts`: the match pick keeps `setCastMode` and `cancelAim`, and its controls gain
+  #101's `toggleMiniMap`. 13 §10: both bullets. `INBOX.md`, this file and the decisions log: both
+  sides' items, entries and batches (the 2026-11-11 abilities batch above the 2026-11-10 boss
+  rewards batch). 04, 05 and 11 frontmatter: the later `last-reviewed`.
+- Checks run: on the merge result (before this entry), `npm run check` → `EXIT=0`: core "Tests
+  1894 passed (1894)"; protocol "Tests 29 passed (29)"; client "Tests 2096 passed (2096)";
+  server "Tests 84 passed (84)"; "All matched files use Prettier code style!"; "Documentation
+  check passed." (`eternalus-agent-work/abilities/check-merge-99-101.log`).
+- Next step: a critic on the merge delta, then push and the owner's sign-off comment on PR #123;
+  one more phase/3 merge is expected before #123 merges (#126, #121, #120, #119 first).
+
+### 2026-11-19 — Phase 4 / sprints 4.2–4.3 and 4.7: ability framework, critic on the phase/3 merge — feat/ability-framework — sholtzman + Claude Code
+
+- What was done: an `architecture-reviewer` critic (opus) on the merge delta `ecac47ac..abf40772`
+  (docs as at each parent): APPROVE, no blockers. It checked all ten conflict resolutions (both
+  sides kept; `collisions === null` exactly where #99's map objects were absent), the pipeline
+  order, `StateHasher` coverage of `Capturable.lockedBy`, the input path (no new `InputAction`,
+  no chord clash, bridge events wired once) and the ids (no duplicate DEC or HC rows). Its two
+  should-fix items are owner questions, so they go to `INBOX.md` and no code changes:
+  - HC-S12 (d): #99's capture point boss has `mass: 3.125`, lighter than the Sentinel (6) that
+    DEC-208 (2) says mini-bosses match.
+  - New HC-Q63: a knock-back can push a guard past the `guard-within-leash` tolerance (walk plus
+    stance only; knock-backs add up, DEC-208 (3)), so a fixed tolerance cannot close it; options A
+    (a post keeps the extra distance a push left), B (skip while pushed and walking home), C
+    (leave it).
+  - Its nit (the order of two 13 §10 bullets) is left as is.
+- Checks run: `npm run docs:check` and Prettier on the changed files (results in the next commit's
+  hook log, `eternalus-agent-work/abilities/commit-merge-critic.log`); the code is unchanged since
+  the merge check (EXIT=0, core 1894, protocol 29, client 2096, server 84).
+- Next step: hold the push (PR-REVIEW-COORDINATION-2: wait for #126, #121, #120, #119 to reach
+  phase/3), then merge phase/3 again, check, and give Sam the push, sign-off and body lines.
 
 ### 2026-11-07 — Phase 3 / visuals — feat/visuals-and-design — camp artwork
 
@@ -10337,6 +10688,51 @@ group)` takes a `FeatureKeyedGroup` instead of a closure, so the client cannot r
   pending, run by Aryan.
 - Next step: Aryan runs `npm run check`, then pushes.
 
+### 2026-11-19 — Phase 4 / sprints 4.2–4.3 and 4.7: ability framework, merge of phase/3 (#126, #121, #120, #119) — feat/ability-framework — sholtzman + Claude Code
+
+- What was done: merged `origin/phase/3-sprint-3-work` at `d85bc2f5` (#126 Duel leave victory,
+  #121 A\* search area, #120 fort geometry helpers, #119 gate reach) into
+  `feat/ability-framework` for PR #123. Six files conflicted: `DefaultSystemPipeline.test.ts`
+  takes phase/3's re-indented fort-box test with this branch's `abilities` on its invariant
+  runner; `INBOX.md`, this file and the decisions log keep both sides; 03 and 10 keep the later
+  `last-reviewed`.
+- Merge critic (`architecture-reviewer`): REQUEST CHANGES, one blocker, fixed here: the golden
+  ability replay named #121's removed `pathMaxExpansions`; it now has `pathMaxSearchArea: 150000`
+  (the same 6000 cells on 5 m cells, not hashed; every checkpoint reproduces). Its should-fix is
+  `INBOX.md` HC-Q64 (an ability area hits a structure by its circle, a basic attack by its
+  outline; the fix changes damage, DEC-217 (13)), with a dated correction under HC-B6 (7). The
+  `doesDiscReachPolygon` TSDoc no longer says `isInReach` calls it. Re-check of the fixes:
+  APPROVE, no findings.
+- Checks run: on the merge result (before this entry), `npm run check` → `EXIT=0`: core "Tests
+  1904 passed (1904)"; protocol "Tests 29 passed (29)"; client "Tests 2093 passed (2093)" (#126
+  turned two `it.each` blocks into one test each: 2096 − 3); server "Tests 84 passed (84)"; "All
+  matched files use Prettier code style!"; "Documentation check passed."
+  (`eternalus-agent-work/abilities/check-merge-d85bc2f5.log`).
+- Next step: the owner pushes PR #123, posts the sign-off comment and updates the body; then
+  `feat/vanguard-kit` merges this branch.
+
+### 2026-11-20 — Phase 4 / Vanguard PR 2a: merge of feat/ability-framework and boss damage (DEC-272) — feat/vanguard-kit — sholtzman + Claude Code
+
+- What was done: merged `feat/ability-framework` `5ebe1021` (PR #123 with phase/3 `af54fe96`
+  and `d85bc2f5`: #101, #99, #126, #121, #120, #119). Four conflicts, both sides kept
+  (`ProgressionSystem` TSDoc, `DefaultSystemPipeline.test.ts`, `INBOX.md`, this file); the
+  framework's DEC-237 test now passes `ultimateCharge` (merge critic B1). The merge critic
+  (`architecture-reviewer`) asked for changes; fixed in the next commit: boss damage pays the meter
+  (S1: `bossDamagePerPercent`, `capture-point-boss` 1, `TUNE`, cause `boss-damage`; the kill price
+  is INBOX HC-Q65), the HC-Q63 Fury note (S2), 05 §18 (N1), HC-B12 one boss record for a
+  follow-up (BTD1), this entry (S3), and a content test that each boss id is a shipped mob (ADR
+  0023). Re-check: APPROVE. Ponytail on the branch against `5ebe1021`: no cuts.
+- Tests: breaks B6 (rate ignored), B7 (wrong cause) and B8 (misspelt boss id) turned the new tests
+  red; source restored, SHA-256 matched (`eternalus-agent-work/abilities/merge-5ebe1021-breaks.log`).
+- Checks run: on the tree of both commits (before this entry), `npm run check` → `EXIT=0`: core
+  "Tests 1982 passed (1982)"; protocol "Tests 30 passed (30)"; client "Tests 2097 passed
+  (2097)"; server "Tests 84 passed (84)"; "All matched files use Prettier code style!";
+  "Documentation check passed." (`check-merge-5ebe1021.log`). The merge commit alone: pre-commit
+  `check:quick` → passed (`EXIT=0`, `commit-merge-5ebe1021.log`); its two changed test files "Tests 31 passed (31)".
+- Next step: the owner pushes PR #123 and this branch and opens the stacked PR (base
+  `feat/ability-framework`); the owner answers HC-Q61 to HC-Q65, HC-B7, HC-B8, HC-B12 and HC-S12
+  on the "Combat Track Calls" page.
+
 ### 2026-11-12 — Phase 3 / minion follow-ups: content durations become ticks at load (DEC-241) — refactor/durations-at-load — sholtzman + Claude Code
 
 - What was done: five loaders (`loadAggroRules`, `loadStuckDetection`, `loadMinionVeterancy`,
@@ -10565,6 +10961,248 @@ group)` takes a `FeatureKeyedGroup` instead of a closure, so the client cannot r
   `prettier --check` and `npm run docs:check` on this file.
 - Next step: the owner pushes the branch (`push-125-r3.sh`), then merges PR #125.
 
+### 2026-11-20 — Phase 4 / sprints 4.2–4.3 and 4.7: ability framework, merge of phase/3 (#125) and the merge critic's knock-back fix — feat/ability-framework — sholtzman + Claude Code
+
+- What was done: merged `origin/phase/3-sprint-3-work` at `5a7cc8dc` (#125, content durations
+  at load, DEC-241) into `feat/ability-framework` for PR #123 (`ed7be614`). Four files
+  conflicted: `Simulation.ts` passes `validator, tickRate` to `createControllers`;
+  `Simulation.types.ts` keeps `abilities` beside #125's "as authored" wording; this file and the
+  decisions log keep both sides.
+- Merge critic (`architecture-reviewer`): REQUEST CHANGES, one blocker, fixed here.
+  `KnockbackEffect` converted `KNOCKBACK.travelSeconds` to ticks on every cast, and nothing
+  checked the value (03 §8, DEC-241). New `loadKnockback(tickRate)` checks it with
+  `assertNonNegativeFinite` and gives `travelTicks`; `createDefaultAbilityRegistry` and core's
+  `loadDisplayContent` take the tick rate (the client's `main.tsx` passes `gameConfig.tickRate`).
+  No value change: 0.25 s is 8 ticks. The new test was red with the check removed ("expected
+  function to throw an error, but it didn't"). Nit N1: two citations now name 03 §8 and DEC-241.
+  Nit N2 (the loader's message wording) is not changed: `feat/vanguard-kit` tests match it. The
+  three better-than-design items are `INBOX.md` HC-B13 (1)-(3). Docs 02, 05 and 10 name
+  `loadKnockback`. Re-check of the fix: APPROVE, no blockers; its nits are applied (doc 02 names
+  the tick rate `main.tsx` passes, three lines rewrapped, the test's loaded tuning is `TUNING`)
+  and its one better-than-design item is HC-B13 (4).
+- Checks run: on the merge (`ed7be614`), `npm run check` → `EXIT=0`, core 1931 tests
+  (`eternalus-agent-work/abilities/check-merge-5a7cc8dc.log`). On the fix, before the re-check
+  nits and this entry, `npm run check` → `EXIT=0`: core "Tests 1934 passed (1934)"; protocol
+  "Tests 29 passed (29)"; client "Tests 2093 passed (2093)"; server "Tests 84 passed (84)"; "All
+  matched files use Prettier code style!"; "Documentation check passed."
+  (`eternalus-agent-work/abilities/check-b1-knockback.log`). After the nits: `check:quick`,
+  `format:check`, `docs:check` and the knock-back tests.
+- Next step: the owner pushes PR #123 (no new sign-off comment; the body gets this merge and the
+  checks); `feat/vanguard-kit` merges this head; the owner answers HC-B13.
+
+### 2026-11-20 — Phase 4 / Vanguard PR 2a: merges of feat/ability-framework `ed7be614` and `7a952b48` — feat/vanguard-kit — sholtzman + Claude Code
+
+- What was done: merged PR #123's head twice. `d9137ed1` takes `ed7be614` (its merge of phase/3
+  `5a7cc8dc`, #125: content durations become ticks at load, DEC-241); two files conflicted:
+  `DefaultSystemPipeline.ts` keeps `DuelRoundSystem(duelStarts, statuses)` and #125's
+  `loadOutOfCombatHealing(tickRate)`, and this file keeps both sides. `614c1754` takes
+  `7a952b48` (#123's merge-critic fix: `loadKnockback(tickRate)`); `defaultAbilityRegistry.ts`
+  TSDoc keeps "a debuff or a buff" and gains the tick rate and the `loadKnockback` throw, and
+  doc 05's `last-reviewed` is 2026-11-20.
+- Merge critic (`architecture-reviewer`) on both merges: APPROVE, no blockers
+  (`eternalus-agent-work/abilities/critic-merge-7a952b48-findings.md`). Nits applied here: N1
+  `loadStatusEffects` cites 03 §8 and DEC-241; N2 the `statusOnHitEffects` fixture loads the
+  knock-back at the default config's tick rate (a `tickRate` parameter), not a literal 30; N3
+  three comment lines over 100 columns rewrapped. Its better-than-design item (one module for
+  the step-time helpers `loadAbilities.ts` and `loadStatusEffects.ts` share) belongs with
+  `INBOX.md` HC-B13 (2)/(3), written on `feat/ability-framework` after PR #123 is pushed.
+- Checks run: on `614c1754`, `npm run check` → `EXIT=0`: core "Tests 2012 passed (2012)";
+  protocol "Tests 30 passed (30)"; client "Tests 2097 passed (2097)"; server "Tests 84 passed
+  (84)"; "All matched files use Prettier code style!"; "Documentation check passed."
+  (`eternalus-agent-work/abilities/check-merge-7a952b48.log`). After the nits (before this
+  entry), `npm run check` → `EXIT=0` with the same counts (`check-merge-nits.log`).
+- Next step: the owner pushes PR #123, then this branch, and opens the stacked PR (base
+  `feat/ability-framework`); then DEC-283 and the group-A builds from the "Combat Track Calls"
+  page.
+
+### 2026-11-20 — Phase 4 / Vanguard PR 2a: DEC-283 builds, critic round 4 and its fixes — feat/vanguard-kit — sholtzman + Claude Code
+
+- What was done: the owner's PR 2a calls (DEC-283, row in `61201fba`). `1163c444`: the last hit
+  on a boss fills the killer's ultimate meter (`ULTIMATE_CHARGE.bossKill`, cause `boss-kill`).
+  `e2943aca` merges `feat/pr2a-aim-hud`: each targeting strategy states `usesAim`, published as
+  `AbilityDisplay.usesAim`, so the client casts Fury's dash at once in both cast modes, and the
+  `GrantedPrompt` HUD element shows the Space key and the ability's name while Fury lasts.
+  `87654528` merges `feat/pr2a-windup`: ability steps may wait (`delaySeconds`, top-level steps,
+  loaded as ticks), a cast with steps left stays on the caster as `CastInProgress` (hashed,
+  dropped by death and a Duel round reset), Fury's dash winds up 0.3 s (`fury-windup`,
+  `cannot-move`), and the client draws closing orange rings from `EntitySnapshot.statuses`.
+  INBOX HC-Q66 records five readings of the wind-up that the answer did not settle.
+- Critic round 4 on `87654528` (delta from `ca90c758`): `architecture-reviewer` APPROVE, no
+  blockers, S1-S5 should-fix, N1-N9; correctness one medium (M1, the `Match` wiring of `usesAim`
+  was untested), three low, three nits; ponytail four cuts. Dispositions:
+  `eternalus-agent-work/abilities/critic-pr2a-r4-dispositions.md`. Fixed: S1 (`DisplayContent.statuses`
+  and a boot check of the rings' status id, ADR 0023), M1 and L1 (two `Match` tests; a plain
+  `{ x, y }` aim point), L2 (a `CastInstance` only on a due tick; cuts 1 and 2), N1 (the Fury hash
+  test fails without cast hashing), N2 (`FURY_WINDUP_SECONDS`), arch N1, S2, S3 (03 §5/§12 and
+  05 §6/§13/§15 show the as-built and signed-off design), S4 (INBOX HC-B14, built under the
+  standing rule DEC-223), N8 (HC-B12 note; the phase 3 `Boss` item names the five boss lists),
+  N9. Rejected with reasons: L3 (matches the neighbouring lookups), ponytail cut 4, N3/N4, N6,
+  N7 (`Match.ts` 308 lines).
+- Tests failed first: every new test was red under a deliberate break and green after the restore
+  (SHA-256 checked): `boss-kill-breaks.log`, `aim-hud-breaks.log`, `windup-breaks.log`,
+  `r4-runner-a-breaks.log` (A1-A2), `r4-runner-b-breaks.log` (B1-B3), `r4-runner-c-breaks.log`
+  (C1-C2), all in `eternalus-agent-work/abilities/`.
+- Checks run: on `87654528`, `npm run check` → `EXIT=0` (core 2035, protocol 30, client 2111,
+  server 84; `check-pr2a-merged.log`). With the round 4 fixes (before this entry), `npm run check`
+  → `EXIT=0`: core "Tests 2037 passed (2037)"; protocol "Tests 30 passed (30)"; client "Tests
+  2114 passed (2114)"; server "Tests 84 passed (84)"; "All matched files use Prettier code
+  style!"; "Documentation check passed." (`check-pr2a-r4-fixes.log`).
+- Next step: the critic re-checks the fix diff; then the owner pushes this branch and opens the
+  stacked PR (base `feat/ability-framework`, #123); then DEC-284 on `feat/ability-framework`.
+
+### 2026-11-20 — Phase 4 / Vanguard PR 2a: critic re-check fixes and loop 3 of 3 — feat/vanguard-kit — sholtzman + Claude Code
+
+- What was done: the re-check of the round 4 fixes (`critic-pr2a-r4-recheck-*.md`, architecture
+  APPROVE) asked for R1-R8; fixed in `1951f972`, `9df04b75`, `51614a38`: a client status-cue
+  registry (`defaultStatusCueRegistry.ts`, injected into `EntityLayer`; drawn status ids reach the
+  boot check from `main.tsx`; INBOX HC-B14 (f), built under DEC-223), `CastInstance.isDue` as the
+  one due rule, the Fury hash test without a private-state reach. Loop 3 of 3 on that diff:
+  architecture APPROVE (N1-N5), correctness 0 blockers (N1-N4, every fix claim held), ponytail one
+  cut rejected (it allocates per frame). All nits fixed in `2c1a4bf0`, `524028a7` and this
+  commit: `CastInstance.run` needs a placement, the status id lives in the registry,
+  `StatusCueView.types.ts`, 17 R9 and 02 §10/§12 name the registry, the cast hash test varies x.
+  Dispositions: `eternalus-agent-work/abilities/critic-pr2a-r4-recheck2-dispositions.md`.
+- Checks run: red first, SHA-256 restored: `r4-recheck-fix-breaks.log` (D1-D8),
+  `loop3-fix-breaks.log` (E1-E3). With every fix (before this entry), `npm run check` →
+  `EXIT=0`: core "Tests 2038 passed (2038)"; protocol "Tests 30 passed (30)"; client "Tests 2121
+  passed (2121)"; server "Tests 84 passed (84)"; "All matched files use Prettier code style!";
+  "Documentation check passed." (`check-pr2a-loop3-fixes.log`).
+- Next step: the owner runs `push-vanguard-pr2a.sh` (push, open the stacked PR on #123); then
+  DEC-284 on `feat/ability-framework` (#123).
+
+### 2026-11-20 — Phase 4 / sprint 4.2: DEC-284, the owner's follow-up calls for the ability framework — feat/ability-framework — sholtzman + Claude Code
+
+- What was done: recorded the owner's group B answers of 2026-11-20 (Combat Track Calls page,
+  signed COMBAT-WEAPONS-ABILITIES-26, and its notes page, signed COMBAT-WEAPONS-ABILITIES-29) as
+  DEC-284, docs only. Decisions log: batch 2026-11-20 (the heading DEC-283 has on
+  `feat/vanguard-kit`) with the DEC-284 row. `INBOX.md`: HC-Q63 (A) and HC-Q64 (A) answered;
+  HC-S12 (d) (outer boss mass 6, the middle boss's mass when it is built) and (e) to (h)
+  ("Schedule all four after the freeze") answered, the item stays open until built; HC-B13 (5),
+  the step-time module the merge critic found on `feat/vanguard-kit`. Phase 4 plan: sprint 4.2
+  status of 2026-11-20 schedules the follow-ups after the freeze. 05 §18: one line, areas are to
+  reach a structure by its outline (not built). No code: every group B card is "after the
+  freeze".
+- Checks run: `npm run docs:check` and `npx prettier --check` on the five changed files.
+- Next step: the owner pushes PR #123; `feat/vanguard-kit` (PR #136) merges this head, keeping one
+  2026-11-20 batch heading with both rows, DEC-283 and DEC-284.
+
+### 2026-11-20 — Phase 4 / Vanguard PR 2a: merge of feat/ability-framework `04e86aaf` (DEC-284) — feat/vanguard-kit — sholtzman + Claude Code
+
+- What was done: merged the DEC-284 docs commit of PR #123 (`04e86aaf`) into `feat/vanguard-kit`
+  for PR #136. Three files conflicted, all by design: the decisions log keeps one 2026-11-20
+  batch heading with both rows, DEC-283 and DEC-284, and the paragraph under the table now says
+  "the build of DEC-283 (5)", since the table has two rows; `INBOX.md` keeps the 2026-11-19 Fury
+  note under HC-Q63 and then its DEC-284 answer, and the HC-Q64 answer before this branch's new
+  items; this file keeps both sides. HC-B13 (5) now says its code came with PR #136, not with
+  PR #123 (#123's "not on this branch" is false here). The merge changes only `INBOX.md` and
+  `docs/` (no code).
+- Checks run: `npm run docs:check`, Prettier on the five files, and `npm run check`.
+- Next step: the owner pushes PR #123, then PR #136.
+
+### 2026-11-20 — Phase 4 / combat lane A, PR 1: ranged attacks, shot endings (DEC-306), staff melee on F (DEC-308) — feat/ranged-attacks — sholtzman + Claude Code
+
+- What was done: built PR 1 of the combat plan (DEC-301) on `feat/ranged-attacks`, base
+  `feat/vanguard-kit` (PR #136, `e21692d6`). Core: the `ranged-projectile` attack strategy
+  (`RangedProjectileAttackStrategy`), projectile content (`content/projectiles/`: `magus-bolt`,
+  `arrow`, `loadProjectiles`), `ProjectilePayload`, `ProjectileLanding` (swept hits through
+  `physics/sweepDisc` and `sweepCircle`, walls through `state.collisions.reach`, damage times
+  `falloffMultiplier` through `DamagePipeline`, then `afterHit`), the Magus staff's ranged basic
+  attack and `obsidian-bow`. Shot endings (DEC-306): `ProjectileFlight`, `combat/flightSpeed`,
+  `Movement.limitSpeed`; a bolt fizzles at 100 m, an arrow slows from 80 m and drops at 100 m;
+  an ended shot hits nothing. `EntitySnapshot.projectile` (`speedShare`, `ending`). Staff melee
+  (DEC-308): `AttackMode` and an optional `attack-target` `mode`, `Combat` holds the melee
+  attack, `EntityStore.setAttackTarget` refuses `melee` without one. No projectile pool
+  (DEC-309). Client: `ProjectileView` (fizzle and drop looks, `colorWithAlpha`) and the
+  `melee-attack` action, default F. Records: DEC-301..310 and their `INBOX.md` answers;
+  design text for DEC-306, DEC-308 and DEC-309 in 05 §10, 04 §11, 03 §9, 02, 10 §12, the
+  glossary and the phase 2 and 4 plans; reference 09 controls (F row) and 13 §InputAction.
+- Checks run: `npm run check` exit 0 (core 337 files / 2123 tests, client 309 / 2134, server
+  21 / 84, docs check passed). Breaks in `eternalus-agent-work/abilities/pr1-breaks.log`.
+- Next step: pre-PR gate (architecture-reviewer, correctness and ponytail critics), then the
+  push and `gh pr create --base feat/vanguard-kit` for the owner; then lane A PR 2 (melee
+  sweeps, DEC-304 and DEC-305).
+
+### 2026-11-20 — Phase 4 / combat lane A, PR 1 gate round 1: critic fixes, DEC-314 (BTD-1 to BTD-5) — feat/ranged-attacks — sholtzman + Claude Code
+
+- What was done: fixed the round-1 findings of the pre-PR gate (architecture-reviewer, correctness
+  and ponytail critics; reports in `eternalus-agent-work/abilities/pr1-gate/r1-*.md`). Core:
+  `systems/ProjectileSystem` replaces `combat/ProjectileLanding` (flight, sweep and landing; runs
+  directly before `CombatSystem`; a broad phase per move; a body is hit just before the wall it
+  stands at), `combat/ProjectileImpact.types.ts` and `combat/WeaponImpact` (one landing class per
+  impact kind), `ProjectilePayload` carries `targetId` and plain `impact` data, a shot spawns at
+  the attacker's centre, `flightSpeed` moved to `physics/`, `Movement.limitSpeed` takes a number,
+  the hash adds `speed-limit` only when finite. `Combat` holds `UnitAttacks` by mode
+  (`content/units/attacksByMode`). `components/Outline.types.ts` (`Outline`, implemented by
+  `Footprint` and `MapObjectBody`; walk-on outlines are hit only by a shot aimed at their entity,
+  `Footprint.isWalkOn`). One `HitRunner` port (`state/HitRunner.types.ts`). `CombatSystem` takes
+  an options object with a required `factory`; `DefaultSystemPipelineOptions.factory` is required
+  at the top level (`hordes.factory` removed). `KnownProjectileRule` in the default content rules.
+  Bots hold only with a line of fire (`state/hasLineOfFire`); `Simulation` injects
+  `BotLegendControllerContent.shotRadiusOf`, now required. `entities/strategies/weaponSourceOf`.
+  Protocol and server: the Duel parses `isMeleeAttacking` and `SeatCommands` sends the melee mode.
+  Client: `ProjectileView` types file. Records: DEC-314 and `INBOX.md` HC-B18 (five
+  better-than-design items built under DEC-223). Design text: 02 (`combat/`, `physics/`,
+  `components/`, §9 "Projectile impacts"), 03 §4 and §12, 04 §3 and §12, 05 §3 and §10, 07 and 11
+  implementation status, 10 §2, §7, §8 and §12, 12 status, the glossary, the phase 2 plan.
+- Correction to the PR 1 entry above: its "03 §9" means 03 §4 and §12.
+- Open, not changed: a bot that loses its line of fire keeps its attack target, so it fires at the
+  wall while it closes in. Clearing the target needs a new command, and `StuckSystem` and
+  `PathingSystem` read the target to give the bot its detour (DEC-193). Noted in the PR body.
+- Checks run: `npm run check` (20:54-22:47, load 30-70): format, no-js, lint, typecheck passed;
+  knip failed on one unused export (`ProjectileImpactDataByKind`, now file-local). Then knip,
+  `test:coverage` (core 344 files / 2154 tests, protocol 1 / 31, client 309 / 2134, server
+  21 / 85), build and docs check passed (exit 0). `shotRadiusOf` break in
+  `eternalus-agent-work/abilities/pr1-breaks.log` (`tsc -b` TS2741 without the wiring).
+- Next step: gate round 2 (architecture-reviewer, correctness and ponytail critics), then the
+  push and `gh pr create --base feat/vanguard-kit` for the owner.
+
+### 2026-11-21 — Phase 4 / combat lane A, PR 1 gate round 2: critic fixes, DEC-317 — feat/ranged-attacks — sholtzman + Claude Code
+
+- What was done: fixed the round-2 findings of the pre-PR gate (reports in
+  `eternalus-agent-work/abilities/pr1-gate/r2-*.md`). Core: `state/LineOfFire` and its port
+  `LineOfFireQuery` replace `state/hasLineOfFire`; `Simulation` builds one and gives it to bots
+  (`fight` and `siege`) and `CombatSystem`, which fires a ranged attack only with a clear line
+  (F6, option A); it uses `ProjectileSystem`'s contact rule and `BODY_BEFORE_WALL_MARGIN`
+  (`state/CollisionQuery.constants.ts`). `systems/defaultProjectileImpacts.ts`. `Combat.setTarget`
+  refuses a mode the unit lacks. A body that takes no damage now stops only a shot fired at it
+  (C1). Zero-aim facing fallback (C6). Client: `RemoteIntentSender.withoutAttack` clears
+  `isMeleeAttacking` (C4); `ProjectileView` throws on a projectile id with no ending look and a
+  test checks its keys against `DisplayContent.projectileIds` (F1, ADR 0023). Records: DEC-317 and
+  `INBOX.md` HC-B20 (asked); HC-B18 reopened as "sign-off asked" and DEC-314 (6) (walk-on rule).
+  Design text: 02 §2 and §9, 03 §4, 04 §3, 05 §10, 10 §7 and §12, 11 status, 17 R10 and R27.
+- Correction to the round-1 entry above: its design-text list also includes 08 (pooling line,
+  DEC-309), and its check was a split run; this entry reports one full run.
+- Checks run: one full `npm run check` (2026-11-20 23:55 to 2026-11-21 00:04 MST) exit 0: format,
+  no-js, lint, typecheck, knip, `test:coverage` (core 345 files / 2170 tests, protocol 1 / 31,
+  client 309 / 2136, server 21 / 85), build, `Documentation check passed.` Every new test was seen
+  red under a deliberate break first (`eternalus-agent-work/abilities/pr1-breaks.log`, r2 sections).
+- Next step: gate round 3 (last loop) on the round-2 delta, then the push and
+  `gh pr create --base feat/vanguard-kit` for the owner.
+
+### 2026-11-21 — Phase 4 / combat lane A, PR 1 gate round 3: critic fixes, DEC-317 (6)-(8) — feat/ranged-attacks — sholtzman + Claude Code
+
+- What was done: fixed the round-3 findings of the pre-PR gate, the last loop (reports in
+  `eternalus-agent-work/abilities/pr1-gate/r3-*.md`: architecture pass with 12 nits, ponytail
+  pass, correctness 2 findings). Core: `state/isTouchedBeforeWall` is the one "body before the
+  wall" rule, which `ProjectileSystem` and `LineOfFire` both call (BTD-F, DEC-317 (6)). An attack
+  needs a line, and `KnownProjectileRule` checks it, when it has `projectile` (BTD-G, DEC-317 (7)).
+  `ProjectileSystem.firstBody` gives the shot's target a tie within the margin, so a palace wall
+  on the Stronghold floor's edge no longer takes a shot fired at the Stronghold (correctness
+  finding 1, DEC-317 (8)). `LineOfFire` reads a target past the shot's `range` as not clear
+  (R3-N5) and reads the target's radius with `getComponent` (finding 2). R3-N1, N9, N10, N11 and
+  the ponytail nit. Records: DEC-317 (6)-(8) and `INBOX.md` HC-B20 (4)-(8) and "Not built"
+  (BTD-B, BTD-E, BTD-H). Design text: 02 §2, 05 §10, 10 §12, 17 §1 and R27.
+- Not built: BTD-H (one shared definition lookup for `Simulation` and about 10 tests; it rewrites
+  test files outside this PR). No fourth critic loop (owner limit 3). The critic's own probes
+  were run again on the fix instead: 0 disagreements at all 10 structures of each team (was 114
+  and 205), 10 of 10 bolts on the Stronghold (was on palace wall `entity-782`).
+- Checks run: one full `npm run check` (2026-11-21 01:01:11 to 01:09:32 MST) exit 0: format,
+  no-js, lint, typecheck, knip, `test:coverage` (core 346 files / 2175 tests, protocol 1 / 31,
+  client 309 / 2136, server 21 / 85), build, `Documentation check passed.` Log
+  `eternalus-agent-work/abilities/pr1-gate/r4-pre-check.log`. Each new or changed test was seen red
+  first or under a deliberate break (`pr1-breaks.log`, Round 3).
+- Next step: the owner pushes `feat/ranged-attacks` and opens the PR on `feat/vanguard-kit`.
+
 ### 2026-11-20 — Phase 3 / visuals branch sync — feat/visuals-and-design — Codex
 
 - What was done: merged all 74 missing Phase 3 commits through `5a7cc8dc` into the
@@ -10597,6 +11235,36 @@ Duel` > "starts both Legends at max level and spawns minions at their normal lev
   kill-target test passed the 60 s default under coverage.
 - Checks run: full `npm run check` (see the PR).
 - Next step: the pre-PR gate (critic, ponytail), then the PR into `phase/3-sprint-3-work`.
+
+### 2026-11-21 — Phase 4 / combat lane A, PR 2: melee sweeps, class reach, aimed attacks (DEC-319), gate round 1 fixes — feat/melee-sweeps — sholtzman + Claude Code
+
+- What was done: a weapon's melee attack sweeps a wedge in front of the Legend and hits every
+  enemy body it reaches (`MeleeSweepAttackStrategy`, `utils/sector.ts`; DEC-184, DEC-304), reach is
+  the class's part plus the weapon's (`LegendDefinition.meleeReach`, DEC-305), and the player
+  attacks along the aim with the new `attack-aim` command (client `PlayerCommands`, Duel server
+  `SeatCommands`); the swing wedge is drawn from `EntitySnapshot.swing`. Rules recorded as DEC-319.
+  Pre-PR gate round 1 (reports and the state of each finding in
+  `eternalus-agent-work/abilities/pr2-gate/r1-*.md`): an attacker killed earlier in the tick lands
+  nothing (m3); `CombatSystem` throws when a target in reach has no point to face (n1);
+  `EntitySnapshot.swing` is `SwingSnapshot | null` with one field name, `atTick` (R1-A16); new
+  `Simulation.aimed.test.ts` runs `attack-aim` through the command path, its release, a replay JSON
+  round trip and a determinism check (m1, R1-A11); the healing scenario spawns the enemy out of
+  reach (m2); ponytail cuts 2-4; TSDoc (R1-A18, R1-A20); design text 03, 04, 05, 06, 13, 17 and
+  DEC-319 (5)-(9) (R1-A6 to A10, A17, A21); `INBOX.md` HC-Q76 to HC-Q78.
+- Not built: HC-Q76 (blocker: with aimed attacks a player's weapon cannot hit the Stronghold, the
+  palace or a gate), HC-Q77 (what the AI counts as "attacking" for an aiming player) and HC-Q78
+  (one area-hit rule, B recommended) wait on the owner (Owner Calls v37; answers become DEC-322).
+  R1-A13 and R1-A19 wait on HC-Q76. Rejected findings and the reasons are in
+  `r1-dispositions.md`.
+- Checks run: `npm run check:quick` (pre-commit hook of the code commit `f7436d8e`, 2026-11-21
+  17:27:44 to 17:34:52 MST) exit 0: no-js, `tsc -b`, `eslint --max-warnings 0 .`. The run before
+  it failed on one lint error (`no-confusing-void-expression`, `CombatSystem.test.ts:293`), fixed.
+  Vitest on the changed areas: `Simulation.aimed.test.ts` 3/3, `Simulation.healing.test.ts` 3/3,
+  `CombatSystem.test.ts` 24/24. Each new or changed test was seen red under a deliberate break
+  (`eternalus-agent-work/abilities/pr2-sweeps/breaks.log`). The full `npm run check` waits for
+  the HC-Q76 and HC-Q77 build.
+- Next step: build the HC-Q76 and HC-Q77 answers (DEC-322), gate round 2, `npm run check`, then the
+  owner pushes `feat/melee-sweeps` and opens the PR on `feat/ranged-attacks`.
 
 ### 2026-11-19 — Phase 3 / the match-start countdown overlay (DEC-278) — feat/match-start-countdown — sholtzman + Claude Code
 

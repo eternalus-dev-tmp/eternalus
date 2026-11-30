@@ -1,9 +1,14 @@
 import type { DuelArenaRules } from '../content/duel/duelRules.types';
 import type { MapObject } from '../content/maps/mapObjects.types';
 
-/** Whether a Duel keeps `object` (DEC-348): no structure's object and nothing a side built. */
+/**
+ * Whether a Duel keeps `object` (DEC-348): no structure's object, no piece of a structure's body
+ * (`partOf`: a lane tower's fort wall, the Stronghold's outer walls and throne; every structure
+ * with pieces is one a Duel does not build) and nothing a side built.
+ */
 const isKept = (object: MapObject, arena: DuelArenaRules): boolean =>
   !arena.omittedObjectKinds.includes(object.kind) &&
+  object.partOf === undefined &&
   !(arena.omitsSideObjects && object.team !== undefined);
 
 /** `object` as a Duel has it: a closed barrier blocks (SCRUM-450), a Cathedral wall cannot break. */

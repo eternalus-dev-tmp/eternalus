@@ -5,8 +5,10 @@ import { Progression } from '../components/Progression';
 import { DamagePipeline } from '../combat/DamagePipeline';
 import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
+import type { DuelProgressionRules } from '../content/duel/duelRules.types';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { LEVEL_CURVE_CATALOGUE } from '../content/progression/levelCurveCatalogue';
+import { ULTIMATE_CHARGE } from '../content/progression/ultimateCharge';
 import { XP_SOURCES } from '../content/progression/xpSources';
 import { CHECKPOINT_DEFENDER_LIMIT, CHECKPOINT_DEFENDERS } from '../content/structures/guardPlans';
 import { loadWeapons } from '../content/weapons/loadWeapons';
@@ -29,11 +31,18 @@ const CENTER = { x: 100, y: 30 };
 const HALF = 10;
 const RULE = XP_SOURCES.checkpointCleared;
 
+/** A match with none of a Duel's progression rules; a test switches one on with `rules`. */
+const NO_DUEL_RULES: DuelProgressionRules = {
+  legendsStartAtMaxLevel: false,
+  ultimateStartCharge: 0,
+  hasMatchXp: true,
+};
+
 /**
  * A neutral capture point, the content's defenders and XP, and Legends placed by the test. `rules`
- * holds the match mode's progression rules (a Duel's `hasMatchXp: false`).
+ * holds the match mode's progression rules (a Duel's `hasMatchXp: false`); none = no Duel slice.
  */
-const setUp = (rules: { readonly hasMatchXp?: boolean } = {}) => {
+const setUp = (rules?: Partial<DuelProgressionRules>) => {
   const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(TWO_LANE_MAP));
   const point = new CapturePoint('zone-1', CATHEDRAL_CAPTURE_POINT.id);
   point.spawn({
@@ -69,7 +78,8 @@ const setUp = (rules: { readonly hasMatchXp?: boolean } = {}) => {
     units,
     curves: LEVEL_CURVE_CATALOGUE,
     xpSources: XP_SOURCES,
-    ...rules,
+    ultimateCharge: ULTIMATE_CHARGE,
+    ...(rules !== undefined && { duel: { ...NO_DUEL_RULES, ...rules } }),
   });
   const invariant = new LevelMatchesXpInvariant(LEVEL_CURVE_CATALOGUE);
   const violations: string[] = [];

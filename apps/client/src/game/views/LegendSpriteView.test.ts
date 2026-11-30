@@ -24,14 +24,22 @@ const entity: EntitySnapshot = {
   capture: null,
   aura: null,
   gem: null,
+  statuses: null,
+  projectile: null,
+  swing: null,
 };
 const state = {
   entity,
   position: { x: 1, y: 2 },
   isFocused: true,
-  frameTick: 0,
   time: 0,
   facing: { x: 0, y: 1 },
+  tick: 0,
+  frameTick: 0,
+};
+const swinging = {
+  ...state,
+  entity: { ...entity, swing: { atTick: 0, direction: { x: 0, y: 1 }, radius: 2, arcDegrees: 90 } },
 };
 const FRAME = { atlasId: 'oracle-sprites', frame: 3 } as const;
 /** A Legend that draws `FRAME` 6.8 m wide, its top 5.1 m above its feet (the sheet's data). */
@@ -105,6 +113,21 @@ describe('LegendSpriteView', () => {
     new LegendView().draw(state, ordinary);
 
     expect(drawn.calls).toEqual(ordinary.calls);
+  });
+
+  it('draws the swing wedge under the sprite (DEC-304)', () => {
+    const renderer = new RecordingRenderer();
+    new LegendSpriteView(SPRITES).draw(swinging, renderer);
+    expect(renderer.calls.map((call) => call.op).slice(0, 2)).toEqual([
+      'fillPolygon',
+      'drawSprite',
+    ]);
+  });
+
+  it('draws the swing wedge once when it falls back to the Legend view', () => {
+    const renderer = new RecordingRenderer();
+    new LegendSpriteView(NO_SPRITES).draw(swinging, renderer);
+    expect(renderer.calls.filter((call) => call.op === 'fillPolygon')).toHaveLength(1);
   });
 
   it('keeps the Legend minimap marker', () => {

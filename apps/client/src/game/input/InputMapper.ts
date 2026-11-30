@@ -77,6 +77,7 @@ export class InputMapper {
     const scale = x !== 0 && y !== 0 ? Math.SQRT1_2 : 1;
     return {
       ...(held.has('attack') ? { isAttacking: true } : {}),
+      ...(held.has('melee-attack') ? { isMeleeAttacking: true } : {}),
       ...(held.has('jump') ? { isJumping: true } : {}),
       move: { x: x * scale, y: y * scale },
       aim: pointer === null ? null : projection.screenToWorld(pointer),

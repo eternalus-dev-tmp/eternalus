@@ -1,4 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadTurrets } from '../content/structures/loadTurrets';
+import { loadAbilities } from '../content/abilities/loadAbilities';
+import { CastValidator } from '../abilities/CastValidator';
+import { createDefaultAbilityRegistry } from '../abilities/defaultAbilityRegistry';
+import { testAbilityRegistry } from '../abilities/__fixtures__/fakeAbilities';
 
 import { TEST_DEBUG_CONFIG } from '../diagnostics/InvariantRunner.constants';
 
@@ -11,8 +16,10 @@ import { Progression } from '../components/Progression';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { loadScoring } from '../content/match/loadScoring';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from '../config/matchPhases';
+import { ContentValidationError } from '../content/ContentValidationError';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { loadLevelCurves } from '../content/progression/loadLevelCurves';
+import { ULTIMATE_CHARGE } from '../content/progression/ultimateCharge';
 import { XP_SOURCES } from '../content/progression/xpSources';
 import { DefaultInvariantRunner } from '../diagnostics/DefaultInvariantRunner';
 import { MemoryLogger } from '../diagnostics/MemoryLogger';
@@ -48,7 +55,12 @@ const newFactory = (): EntityFactory =>
     undefined,
     loadWeapons(createDefaultGameConfig().tickRate),
   );
-const PROGRESSION = { units: UNIT_DEFINITIONS, curves: loadLevelCurves(), xpSources: XP_SOURCES };
+const PROGRESSION = {
+  units: UNIT_DEFINITIONS,
+  curves: loadLevelCurves(),
+  xpSources: XP_SOURCES,
+  ultimateCharge: ULTIMATE_CHARGE,
+};
 /** A director that leaves the match as it is, for the tests about the other systems. */
 const IDLE_DIRECTOR = { update: () => undefined };
 
@@ -56,21 +68,23 @@ describe('DefaultSystemPipeline', () => {
   it('moves, then removes the dead, then checks invariants, in that order', () => {
     const logger = new MemoryLogger();
     const state = new GameState(createDefaultGameConfig(), 1);
+    const factory = newFactory();
     const pipeline = new DefaultSystemPipeline({
       assistWindowTicks: ASSIST_WINDOW_TICKS,
       invariants: new DefaultInvariantRunner({
         debug: TEST_DEBUG_CONFIG,
         logger,
+        abilities: loadAbilities(30),
         curves: PROGRESSION.curves,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
       state,
+      factory,
       progression: PROGRESSION,
       director: IDLE_DIRECTOR,
       ruinWall: RUINED_FORT_WALL_DEFINITION,
     });
-    const factory = newFactory();
     const runner = factory.create('warrior', 'warrior', {
       position: { x: 0, y: 0 },
       team: 'light',
@@ -96,7 +110,46 @@ describe('DefaultSystemPipeline', () => {
     expect(logger.records).toEqual([]);
   });
 
-  it('runs the horde systems in the order of architecture 10 §9, 11 §3 and 18 §3.2, collision right after movement (DEC-121 (c)), stuck detection before steering (DEC-193)', () => {
+  it('checks each queued cast with the validator it is given: one CastValidator per match', () => {
+    const state = new GameState(createDefaultGameConfig(), 1);
+    const abilities = createDefaultAbilityRegistry(loadAbilities(30), 30);
+    const validator = new CastValidator(abilities);
+    const blockedBy = vi.spyOn(validator, 'blockedBy').mockReturnValue('restricted');
+    const pipeline = new DefaultSystemPipeline({
+      invariants: new DefaultInvariantRunner({
+        debug: TEST_DEBUG_CONFIG,
+        logger: new MemoryLogger(),
+        abilities: loadAbilities(30),
+        curves: PROGRESSION.curves,
+        phaseOrder: MATCH_PHASES,
+        terminalPhases: TERMINAL_MATCH_PHASES,
+      }),
+      state,
+      factory: newFactory(),
+      progression: PROGRESSION,
+      director: IDLE_DIRECTOR,
+      assistWindowTicks: ASSIST_WINDOW_TICKS,
+      ruinWall: RUINED_FORT_WALL_DEFINITION,
+      abilities,
+      validator,
+    });
+    const warrior = newFactory().create('warrior', 'warrior', {
+      position: { x: 0, y: 0 },
+      team: 'light',
+    });
+    state.entities.add(warrior);
+    state.entities.queueCast(warrior.id, 'ability-1', { point: { x: 5, y: 0 }, targetId: null });
+    const rejected: string[] = [];
+    state.events.on('command-rejected', ({ reason }) => rejected.push(reason));
+
+    pipeline.run({ state, logger: new MemoryLogger() });
+
+    expect(blockedBy).toHaveBeenCalledOnce();
+    expect(rejected).toEqual(['restricted']);
+    blockedBy.mockRestore();
+  });
+
+  it('runs the horde systems in the order of architecture 10 §9, 11 §3 and 18 §3.2, collision right after movement (DEC-121 (c)), the casts and aether regeneration before statuses (plan arch call 13), stuck detection before steering (DEC-193)', () => {
     const logger = new MemoryLogger();
     const space = new SpaceIndex(TWO_LANE_MAP.width, TWO_LANE_MAP.height, 2);
     const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(TWO_LANE_MAP), {
@@ -115,16 +168,17 @@ describe('DefaultSystemPipeline', () => {
       invariants: new DefaultInvariantRunner({
         debug: TEST_DEBUG_CONFIG,
         logger,
+        abilities: loadAbilities(30),
         curves: PROGRESSION.curves,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
       state,
+      factory,
       progression: PROGRESSION,
       director: IDLE_DIRECTOR,
       ruinWall: RUINED_FORT_WALL_DEFINITION,
       hordes: {
-        factory,
         space,
         decide: [{ name: 'ai', update: () => undefined }],
         collisions: [{ name: 'collision', update: () => undefined }],
@@ -136,6 +190,8 @@ describe('DefaultSystemPipeline', () => {
     expect(pipeline.names).toEqual([
       'ai',
       'hordes',
+      'abilities',
+      'aether-regen',
       'status-effects',
       'jump',
       'movement',
@@ -143,6 +199,7 @@ describe('DefaultSystemPipeline', () => {
       'space',
       'stuck',
       'pathing',
+      'projectiles',
       'combat',
       // Lands boss moves due this tick (11 §4.6), before kill XP is awarded.
       'boss-move',
@@ -169,21 +226,23 @@ describe('DefaultSystemPipeline', () => {
   it('lands attacks after movement and before death, so a unit killed this tick leaves this tick', () => {
     const logger = new MemoryLogger();
     const state = new GameState(createDefaultGameConfig(), 1);
+    const factory = newFactory();
     const pipeline = new DefaultSystemPipeline({
       assistWindowTicks: ASSIST_WINDOW_TICKS,
       invariants: new DefaultInvariantRunner({
         debug: TEST_DEBUG_CONFIG,
         logger,
+        abilities: loadAbilities(30),
         curves: PROGRESSION.curves,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
       state,
+      factory,
       progression: PROGRESSION,
       director: IDLE_DIRECTOR,
       ruinWall: RUINED_FORT_WALL_DEFINITION,
     });
-    const factory = newFactory();
     const warrior = factory.create('warrior', 'warrior', {
       position: { x: 0, y: 0 },
       team: 'light',
@@ -207,21 +266,23 @@ describe('DefaultSystemPipeline', () => {
   it('turns a steered attacker to its target in reach, not along its movement (DEC-192)', () => {
     const logger = new MemoryLogger();
     const state = new GameState(createDefaultGameConfig(), 1);
+    const factory = newFactory();
     const pipeline = new DefaultSystemPipeline({
       assistWindowTicks: ASSIST_WINDOW_TICKS,
       invariants: new DefaultInvariantRunner({
         debug: TEST_DEBUG_CONFIG,
         logger,
+        abilities: loadAbilities(30),
         curves: PROGRESSION.curves,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
       state,
+      factory,
       progression: PROGRESSION,
       director: IDLE_DIRECTOR,
       ruinWall: RUINED_FORT_WALL_DEFINITION,
     });
-    const factory = newFactory();
     const warrior = factory.create('warrior', 'warrior', {
       position: { x: 0, y: 0 },
       team: 'light',
@@ -245,21 +306,23 @@ describe('DefaultSystemPipeline', () => {
   it('pays a combat kill in the same tick, before the dead are removed', () => {
     const logger = new MemoryLogger();
     const state = new GameState(createDefaultGameConfig(), 1);
+    const factory = newFactory();
     const pipeline = new DefaultSystemPipeline({
       assistWindowTicks: ASSIST_WINDOW_TICKS,
       invariants: new DefaultInvariantRunner({
         debug: TEST_DEBUG_CONFIG,
         logger,
+        abilities: loadAbilities(30),
         curves: PROGRESSION.curves,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
       state,
+      factory,
       progression: PROGRESSION,
       director: IDLE_DIRECTOR,
       ruinWall: RUINED_FORT_WALL_DEFINITION,
     });
-    const factory = newFactory();
     const warrior = factory.create('warrior', 'warrior', {
       position: { x: 0, y: 0 },
       team: 'light',
@@ -284,21 +347,23 @@ describe('DefaultSystemPipeline', () => {
   it('pays a killer that also died this tick, so progression runs before death', () => {
     const logger = new MemoryLogger();
     const state = new GameState(createDefaultGameConfig(), 1);
+    const factory = newFactory();
     const pipeline = new DefaultSystemPipeline({
       assistWindowTicks: ASSIST_WINDOW_TICKS,
       invariants: new DefaultInvariantRunner({
         debug: TEST_DEBUG_CONFIG,
         logger,
+        abilities: loadAbilities(30),
         curves: PROGRESSION.curves,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
       state,
+      factory,
       progression: PROGRESSION,
       director: IDLE_DIRECTOR,
       ruinWall: RUINED_FORT_WALL_DEFINITION,
     });
-    const factory = newFactory();
     const warrior = factory.create('warrior', 'warrior', {
       position: { x: 0, y: 0 },
       team: 'light',
@@ -359,11 +424,13 @@ describe('DefaultSystemPipeline', () => {
       invariants: new DefaultInvariantRunner({
         debug: TEST_DEBUG_CONFIG,
         logger,
+        abilities: loadAbilities(30),
         curves: PROGRESSION.curves,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
       state,
+      factory,
       progression: PROGRESSION,
       director: {
         update: (directed) => {
@@ -384,20 +451,6 @@ describe('DefaultSystemPipeline', () => {
   it('pays a destroyed structure to every living Legend of the other team, once, a tick later (DEC-186)', () => {
     const logger = new MemoryLogger();
     const state = new GameState(createDefaultGameConfig(), 1);
-    const pipeline = new DefaultSystemPipeline({
-      assistWindowTicks: ASSIST_WINDOW_TICKS,
-      invariants: new DefaultInvariantRunner({
-        debug: TEST_DEBUG_CONFIG,
-        logger,
-        curves: PROGRESSION.curves,
-        phaseOrder: MATCH_PHASES,
-        terminalPhases: TERMINAL_MATCH_PHASES,
-      }),
-      state,
-      progression: PROGRESSION,
-      director: IDLE_DIRECTOR,
-      ruinWall: RUINED_FORT_WALL_DEFINITION,
-    });
     const factory = new EntityFactory(
       createDefaultEntityRegistry(),
       {
@@ -407,7 +460,25 @@ describe('DefaultSystemPipeline', () => {
       },
       undefined,
       loadWeapons(createDefaultGameConfig().tickRate),
+      null,
+      loadTurrets(30).ammo,
     );
+    const pipeline = new DefaultSystemPipeline({
+      assistWindowTicks: ASSIST_WINDOW_TICKS,
+      invariants: new DefaultInvariantRunner({
+        debug: TEST_DEBUG_CONFIG,
+        logger,
+        abilities: loadAbilities(30),
+        curves: PROGRESSION.curves,
+        phaseOrder: MATCH_PHASES,
+        terminalPhases: TERMINAL_MATCH_PHASES,
+      }),
+      state,
+      factory,
+      progression: PROGRESSION,
+      director: IDLE_DIRECTOR,
+      ruinWall: RUINED_FORT_WALL_DEFINITION,
+    });
     const add = (kind: string, definitionId: string, team: 'light' | 'dark') => {
       const entity = factory.create(kind, definitionId, { position: { x: 0, y: 0 }, team });
       state.entities.add(entity);
@@ -496,14 +567,16 @@ describe('DefaultSystemPipeline', () => {
         invariants: new DefaultInvariantRunner({
           debug: TEST_DEBUG_CONFIG,
           logger: new MemoryLogger(),
+          abilities: loadAbilities(30),
           curves: PROGRESSION.curves,
           phaseOrder: MATCH_PHASES,
           terminalPhases: TERMINAL_MATCH_PHASES,
         }),
         state,
+        factory,
         progression: PROGRESSION,
         director: IDLE_DIRECTOR,
-        ...(hasLanes ? { hordes: { factory, space: null, decide: [] } } : {}),
+        ...(hasLanes ? { hordes: { space: null, decide: [] } } : {}),
         ruinWall: RUINED_FORT_WALL_DEFINITION,
       });
       const entityId = state.worldObjects.snapshot()[0]?.entityId ?? '';
@@ -562,15 +635,17 @@ describe('DefaultSystemPipeline', () => {
         invariants: new DefaultInvariantRunner({
           debug: TEST_DEBUG_CONFIG,
           logger,
+          abilities: loadAbilities(30),
           curves: PROGRESSION.curves,
           phaseOrder: MATCH_PHASES,
           terminalPhases: TERMINAL_MATCH_PHASES,
         }),
         state,
+        factory,
         progression: PROGRESSION,
         director: IDLE_DIRECTOR,
+        hordes: { space, decide: [] },
         ruinWall: RUINED_FORT_WALL_DEFINITION,
-        hordes: { factory, space, decide: [] },
       });
       // The tower falls before any chase; the grid still blocks the court (the rift, x 50..70).
       state.entities.remove(fort.id, 'died');
@@ -612,4 +687,30 @@ describe('DefaultSystemPipeline', () => {
       expect(minion.getComponent(Movement).heading).toEqual(heading);
     },
   );
+
+  it('refuses to boot when a status names an effect its ability registry lacks (Fury’s knock-back)', () => {
+    const build = () =>
+      new DefaultSystemPipeline({
+        invariants: new DefaultInvariantRunner({
+          debug: TEST_DEBUG_CONFIG,
+          logger: new MemoryLogger(),
+          abilities: loadAbilities(30),
+          curves: PROGRESSION.curves,
+          phaseOrder: MATCH_PHASES,
+          terminalPhases: TERMINAL_MATCH_PHASES,
+        }),
+        state: new GameState(createDefaultGameConfig(), 1),
+        factory: newFactory(),
+        progression: PROGRESSION,
+        director: IDLE_DIRECTOR,
+        ruinWall: RUINED_FORT_WALL_DEFINITION,
+        abilities: testAbilityRegistry([]), // no effect strategies, so no knock-back
+        assistWindowTicks: ASSIST_WINDOW_TICKS,
+      });
+
+    expect(build).toThrow(ContentValidationError);
+    expect(build).toThrow(
+      'Status "fury" onHit names effect "knockback" with no registered strategy',
+    );
+  });
 });

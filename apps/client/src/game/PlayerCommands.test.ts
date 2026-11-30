@@ -1,4 +1,5 @@
 import type {
+  AbilitySlot,
   Command,
   EntitySnapshot,
   Team,
@@ -14,6 +15,7 @@ import { LEGEND_VISUAL_DIAMETER } from './views/entityViews.constants';
 import { LegendSpriteView } from './views/LegendSpriteView';
 import type { ViewRegistry } from './views/ViewRegistry';
 
+import { AbilityCasts } from './AbilityCasts';
 import type { IntentSource } from './Match.types';
 import { PlayerCommands } from './PlayerCommands';
 
@@ -26,17 +28,22 @@ class ScriptedIntent implements IntentSource {
 
   public isAttacking = false;
 
+  public isMeleeAttacking = false;
+
   public isJumping = false;
 
   public aim: Vec2 | null = null;
+
+  public triggered: readonly AbilitySlot[] = [];
 
   public read(): InputIntent {
     return {
       move: this.move,
       isAttacking: this.isAttacking,
+      isMeleeAttacking: this.isMeleeAttacking,
       isJumping: this.isJumping,
       aim: this.aim,
-      triggered: [],
+      triggered: this.triggered,
     };
   }
 }
@@ -56,7 +63,12 @@ const HOUSE: MapObject = {
   ],
 };
 const HOUSE_STATES: readonly MapObjectSnapshot[] = [
-  { id: 'house', entityId: HOUSE_ENTITY, health: { current: 100, max: 100 }, isDestroyed: false },
+  {
+    id: 'house',
+    entityId: HOUSE_ENTITY,
+    health: { current: 100, max: 100 },
+    condition: 'standing',
+  },
 ];
 
 const unit = (id: string, team: Team, x: number, y: number): EntitySnapshot => ({
@@ -72,8 +84,11 @@ const unit = (id: string, team: Team, x: number, y: number): EntitySnapshot => (
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 });
 const PLAYER: EntitySnapshot = { ...unit(ACTOR, 'light', 20, 20), family: 'legend' };
 /** A dark-team minion standing on the house, so the house and the unit overlap. */
@@ -88,19 +103,24 @@ const snapshotOf = (
 const setUp = (views: ViewRegistry = createDefaultViewRegistry()) => {
   const input = new ScriptedIntent();
   const enqueueCommand = vi.fn<Simulation['enqueueCommand']>();
+  const casts = new AbilityCasts({ enqueueCommand }, vi.fn(), {
+    usesAim: () => true,
+    legendAt: () => null,
+  });
   const commands = new PlayerCommands(
     input,
     { enqueueCommand },
     { screenToWorld: (point) => point },
     [HOUSE],
     views,
+    casts,
   );
   const queued = (type: Command['type']): number =>
     enqueueCommand.mock.calls.filter(([command]) => command.type === type).length;
   const tick = (entities: readonly EntitySnapshot[] = [PLAYER]): boolean => {
     return commands.apply(ACTOR, snapshotOf(entities));
   };
-  return { input, commands, enqueueCommand, queued, tick };
+  return { input, commands, casts, enqueueCommand, queued, tick };
 };
 
 describe('PlayerCommands', () => {
@@ -116,8 +136,11 @@ describe('PlayerCommands', () => {
     input.aim = aim;
     tick([PLAYER, enemy]);
 
-    const expected = { type: 'attack-target', actorId: ACTOR, targetId: enemy.id };
-    expect(enqueueCommand.mock.calls).toEqual([[expected], [expected]]);
+    // The held attack sends only its point; core picks what is hit (DEC-184).
+    expect(enqueueCommand.mock.calls).toEqual([
+      [{ type: 'attack-target', actorId: ACTOR, targetId: enemy.id }],
+      [{ type: 'attack-aim', actorId: ACTOR, aim }],
+    ]);
   });
 
   it('selects a minion by its drawn figure beyond the ordinary mob disc', () => {
@@ -160,33 +183,158 @@ describe('PlayerCommands', () => {
     expect(commands.attackUnitAt(ACTOR, { x: 10, y: 4 }, snapshot)).toBe(true);
   });
 
-  it('queues one attack per target while held, and again after a release or a stop', () => {
+  it('queues attack-aim only when the held point changes (DEC-184: no target needed)', () => {
     const { input, queued, tick, enqueueCommand } = setUp();
     input.isAttacking = true;
-    input.aim = { x: 2, y: 2 };
+    input.aim = { x: 40, y: 40 };
 
     for (let count = 0; count < 5; count += 1) tick();
-    expect(queued('attack-target')).toBe(1);
+    expect(queued('attack-aim')).toBe(1);
     expect(enqueueCommand).toHaveBeenCalledWith({
-      type: 'attack-target',
+      type: 'attack-aim',
       actorId: ACTOR,
-      targetId: HOUSE_ENTITY,
+      aim: { x: 40, y: 40 },
     });
-    input.isAttacking = false;
+    input.aim = { x: 41, y: 40 };
     tick();
+    tick();
+    expect(queued('attack-aim')).toBe(2);
+    expect(enqueueCommand).toHaveBeenLastCalledWith({
+      type: 'attack-aim',
+      actorId: ACTOR,
+      aim: { x: 41, y: 40 },
+    });
+    expect(queued('attack-target')).toBe(0);
+  });
+
+  it('queues one attack-aim with a null aim on release, and nothing while up', () => {
+    const { input, queued, tick, enqueueCommand } = setUp();
+    input.aim = { x: 2, y: 2 };
+    tick();
+    expect(queued('attack-aim')).toBe(0);
     input.isAttacking = true;
     tick();
-    expect(queued('attack-target')).toBe(2);
-    // `stop` also drops the attack target, so the held button queues it once more after one.
+    input.isAttacking = false;
+    tick();
+    tick();
+    tick();
+
+    expect(queued('attack-aim')).toBe(2);
+    expect(enqueueCommand).toHaveBeenLastCalledWith({
+      type: 'attack-aim',
+      actorId: ACTOR,
+      aim: null,
+    });
+  });
+
+  it('queues attack-aim again after a stop while the button is still held', () => {
+    const { input, queued, tick } = setUp();
+    input.isAttacking = true;
+    input.aim = { x: 2, y: 2 };
+    tick();
     input.move = { x: 1, y: 0 };
     tick();
     input.move = { x: 0, y: 0 };
     tick();
     tick();
-    expect(queued('attack-target')).toBe(3);
+    expect(queued('attack-aim')).toBe(2);
   });
 
-  it('aims at the Cathedral gem over the house behind it, and at a unit over the gem (DEC-292)', () => {
+  it('queues attack-aim with mode melee while the melee key is held, once per point and mode (DEC-308)', () => {
+    const { input, queued, tick, enqueueCommand } = setUp();
+    input.isMeleeAttacking = true;
+    input.aim = { x: 2, y: 2 };
+
+    for (let count = 0; count < 4; count += 1) tick();
+    expect(queued('attack-aim')).toBe(1);
+    expect(enqueueCommand).toHaveBeenCalledWith({
+      type: 'attack-aim',
+      actorId: ACTOR,
+      aim: { x: 2, y: 2 },
+      mode: 'melee',
+    });
+    // Both held: melee wins, so nothing new is queued.
+    input.isAttacking = true;
+    tick();
+    expect(queued('attack-aim')).toBe(1);
+    // Melee released, the click still held on the same point: a new basic command.
+    input.isMeleeAttacking = false;
+    tick();
+    expect(queued('attack-aim')).toBe(2);
+    expect(enqueueCommand).toHaveBeenLastCalledWith({
+      type: 'attack-aim',
+      actorId: ACTOR,
+      aim: { x: 2, y: 2 },
+    });
+  });
+
+  it('queues a cast-ability for each pressed slot in quick cast, aimed at the pointer', () => {
+    const { input, queued, tick, enqueueCommand } = setUp();
+    input.aim = { x: 12, y: 3 };
+    input.triggered = ['ability-3'];
+
+    tick();
+    input.triggered = [];
+    tick();
+
+    expect(queued('cast-ability')).toBe(1);
+    expect(enqueueCommand).toHaveBeenCalledWith({
+      type: 'cast-ability',
+      actorId: ACTOR,
+      slot: 'ability-3',
+      aim: { point: { x: 12, y: 3 }, targetId: null },
+    });
+  });
+
+  it('in aim-then-click, the confirming click casts and does not also attack', () => {
+    const { input, casts, queued, tick, enqueueCommand } = setUp();
+    casts.setCastMode('aim-then-click');
+    input.aim = { x: 2, y: 2 };
+
+    input.triggered = ['ability-1'];
+    tick();
+    input.triggered = [];
+    input.isAttacking = true;
+    tick();
+    tick();
+
+    expect(queued('cast-ability')).toBe(1);
+    expect(queued('attack-aim')).toBe(0);
+    expect(enqueueCommand).toHaveBeenCalledWith({
+      type: 'cast-ability',
+      actorId: ACTOR,
+      slot: 'ability-1',
+      aim: { point: { x: 2, y: 2 }, targetId: null },
+    });
+    input.isAttacking = false;
+    tick();
+    input.isAttacking = true;
+    tick();
+    expect(queued('attack-aim')).toBe(1);
+  });
+
+  it('in aim-then-click, a held attack pauses while a slot is selected and resumes on cancel', () => {
+    const { input, casts, queued, tick } = setUp();
+    casts.setCastMode('aim-then-click');
+    input.aim = { x: 2, y: 2 };
+    input.isAttacking = true;
+    tick();
+    expect(queued('attack-aim')).toBe(1);
+
+    input.triggered = ['ability-2'];
+    tick();
+    input.triggered = [];
+    tick();
+    // The pause releases the attack: one null aim, then nothing more while paused.
+    expect(queued('attack-aim')).toBe(2);
+    casts.cancel();
+    tick();
+
+    expect(queued('attack-aim')).toBe(3);
+    expect(queued('cast-ability')).toBe(0);
+  });
+
+  it('sends only the aim point over the Cathedral gem; core picks the hit (DEC-184, DEC-292)', () => {
     const { input, tick, enqueueCommand } = setUp();
     const gem: EntitySnapshot = {
       ...unit('gem-1', 'neutral', 2, 2),
@@ -201,8 +349,7 @@ describe('PlayerCommands', () => {
     tick([PLAYER, gem, ENEMY]);
 
     expect(enqueueCommand.mock.calls.map(([command]) => command)).toEqual([
-      { type: 'attack-target', actorId: ACTOR, targetId: 'gem-1' },
-      { type: 'attack-target', actorId: ACTOR, targetId: ENEMY.id },
+      { type: 'attack-aim', actorId: ACTOR, aim: { x: 2, y: 2 } },
     ]);
   });
 
@@ -214,11 +361,11 @@ describe('PlayerCommands', () => {
     commands.setPointerClaimed(true);
     tick();
     tick();
-    expect(queued('attack-target')).toBe(0);
+    expect(queued('attack-aim')).toBe(0);
     commands.setPointerClaimed(false);
     tick();
 
-    expect(queued('attack-target')).toBe(1);
+    expect(queued('attack-aim')).toBe(1);
   });
 
   it("queues one attack-target on the living map object under the explorer's click (DEC-150)", () => {
@@ -233,7 +380,7 @@ describe('PlayerCommands', () => {
 
   it("queues no attack on the explorer's click on open ground or a destroyed object", () => {
     const { commands, enqueueCommand } = setUp();
-    const destroyed = HOUSE_STATES.map((state) => ({ ...state, isDestroyed: true }));
+    const destroyed = HOUSE_STATES.map((state) => ({ ...state, condition: 'destroyed' as const }));
 
     commands.attackObjectAt(ACTOR, { x: 10, y: 10 }, snapshotOf([PLAYER]));
     commands.attackObjectAt(ACTOR, { x: 2, y: 2 }, snapshotOf([PLAYER], destroyed));
@@ -254,24 +401,8 @@ describe('PlayerCommands', () => {
     ]);
   });
 
-  it('the held attack hits the enemy unit under the cursor, and the unit wins over the house', () => {
-    const { input, queued, tick, enqueueCommand } = setUp();
-    input.isAttacking = true;
-    input.aim = { x: 2, y: 2 };
-
-    tick([PLAYER, ENEMY]);
-    tick([PLAYER, ENEMY]);
-
-    expect(queued('attack-target')).toBe(1);
-    expect(enqueueCommand).toHaveBeenCalledWith({
-      type: 'attack-target',
-      actorId: ACTOR,
-      targetId: 'enemy-1',
-    });
-  });
-
-  it('ignores allies and dead units: no unit hit, the held attack falls back to the house', () => {
-    const { input, commands, enqueueCommand, tick } = setUp();
+  it("ignores allies and dead units on the explorer's click on a unit", () => {
+    const { commands, enqueueCommand } = setUp();
     const ally = unit('ally-1', 'light', 2, 2);
     const dead = { ...ENEMY, health: { current: 0, max: 10 } };
 
@@ -279,13 +410,6 @@ describe('PlayerCommands', () => {
       false,
     );
     expect(enqueueCommand).not.toHaveBeenCalled();
-    input.isAttacking = true;
-    input.aim = { x: 2, y: 2 };
-    tick([PLAYER, ally, dead]);
-
-    expect(enqueueCommand.mock.calls.map(([command]) => command)).toEqual([
-      { type: 'attack-target', actorId: ACTOR, targetId: HOUSE_ENTITY },
-    ]);
   });
 
   it('queues move or stop only when the axes change; returns whether the player moves', () => {
@@ -313,11 +437,11 @@ describe('PlayerCommands', () => {
     tick();
     tick([]);
     tick([]);
-    expect([queued('move'), queued('attack-target')]).toEqual([1, 1]);
+    expect([queued('move'), queued('attack-aim')]).toEqual([1, 1]);
 
     tick([PLAYER]);
 
-    expect([queued('move'), queued('attack-target')]).toEqual([2, 2]);
+    expect([queued('move'), queued('attack-aim')]).toEqual([2, 2]);
   });
 
   it('queues jump only when the held state of the jump key changes (DEC-390)', () => {

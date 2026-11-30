@@ -1,6 +1,7 @@
 import type { BodyShape } from '../content/units/units.types';
-import { doesRayCrossPolygon, isPointInPolygon, isPolygon } from '../utils/geometry';
+import { boundsOf, doesRayCrossPolygon, isPointInPolygon, isPolygon } from '../utils/geometry';
 import type { Polygon, Vec2 } from '../utils/geometry.types';
+import type { Outline } from './Outline.types';
 
 /**
  * A big boss's body shape (DEC-381): the outline clicks, attack reach and hits count on instead of
@@ -34,6 +35,21 @@ export class CombatHitbox {
       x: position.x + x * mirror,
       y: position.y + y,
     }));
+  }
+
+  /**
+   * The body as the unit's `Outline` at `position` (`polygonAt`), for `EntityStore.outlineOf`: one
+   * solid polygon, so attack reach, a chase and every hit measure to the drawn body (DEC-381).
+   */
+  public outlineAt(position: Vec2, facing: Vec2): Outline {
+    const polygon = this.polygonAt(position, facing);
+    return {
+      polygons: [polygon],
+      bounds: boundsOf(polygon),
+      walkOn: [],
+      solid: [polygon],
+      shotsCross: [],
+    };
   }
 
   /**

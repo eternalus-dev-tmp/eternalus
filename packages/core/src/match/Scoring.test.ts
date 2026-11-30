@@ -55,6 +55,7 @@ const setUp = (assistWindowSeconds: number = SCORING.assistWindowSeconds) => {
     state,
     createDefaultScoringRules(
       loadScoring(state.config.tickRate, { ...SCORING, assistWindowSeconds }),
+      state.events,
     ),
   );
   const damage = new DamagePipeline(damageStepsWithoutLaneProgress());
@@ -100,7 +101,13 @@ const setUp = (assistWindowSeconds: number = SCORING.assistWindowSeconds) => {
   const destroy = (kind: string, team: Team): void => {
     next += 1;
     const entityId = `entity-${String(next)}`;
-    state.events.emit('structure-destroyed', { entityId, kind, team, lane: null });
+    state.events.emit('structure-destroyed', {
+      entityId,
+      kind,
+      definitionId: kind,
+      team,
+      lane: null,
+    });
   };
   return { state, spawn, legend, hit, kill, endTick, runTo, rowOf, destroy };
 };
@@ -231,6 +238,23 @@ describe('Scoring', () => {
       expect(rowOf(early)).toMatchObject({ assists: 1, kills: 0, score: 7 });
       expect(rowOf(late)).toMatchObject({ assists: 1, kills: 0, score: 7 });
       expect(rowOf(killer)).toMatchObject({ assists: 0, kills: 1, score: 15 });
+    });
+
+    it("announces each assist as assist-earned, for the helper's ultimate meter (DEC-272)", () => {
+      const { state, legend, hit, kill, endTick } = setUp();
+      const killer = legend('light');
+      const helper = legend('light');
+      const victim = legend('dark');
+      hit(helper, victim);
+      hit(killer, victim);
+      kill(killer, victim);
+      endTick();
+
+      const assists = state.events
+        .recentEvents()
+        .filter(({ type }) => type === 'assist-earned')
+        .map(({ payload }) => payload);
+      expect(assists).toEqual([{ legendId: helper, victimId: victim }]);
     });
 
     it('gives no assist for a hit older than the window', () => {

@@ -17,6 +17,9 @@ export const mobAt = (id: string, x: number, y = 0, hasHealth = true): EntitySna
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
+  swing: null,
   aura: null,
   gem: null,
   elevation: null,
@@ -32,6 +35,7 @@ export const snapshotAt = (tick: number, entities: readonly EntitySnapshot[]): S
     countdownEndTick: 0,
     humanLegendId: 'me',
   },
+  player: null,
   entities: [...entities],
   hordes: [],
   teams: {

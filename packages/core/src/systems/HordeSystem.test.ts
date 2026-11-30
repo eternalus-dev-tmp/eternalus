@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LANE_TOWER_FOOTPRINT_RADIUS } from '../content/maps/buildingGeometry';
 
+import { loadTurrets } from '../content/structures/loadTurrets';
 import { Deploying } from '../components/Deploying';
 import { Movement } from '../components/Movement';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
@@ -187,6 +188,9 @@ describe('HordeSystem', () => {
       createDefaultEntityRegistry(),
       STRUCTURE_DEFINITIONS,
       new IdGenerator(1000),
+      null,
+      null,
+      loadTurrets(30).ammo,
     );
     // The dark SpawnerTower on lane-0 stands 120 along it from the light gate; its radius follows
     // its fort (DEC-315).

@@ -474,6 +474,13 @@ numbers (target, countdown, start offset) are `DUEL_RULES` in `content/duel/duel
 this note left as generated (mobs, objectives, the crystal, the Cathedral's entrances) is the
 2026-11-25 note below; FR-115's inert world beyond that is not built.
 
+Update, 2026-11-26 (`feat/vanguard-kit`, #136, DEC-380 (1)): a Duel's progression rules are one
+slice, `DUEL_RULES.progression` (`DuelProgressionRules`): the max-level start (the 2026-11-25 `feat/duel-legend-max-level` note below)
+(`legendsStartAtMaxLevel`) and the ultimate meter's start share (`ultimateStartCharge`, half a
+meter, paid when each Legend spawns; FR-059's list of sources is under revision for it). The round
+reset keeps both meters (DEC-295 (1)) and readies both Legends' other abilities (FR-117 for the
+fallen Legend, DEC-411 (1) for the survivor).
+
 Implementation status, 2026-11-25 (branch `feat/duel-arena-only-legends`; the owner's feedback on
 the Duel demo of 2026-11-20, Jira SCRUM-445, SCRUM-446 and SCRUM-450, and the owner's answers
 DEC-348, within DEC-36): a Duel keeps only its arena. `DUEL_RULES.arena` (`DuelArenaRules`,
@@ -502,7 +509,7 @@ The removed structures' art is still drawn from the map presentation; hiding it 
 built.
 
 Implementation status, 2026-11-25 (branch `feat/duel-legend-max-level`, SCRUM-444): every Legend
-enters a Duel at its level curve's cap (`DUEL_RULES.legendsStartAtMaxLevel`; `ProgressionSystem`
+enters a Duel at its level curve's cap (`DUEL_RULES.progression.legendsStartAtMaxLevel`; `ProgressionSystem`
 raises it when it spawns, 05 §18). Only Legends are raised.
 
 The human's Legend works like this (DEC-173): it is the roster's `human` slot (`RosterSlot.pilot`),
@@ -537,6 +544,19 @@ structure points (DEC-212) and capture and hold points (GL-15, DEC-214, DEC-223)
 `match/rules/CheckpointRule.ts` (a listener rule) and `match/rules/CaptureHoldRule.ts` (a tick
 scorer), and `checkpoint-reached` carries `presentLegendIds`. The other §5 counters join with the
 work that fills them.
+
+Implementation status, 2026-11-20 (branch `feat/ranged-attacks`, PR 1; DEC-300): projectiles now
+deal damage. `WeaponImpact` (called by `ProjectileSystem`, DEC-314) applies each hit through
+`DamagePipeline`, so the hit goes through the same path as a melee hit (05 §10).
+
+Implementation status, 2026-11-16 (branch `feat/vanguard-kit`, DEC-272; `INBOX.md` HC-B7 (3),
+signed off by DEC-283 (3)): `LegendDeathRule` also announces each assist it awards as `assist-earned { legendId,
+victimId }`, which fills the helper's ultimate meter
+([05](05-abilities-weapons-and-loadouts.md) §18), so scoring's assist window is the only one. The
+rule therefore gets the event bus as well as its points by constructor
+(`createDefaultScoringRules(…, events)`, passed by `createDefaultMatchDirector`), and a death rule
+now has a second role beside scoring (§5 has the bus for listener rules only). Once the match has
+a result, scoring counts nothing, so no assist is announced.
 
 The verdict lines (§9, GL-5) are built: `content/narrative/verdictLines.ts` holds the
 `objective-lost` lines (the owner's placeholders, DEC-83), with `{name}` for the fallen side's

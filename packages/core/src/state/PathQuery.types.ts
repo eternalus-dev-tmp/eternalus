@@ -14,6 +14,12 @@ export interface PathQuery {
    */
   waypoint(start: Vec2, goal: Vec2, out: MutableVec2): boolean;
   /**
+   * As `waypoint`, for a stuck unit's detour (`StuckSystem`, DEC-436): when the search runs out of
+   * open ground round `start` (a pocket the grid closed round the walker), it searches again from
+   * the nearest open cell outside that pocket, and `out` is that cell, the way out of the pocket.
+   */
+  detourWaypoint(start: Vec2, goal: Vec2, out: MutableVec2): boolean;
+  /**
    * Writes into `out` where a walker standing on blocked ground in a lane tower's court should
    * head next to leave it by a doorway (DEC-217 (15)); `false` on open ground or with no way out.
    */

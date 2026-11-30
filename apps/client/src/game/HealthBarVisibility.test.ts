@@ -30,8 +30,11 @@ const entity = (
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 });
 
 const PLAYER = entity('me', 'legend', 'light');
@@ -49,6 +52,7 @@ const snapshotOf = (entities: EntitySnapshot[], humanLegendId: string | null = '
     countdownEndTick: 0,
     humanLegendId,
   },
+  player: null,
   entities,
   hordes: [],
   teams: {

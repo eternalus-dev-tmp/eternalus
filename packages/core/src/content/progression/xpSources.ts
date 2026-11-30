@@ -39,4 +39,7 @@ export const XP_SOURCES: XpSourcesDefinition = {
     // DEC-416: a last hit by a minion or a tower gives the 5 to its team's Legend that hit last.
     'greater-boss': { levels: 2.5, lastHitterLevels: 5 },
   },
+  // TUNE: DEC-341 (owner 2026-11-23, "Only the one who destroys it gets the XP. Its like killing 2
+  // or 3 heavy minions"): 2.5 heavy minion kills (120 each), the middle of the owner's range.
+  destroyerOnly: { turret: 300 },
 };

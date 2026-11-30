@@ -16,30 +16,33 @@ import { CheckpointAwards } from './CheckpointAwards';
 import type { System, SystemContext } from './System.types';
 import type { Award, PersonalAward, ProgressionContent } from './ProgressionSystem.types';
 import { TeamKillAwards } from './TeamKillAwards';
+import { UltimateCharge } from './UltimateCharge';
 
 /**
  * Turns kills into XP and levels (architecture 05 §13). It listens to `entity-died`, prices the kill
  * while the victim is still in the store, and in its own pass gives the XP to the killer's
  * `Progression`. A destroyed structure (`structure-destroyed`) pays every Legend of the opposing
- * team (DEC-186), and a boss in `xpSources.teamKills` pays every Legend of its killer's playable
- * team instead of the killer, with a last hitter's share (`TeamKillAwards`, DEC-237, DEC-371 E8,
- * DEC-416); a Legend the cap leaves nothing to pay gets no award. A cleared camp (`camp-cleared`)
- * pays the Legend that killed its last mob the camp's `xpSources.campCleared` entry; a camp
- * without one pays no bonus. A cleared checkpoint set (`checkpoint-cleared`)
- * pays its XP shared among the clearing team's Legends near its last defender, biased toward the
- * damage each dealt to the set (`CheckpointAwards`, 07 §7). Self-kills and ally kills pay
- * nothing (O5). Each level gained raises max health by the class's share of its base health (O3)
- * and max aether, heals and refills by the raise only while the Legend is alive (O4), and emits
- * `level-up`.
- * With `content.legendsStartAtMaxLevel` (a Duel, SCRUM-444) each Legend that spawns is raised to its
+ * team (DEC-186), except one in `xpSources.destroyerOnly`, which pays only its killer (DEC-341); a
+ * boss in `xpSources.teamKills` pays every Legend of its killer's playable team instead of the
+ * killer, with a last hitter's share (`TeamKillAwards`, DEC-237, DEC-371 E8, DEC-416); a Legend
+ * the cap leaves nothing to pay gets no award. A cleared camp (`camp-cleared`) pays the Legend
+ * that killed its last mob the camp's `xpSources.campCleared` entry; a camp without one pays no
+ * bonus. A cleared checkpoint set (`checkpoint-cleared`) pays its XP shared among
+ * the clearing team's Legends near its last defender, biased toward the damage each dealt to the
+ * set (`CheckpointAwards`, 07 §7). Self-kills and ally kills pay nothing (O5). Each
+ * level gained raises max health by the class's share of its base health (O3) and max aether,
+ * heals and refills by the raise only while the Legend is alive (O4), and emits `level-up`.
+ * With `content.duel.legendsStartAtMaxLevel` (SCRUM-444) each Legend that spawns is raised to its
  * curve's cap at once, with the same per-level raises; that start is no award, so it emits no
  * `xp-gained` and no `level-up`.
  * A Legend waiting to respawn (`state.respawns`) is owed what it earns meanwhile: its team's
  * structure and boss awards, and a kill its projectile or damage over time lands after it died.
  * It gets that XP once it is back (`legend-respawned`, DEC-186 "pay on respawn"): the listener
- * buffers it and the next tick's pass pays it by the same path, with the cause `respawn`.
- * With `content.hasMatchXp: false` (a Duel, DEC-380 (1)) it listens for none of these awards, so
- * nothing earns match XP; the max-level start still applies.
+ * buffers it and the next tick's pass pays it by the same path, with the cause `respawn`. It also
+ * fills the ultimate meters through the `UltimateCharge` it owns (05 §6), after the XP: the only
+ * writer of `charge`.
+ * With `content.duel.hasMatchXp: false` (a Duel, DEC-380 (1)) it listens for none of these awards,
+ * so nothing earns match XP; the max-level start still applies.
  */
 export class ProgressionSystem implements System {
   public readonly name = 'progression';
@@ -49,17 +52,25 @@ export class ProgressionSystem implements System {
   private readonly checkpoints: CheckpointAwards | null;
   private readonly teamKills: TeamKillAwards;
 
+  private readonly charges: UltimateCharge;
+
   /**
    * @param state - The match whose events this system listens to: the award events unless
-   * `content.hasMatchXp` is false, and `entity-spawned` when `legendsStartAtMaxLevel` is set.
-   * @param content - The unit definitions, level curves and XP sources it prices and levels with.
+   *   `content.duel.hasMatchXp` is false, and `entity-spawned` when `legendsStartAtMaxLevel` is set.
+   * @param content - The unit definitions, level curves, XP sources and ultimate meter table it
+   *   prices and levels with.
    */
   public constructor(
     state: GameState,
     private readonly content: ProgressionContent,
   ) {
+    this.charges = new UltimateCharge(
+      state,
+      content.ultimateCharge,
+      content.duel?.ultimateStartCharge,
+    );
     // No match XP (DEC-380 (1)): no award listener, and no checkpoint damage is tracked.
-    const hasMatchXp = content.hasMatchXp !== false;
+    const hasMatchXp = content.duel?.hasMatchXp !== false;
     this.checkpoints = hasMatchXp
       ? new CheckpointAwards(state, content.xpSources.checkpointCleared)
       : null;
@@ -67,7 +78,7 @@ export class ProgressionSystem implements System {
     if (hasMatchXp) {
       this.listenForAwards(state);
     }
-    if (content.legendsStartAtMaxLevel === true) {
+    if (content.duel?.legendsStartAtMaxLevel === true) {
       state.events.on('entity-spawned', ({ entityId }) => {
         const entity = state.entities.get(entityId);
         if (entity !== undefined) {
@@ -87,9 +98,11 @@ export class ProgressionSystem implements System {
       this.priceKill(state, entityId, killer);
     });
     // DEC-186: a destroyed structure pays every Legend of the opposing playable team, whoever or
-    // whatever landed the last hit. Buildings are map objects, not structures: no event, no XP.
-    state.events.on('structure-destroyed', ({ entityId, team }) => {
-      if (team !== 'neutral') {
+    // whatever landed the last hit; one in `destroyerOnly` paid its killer instead (DEC-341).
+    // Buildings are map objects, not structures: no event, no XP.
+    state.events.on('structure-destroyed', ({ entityId, definitionId, team }) => {
+      const isDestroyerOnly = this.content.xpSources.destroyerOnly[definitionId] !== undefined;
+      if (team !== 'neutral' && !isDestroyerOnly) {
         this.pending.push({
           kind: 'structure-destroyed',
           team: opponentOf(team),
@@ -182,7 +195,10 @@ export class ProgressionSystem implements System {
     }
   }
 
-  /** Gives this tick's XP, in the order it was earned, and applies each level gained. */
+  /**
+   * Gives this tick's XP, in the order it was earned, and applies each level gained; then fills
+   * the ultimate meters.
+   */
   public update({ state }: SystemContext): void {
     this.pending.push(...(this.checkpoints?.flush(state) ?? []));
     for (const award of this.pending.splice(0)) {
@@ -222,6 +238,7 @@ export class ProgressionSystem implements System {
         }
       });
     }
+    this.charges.pay(state);
   }
 
   /** Whether `award` is paid to one Legend by id (a kill, a camp bonus, a checkpoint share). */
@@ -317,6 +334,10 @@ export class ProgressionSystem implements System {
     if (level !== undefined) {
       const { base, perVictimLevel } = this.content.xpSources.legendKill;
       return base + perVictimLevel * level;
+    }
+    const destroyerXp = this.content.xpSources.destroyerOnly[victim.definitionId];
+    if (destroyerXp !== undefined) {
+      return destroyerXp;
     }
     if (!this.content.units.has(victim.definitionId)) {
       return 0;

@@ -9,6 +9,9 @@ import { applyCommand } from './applyCommand';
 import type { CommandContext, CommandHandlers } from './CommandHandler.types';
 import { createDefaultCommandHandlers } from './defaultCommandHandlers';
 
+/** No caster in these tests can cast: the cast rules are `CastValidator`'s, tested with it. */
+const NO_CASTS = { blockedBy: () => 'empty-slot' as const };
+
 const context = (): CommandContext => ({
   state: new GameState(createDefaultGameConfig(), 1),
   factory: new EntityFactory(new EntityRegistry(), new ContentCatalogue([])),
@@ -22,6 +25,7 @@ describe('applyCommand', () => {
     const handlers: CommandHandlers = {
       ...createDefaultCommandHandlers({
         rover: TEST_CONTROLLER,
+        cast: NO_CASTS,
         player: 'player',
         missingRole: () => TEST_CONTROLLER,
         pickedBot: () => undefined,
@@ -51,6 +55,7 @@ describe('applyCommand', () => {
       command,
       createDefaultCommandHandlers({
         rover: TEST_CONTROLLER,
+        cast: NO_CASTS,
         player: 'player',
         missingRole: () => TEST_CONTROLLER,
         pickedBot: () => undefined,
@@ -67,6 +72,7 @@ describe('applyCommand', () => {
     const handlers: CommandHandlers = {
       ...createDefaultCommandHandlers({
         rover: TEST_CONTROLLER,
+        cast: NO_CASTS,
         player: 'player',
         missingRole: () => TEST_CONTROLLER,
         pickedBot: () => undefined,

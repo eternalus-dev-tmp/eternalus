@@ -47,6 +47,64 @@ describe('MapObjectBuilder', () => {
     expect(teamOf('capture-point-lane-0')).toBeUndefined();
     expect(objects.filter((o) => o.kind === 'tree').every((o) => o.team === undefined)).toBe(true);
   });
+  it('lets shots cross lakes, lava rivers and camp fires, lets only lava rivers and forest camp fires light shots, and flags nothing else (DEC-345, DEC-386, DEC-428)', () => {
+    const map = new MapGenerator().generate(createDefaultGameConfig(), 1);
+    const objects = new MapObjectBuilder().build(map, new MapPresentationBuilder().build(map));
+    const isCornerFire = (id: string) => id.endsWith('-camp-fire') && id.includes('corner-camp');
+    // A corner camp's fire sits on its stone altar and lights no shot (HC-Q139 A, DEC-428).
+    const crossOnly = objects.filter(
+      (o) => /^lake-\d+(-mirror)?$/.test(o.id) || isCornerFire(o.id),
+    );
+    const fires = objects.filter(
+      (o) =>
+        /^lava-river-\d+(-mirror)?$/.test(o.id) ||
+        (o.id.endsWith('-camp-fire') && !isCornerFire(o.id)),
+    );
+    const rest = objects.filter((o) => !crossOnly.includes(o) && !fires.includes(o));
+
+    expect(crossOnly.filter((o) => !isCornerFire(o.id)).length).toBeGreaterThan(1);
+    expect(crossOnly.filter((o) => isCornerFire(o.id)).length).toBeGreaterThan(0);
+    expect(fires.filter((o) => o.id.startsWith('lava-river-')).length).toBeGreaterThan(0);
+    expect(fires.filter((o) => o.id.endsWith('-camp-fire')).length).toBeGreaterThan(1);
+    expect(crossOnly.every((o) => o.canShotsCross === true && o.canLightShots === undefined)).toBe(
+      true,
+    );
+    expect(fires.every((o) => o.canShotsCross === true && o.canLightShots === true)).toBe(true);
+    expect(rest.some((o) => o.kind === 'rock' || o.kind === 'tree')).toBe(true);
+    expect(rest.some((o) => o.id.endsWith('-kitchen-hearth'))).toBe(true);
+    expect(rest.every((o) => o.canShotsCross === undefined && o.canLightShots === undefined)).toBe(
+      true,
+    );
+  });
+  it("makes only each Stronghold's outer walls and throne part of its body (HC-Q104, DEC-386 (1))", () => {
+    const map = new MapGenerator().generate(createDefaultGameConfig(), 1);
+    const objects = new MapObjectBuilder().build(map, new MapPresentationBuilder().build(map));
+
+    for (const team of ['light', 'dark'] as const) {
+      const stronghold = `${team}-stronghold`;
+      const outer = objects.filter((o) => o.id.startsWith(`${stronghold}-outer-boundary-`));
+      const inner = objects.filter((o) => o.id.startsWith(`${stronghold}-palace-boundary-`));
+      const rooms = objects.filter((o) => /^[a-z]+-palace-interior-[a-z]+-wall-/.test(o.id));
+      const throne = objects.find((o) => o.id === `${team}-palace-interior-throne`);
+      const parts = objects.filter((o) => o.partOf === stronghold);
+
+      expect(outer.length).toBeGreaterThan(40);
+      expect(inner.length).toBeGreaterThan(40);
+      expect(rooms.length).toBeGreaterThan(20);
+      expect(throne?.isBlocking).toBe(true);
+      expect(parts.map((o) => o.id).sort()).toEqual(
+        [...outer.map((o) => o.id), `${team}-palace-interior-throne`].sort(),
+      );
+      expect([...inner, ...rooms].every((o) => o.partOf === undefined)).toBe(true);
+    }
+    // Nothing else on the map is part of a structure's body by `partOf`, but the pieces of the
+    // lane tower forts (`fortWall`, DEC-217 (12)).
+    expect(objects.filter((o) => o.partOf !== undefined && o.fortWall === undefined).length).toBe(
+      objects.filter((o) => o.partOf === 'light-stronghold' || o.partOf === 'dark-stronghold')
+        .length,
+    );
+  });
+
   it("makes each of a lane tower's 11 fort pieces its own wall object, part of the tower, and keeps a capture point's fort one object (DEC-217 (12), DEC-227 (Q-C))", () => {
     const map = new MapGenerator().generate(createDefaultGameConfig(), 1);
     const objects = new MapObjectBuilder().build(map, new MapPresentationBuilder().build(map));

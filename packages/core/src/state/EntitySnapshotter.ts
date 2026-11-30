@@ -2,12 +2,16 @@ import { Aether } from '../components/Aether';
 import { Aura } from '../components/Aura';
 import { Capturable } from '../components/Capturable';
 import { CathedralGemState } from '../components/CathedralGemState';
+import { Combat } from '../components/Combat';
 import { CombatHitbox } from '../components/CombatHitbox';
 import { Health } from '../components/Health';
 import { Jump } from '../components/Jump';
 import { MapFeatureLink } from '../components/MapFeatureLink';
 import { MapObjectBody } from '../components/MapObjectBody';
 import { Progression } from '../components/Progression';
+import { ProjectileFlight } from '../components/ProjectileFlight';
+import { ProjectilePayload } from '../components/ProjectilePayload';
+import { StatusEffects } from '../components/StatusEffects';
 import { TeamMembership } from '../components/TeamMembership';
 import { Transform } from '../components/Transform';
 import { ZoneArea } from '../components/ZoneArea';
@@ -15,8 +19,9 @@ import type { ContentCatalogue } from '../content/ContentCatalogue';
 import type { LevelCurveDefinition } from '../content/progression/progression.types';
 import type { Entity } from '../entities/Entity';
 import { Legend } from '../entities/Legend';
+import { distance } from '../utils/geometry';
 import { outlineBoxOf } from './outlineBoxOf';
-import type { EntitySnapshot } from './Snapshot.types';
+import type { EntitySnapshot, ProjectileSnapshot, StatusSnapshot } from './Snapshot.types';
 
 /**
  * Projects one entity into its `EntitySnapshot` (architecture 03 §5): one group per component,
@@ -29,10 +34,12 @@ export class EntitySnapshotter {
    * @param checkpoints - How many checkpoints a full capture passes (`GameConfig.match.capturePoints`).
    * @param curves - The level curves a `Progression` levels along (the catalogue
    *   `ProgressionSystem` uses), to report the XP inside each level.
+   * @param tick - The tick the snapshot shows (`GameState.tick`), to time the statuses.
    */
   public constructor(
     private readonly checkpoints: number,
     private readonly curves: Pick<ContentCatalogue<LevelCurveDefinition>, 'get'>,
+    private readonly tick: number,
   ) {}
 
   /** The entity as plain, structured-clone-safe data. */
@@ -94,6 +101,8 @@ export class EntitySnapshotter {
               lockedBy: capture.lockedBy,
               presence: capture.presence,
             },
+      statuses: this.statusesOf(entity.findComponent(StatusEffects)),
+      projectile: this.projectileOf(entity, transform),
       aura:
         aura === undefined || auraBox === undefined
           ? null
@@ -107,6 +116,54 @@ export class EntitySnapshotter {
               glowHits: gem.glowHits,
               ticksSinceHit: gem.ticksSinceHit,
             },
+      // `Combat.recordSwing` keeps a copy and replaces it on each swing, so it is shared as is.
+      swing: entity.findComponent(Combat)?.lastSwing ?? null,
     };
   }
+
+  /**
+   * A fired shot as plain data: its flown share, whether it is an arc shot and its range (both
+   * `ProjectileFlight`'s), whether it is lit (`ProjectileFlight.isLit`), its blast radius
+   * (`ProjectilePayload.blastRadius`) and its ending; `null` for an entity that is not one (no
+   * `ProjectileFlight`, `ProjectilePayload` or `Transform`).
+   */
+  private projectileOf(
+    entity: Entity,
+    transform: Transform | undefined,
+  ): ProjectileSnapshot | null {
+    const flight = entity.findComponent(ProjectileFlight);
+    const payload = entity.findComponent(ProjectilePayload);
+    if (flight === undefined || payload === undefined || transform === undefined) {
+      return null;
+    }
+    return {
+      flownShare:
+        flight.range === 0
+          ? 1
+          : Math.min(1, distance(payload.origin, transform.position) / flight.range),
+      isArc: flight.isArc,
+      range: flight.range,
+      blastRadius: payload.blastRadius,
+      ending: flight.isEnded ? flight.endingShare : null,
+      isLit: flight.isLit,
+    };
+  }
+
+  /** The active statuses as plain data; one shared empty list for none, so most allocate none. */
+  private statusesOf(statuses: StatusEffects | undefined): readonly StatusSnapshot[] | null {
+    const { tick } = this;
+    if (statuses === undefined) {
+      return null;
+    }
+    const { active } = statuses;
+    return active.length === 0
+      ? NO_STATUSES
+      : active.map(({ definition, periodAnchorTick, expiresTick }) => ({
+          id: definition.id,
+          ticksActive: tick - periodAnchorTick,
+          ticksLeft: expiresTick === null ? null : expiresTick - tick,
+        }));
+  }
 }
+
+const NO_STATUSES: readonly StatusSnapshot[] = [];

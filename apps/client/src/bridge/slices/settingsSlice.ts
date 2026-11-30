@@ -3,12 +3,19 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { Binding, InputAction, InputChord } from '../Binding.types';
 import { chordKey } from '../chordKey';
 
+/** How an ability key casts (DEC-200, DEC-209 (3)): at once, or select the ability then click. */
+export type CastMode = 'quick' | 'aim-then-click';
+
+/** Every cast mode, in the order the settings screen lists them. */
+export const CAST_MODES: readonly CastMode[] = ['quick', 'aim-then-click'];
+
 /** Per-user preferences (architecture 02 §7 "settings"). */
 export type SettingsSliceState = {
   readonly bindings: readonly Binding[];
   readonly audio: { readonly master: number; readonly music: number; readonly effects: number };
   readonly video: { readonly fullscreen: boolean; readonly renderScale: number };
   readonly accessibility: { readonly reduceMotion: boolean; readonly colourBlindMode: boolean };
+  readonly gameplay: { readonly castMode: CastMode };
   /** What the match shows: `shouldShowEveryHit` shows every hit's damage number (W5c, DEC-410). */
   readonly hud: { readonly shouldShowEveryHit: boolean };
 };
@@ -18,6 +25,7 @@ export type SettingsPatch = {
   readonly audio?: Partial<SettingsSliceState['audio']>;
   readonly video?: Partial<SettingsSliceState['video']>;
   readonly accessibility?: Partial<SettingsSliceState['accessibility']>;
+  readonly gameplay?: Partial<SettingsSliceState['gameplay']>;
   readonly hud?: Partial<SettingsSliceState['hud']>;
 };
 
@@ -28,6 +36,8 @@ const initialState: SettingsSliceState = {
   audio: { master: 1, music: 1, effects: 1 },
   video: { fullscreen: false, renderScale: 1 },
   accessibility: { reduceMotion: false, colourBlindMode: false },
+  // No rule names a default cast mode: quick cast, the one that needs no extra click (DEC-209 (3)).
+  gameplay: { castMode: 'quick' },
   hud: { shouldShowEveryHit: false },
 };
 
@@ -53,6 +63,7 @@ export const settingsSlice = createSlice({
     selectAudio: (state) => state.audio,
     selectVideo: (state) => state.video,
     selectAccessibility: (state) => state.accessibility,
+    selectGameplay: (state) => state.gameplay,
     selectHud: (state) => state.hud,
   },
 });

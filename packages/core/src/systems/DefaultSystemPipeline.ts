@@ -1,9 +1,16 @@
+import { CastValidator } from '../abilities/CastValidator';
+import { checkStatusLinks } from '../abilities/checkStatusLinks';
+import { createDefaultAbilityRegistry } from '../abilities/defaultAbilityRegistry';
+import { HitEffects } from '../abilities/HitEffects';
+import { TargetQuery } from '../abilities/TargetQuery';
 import { DamagePipeline } from '../combat/DamagePipeline';
 import { createDefaultDamageSteps } from '../combat/defaultDamageSteps';
 import { KillCredit } from '../combat/KillCredit';
 import type { LaneProgressOf } from '../combat/MinionStrengthStep.types';
 import { Footprint } from '../components/Footprint';
 import { StatusEffectApplier } from '../combat/StatusEffectApplier';
+import { AETHER_REGEN } from '../content/abilities/aetherRegen';
+import { loadAbilities } from '../content/abilities/loadAbilities';
 import { BOSS_MOVES } from '../content/ai/bosses/bossProfiles';
 import { HORDE_STEERING } from '../content/ai/hordeSteering';
 import { LEGEND_RESPAWN_SECONDS } from '../content/progression/legendRespawn';
@@ -23,7 +30,11 @@ import type { StructureDefinition } from '../content/structures/structures.types
 import { createDefaultStrategyRegistry } from '../entities/strategies/defaultStrategyRegistry';
 import { Structure } from '../entities/structures/Structure';
 import { LaneFlowFields } from '../map/LaneFlowFields';
+import { AbilitySystem } from './AbilitySystem';
+import { AetherRegenSystem } from './AetherRegenSystem';
+import { AreaHitQuery } from '../state/AreaHitQuery';
 import type { GameState } from '../state/GameState';
+import { ReachQuery } from '../state/ReachQuery';
 import type { Rect } from '../utils/geometry.types';
 import { BossMoveSystem } from './BossMoveSystem';
 import { createDefaultBossMoveEffects } from './defaultBossMoveEffects';
@@ -44,6 +55,8 @@ import { MinionLevelSystem } from './MinionLevelSystem';
 import { MovementSystem } from './MovementSystem';
 import { OutOfCombatHealingSystem } from './OutOfCombatHealingSystem';
 import { PathingSystem } from './PathingSystem';
+import { createDefaultProjectileImpacts } from './defaultProjectileImpacts';
+import { ProjectileSystem } from './ProjectileSystem';
 import { ProgressionSystem } from './ProgressionSystem';
 import { RespawnSystem } from './RespawnSystem';
 import { SpaceSystem } from './SpaceSystem';
@@ -68,32 +81,45 @@ import { TeamKillAwards } from './TeamKillAwards';
 
 /**
  * The tick's systems in their fixed order (architecture 10 §9, 11 §1, 18 §3.2): the AI, horde
- * progress, statuses, jumps (DEC-390: an airborne entity moves by its takeoff velocity), movement,
- * collision (DEC-121 (c): every later reader sees resolved positions), the neighbour index, stuck
- * detection (DEC-193), steering, combat, boss moves, map destruction, the gem eruption's blast
- * (DEC-371), progression (kill XP), minion veterancy, structure auras (DEC-315), structure losses
- * and breakability, spawning (none in a Duel, SCRUM-445), enraging, out-of-combat healing
- * (DEC-188), respawn (queues the dead Legends, FR-051), death, capture points, the Cathedral gem,
- * the match director, then invariants last.
- * Combat runs after movement, so a unit with a target in reach faces it, not its own way
- * (DEC-192). This is the one place a system is added, at its position in the tick (architecture
- * 02 §9). It builds the match's one `DamagePipeline` and one `StatusEffectApplier` (with the
- * status effects loaded for this match's config) and hands them to the systems that need them, so
- * a damage step applies to every hit and every status event comes from one place.
+ * progress, the queued casts, aether regeneration, statuses, jumps (DEC-390: an airborne entity
+ * moves by its takeoff velocity), movement, collision (DEC-121 (c): every later reader sees
+ * resolved positions), the neighbour index, stuck detection (DEC-193), steering, the shots in
+ * flight, combat, boss moves, map destruction, the gem eruption's blast (DEC-371), progression
+ * (kill XP), minion veterancy, structure auras (DEC-315), structure losses and breakability,
+ * spawning (none in a Duel, SCRUM-445), enraging, the Duel round (a Duel only: it heals and moves
+ * a fallen Duel Legend before death), out-of-combat healing (DEC-188), respawn (queues the dead
+ * Legends, FR-051), death, capture points, the Cathedral gem (none in a Duel), zone level-ups,
+ * minion levels (after every level source), the match director, then invariants last. Combat runs
+ * after movement, so a unit with a target in reach faces it, not its own way (DEC-192). This is the
+ * one place a system is added, at its position in the tick (architecture 02 §9). It builds the
+ * match's one `DamagePipeline`, one `StatusEffectApplier` (with the status effects loaded for this
+ * match's config, checked against the ability registry: `checkStatusLinks`) and one `TargetQuery`,
+ * and hands them to the systems that need them, so a damage step applies to every hit and every
+ * status event comes from one place. What a landed shot does is one `ProjectileImpact` per impact
+ * kind, from `createDefaultProjectileImpacts`; the match's one `EntityFactory` builds the shots
+ * `CombatSystem` fires and the units `SpawnSystem` spawns.
  */
 export class DefaultSystemPipeline extends SystemPipeline {
   /** Creates the pipeline from its injected parts (`DefaultSystemPipelineOptions`). */
   public constructor({
     invariants,
     state,
+    factory,
     progression,
     director,
     duelStarts,
     spawnsMobs = true,
     hordes,
+    abilities = createDefaultAbilityRegistry(
+      loadAbilities(state.config.tickRate),
+      state.config.tickRate,
+    ),
+    validator = new CastValidator(abilities),
     structures = STRUCTURE_DEFINITIONS,
     ruinWall,
     assistWindowTicks,
+    areas = new AreaHitQuery(),
+    reach = new ReachQuery(),
   }: DefaultSystemPipelineOptions) {
     const { tickRate, map } = state.config;
     const veterancy = loadMinionVeterancy(tickRate);
@@ -101,7 +127,9 @@ export class DefaultSystemPipeline extends SystemPipeline {
       tickRate,
       map.spawnTowersPerLane + map.buffTowersPerLane,
     );
+    checkStatusLinks(abilities, loadedStatuses.all());
     const statuses = new StatusEffectApplier(loadedStatuses);
+    const targets = new TargetQuery(abilities, areas);
     const forts = DefaultSystemPipeline.fortsOf(state, structures);
     const flowFields =
       hordes === undefined || state.world === null
@@ -126,8 +154,12 @@ export class DefaultSystemPipeline extends SystemPipeline {
         TeamKillAwards.lastHitterBossIds(progression.xpSources.teamKills),
       ),
     );
+    const hits = new HitEffects(abilities, damage, statuses, targets);
     super([
       ...(hordes === undefined ? [] : [...hordes.decide, new HordeSystem(state, HORDE_STEERING)]),
+      new AbilitySystem(abilities, validator, damage, statuses, targets),
+      // After the casts, so a cast spends before the tick's regeneration (plan arch call 13).
+      new AetherRegenSystem(AETHER_REGEN, tickRate),
       new StatusEffectSystem(damage, statuses),
       new JumpSystem(loadLegendJump(tickRate)),
       new MovementSystem(),
@@ -136,15 +168,18 @@ export class DefaultSystemPipeline extends SystemPipeline {
         ? []
         : [
             ...(hordes.space === null ? [] : [new SpaceSystem(hordes.space)]),
-            new StuckSystem(loadStuckDetection(tickRate)),
+            new StuckSystem(loadStuckDetection(tickRate), reach),
             new PathingSystem(
               createDefaultStrategyRegistry().movement,
               FORMATIONS,
               HORDE_STEERING.slotArrivalRadius,
+              reach,
               { flowFields, forts: forts.all },
             ),
           ]),
-      new CombatSystem(damage),
+      // Before combat, so a shot fired this tick flies a tick before it can land.
+      new ProjectileSystem(createDefaultProjectileImpacts(damage, hits, areas), areas, hits),
+      new CombatSystem({ damage, factory, areas, reach, hits }),
       new BossMoveSystem(damage, BOSS_MOVES, createDefaultBossMoveEffects()),
       ...(state.worldObjects === undefined
         ? []
@@ -170,8 +205,8 @@ export class DefaultSystemPipeline extends SystemPipeline {
         : [
             ...(spawnsMobs
               ? [
-                  new SpawnSystem(state, hordes.factory, {
-                    definitions: hordes.factory.definitions,
+                  new SpawnSystem(state, factory, {
+                    definitions: factory.definitions,
                     openingWave: OPENING_WAVE,
                     waves: loadSpawnWaves(tickRate),
                     steering: HORDE_STEERING,
@@ -186,7 +221,7 @@ export class DefaultSystemPipeline extends SystemPipeline {
             new EnragedSystem(state, statuses, ENRAGING_STRUCTURES),
           ]),
       // Before death, so a fallen Duel Legend is healed and moved instead of removed.
-      ...(duelStarts === undefined ? [] : [new DuelRoundSystem(duelStarts)]),
+      ...(duelStarts === undefined ? [] : [new DuelRoundSystem(duelStarts, statuses)]),
       new OutOfCombatHealingSystem(state, loadOutOfCombatHealing(tickRate)),
       // After the Duel round, which heals a fallen Duel Legend, so it is never queued; queues the
       // Legends that died this tick before `DeathSystem` withdraws them.

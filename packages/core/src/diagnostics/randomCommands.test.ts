@@ -13,6 +13,7 @@ const snapshotWith = (...ids: string[]): Snapshot => ({
     countdownEndTick: 0,
     humanLegendId: null,
   },
+  player: null,
   entities: ids.map((id) => ({
     id,
     kind: 'walker',
@@ -26,8 +27,11 @@ const snapshotWith = (...ids: string[]): Snapshot => ({
     aether: null,
     area: null,
     capture: null,
+    statuses: null,
+    projectile: null,
     aura: null,
     gem: null,
+    swing: null,
   })),
   hordes: [],
   teams: {

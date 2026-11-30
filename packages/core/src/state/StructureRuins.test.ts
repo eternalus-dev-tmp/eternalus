@@ -35,12 +35,17 @@ describe('StructureRuins', () => {
     killFrom({ x: 5, y: -2 });
 
     const [keep, top, bottom] = world.snapshot();
-    expect(keep).toEqual({ id: 'fort', entityId: null, health: null, isDestroyed: true });
-    expect(top).toEqual({ id: 'fort-wall-top', entityId: null, health: null, isDestroyed: true });
+    expect(keep).toEqual({ id: 'fort', entityId: null, health: null, condition: 'destroyed' });
+    expect(top).toEqual({
+      id: 'fort-wall-top',
+      entityId: null,
+      health: null,
+      condition: 'destroyed',
+    });
     expect(bottom).toMatchObject({
       id: 'fort-wall-bottom',
       health: { current: 1000, max: 1000 },
-      isDestroyed: false,
+      condition: 'ruin',
     });
     expect(world.destroyedIds).toEqual(new Set(['fort', 'fort-wall-top']));
     expect(ruins.fallen(tower.id).map(({ id }) => id)).toEqual(['fort', 'fort-wall-top']);
@@ -68,12 +73,10 @@ describe('StructureRuins', () => {
     killFrom(at);
 
     expect(ruins.fallen(tower.id).map(({ id }) => id)).toEqual(['fort']);
-    expect(
-      world.snapshot().map(({ id, health, isDestroyed }) => [id, health, isDestroyed]),
-    ).toEqual([
-      ['fort', null, true],
-      ['fort-wall-top', { current: 1000, max: 1000 }, false],
-      ['fort-wall-bottom', { current: 1000, max: 1000 }, false],
+    expect(world.snapshot().map(({ id, health, condition }) => [id, health, condition])).toEqual([
+      ['fort', null, 'destroyed'],
+      ['fort-wall-top', { current: 1000, max: 1000 }, 'ruin'],
+      ['fort-wall-bottom', { current: 1000, max: 1000 }, 'ruin'],
     ]);
   });
 

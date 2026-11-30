@@ -9,8 +9,10 @@ import {
   doPolygonsOverlap,
   distanceToPath,
   distanceToSegment,
+  doesShapeStopShot,
   doesRayCrossPolygon,
   isPointInAnyPolygon,
+  isPointInBlockingArea,
   isPointInPolygon,
   isPointInRect,
   isPolygon,
@@ -120,6 +122,50 @@ describe('geometry', () => {
     expect(isPointInAnyPolygon({ x: 25, y: 5 }, [SQUARE, farSquare])).toBe(true);
     expect(isPointInAnyPolygon({ x: 15, y: 5 }, [SQUARE, farSquare])).toBe(false);
     expect(isPointInAnyPolygon({ x: 5, y: 5 }, [])).toBe(false);
+  });
+
+  it('tells whether a point is in a shape and in none of its passages (DEC-334)', () => {
+    const bridge = [
+      { x: 4, y: 0 },
+      { x: 6, y: 0 },
+      { x: 6, y: 10 },
+      { x: 4, y: 10 },
+    ];
+    expect(isPointInBlockingArea({ x: 2, y: 5 }, SQUARE)).toBe(true);
+    expect(isPointInBlockingArea({ x: 2, y: 5 }, SQUARE, [bridge])).toBe(true);
+    expect(isPointInBlockingArea({ x: 5, y: 5 }, SQUARE, [bridge])).toBe(false);
+    expect(isPointInBlockingArea({ x: 15, y: 5 }, SQUARE)).toBe(false);
+  });
+
+  it('holds a point on the joint of two shapes in both, as a wall turret stands on two wall pieces (DEC-334)', () => {
+    const east = SQUARE.map(({ x, y }) => ({ x: x + 10, y }));
+    // The even-odd test gives a point on the shared edge x = 10 to one square only.
+    const joint = { x: 10, y: 5 };
+    expect([isPointInPolygon(joint, SQUARE), isPointInPolygon(joint, east)]).toEqual([false, true]);
+
+    expect(isPointInBlockingArea(joint, SQUARE)).toBe(true);
+    expect(isPointInBlockingArea(joint, east)).toBe(true);
+    expect(isPointInBlockingArea({ x: 10.001, y: 5 }, SQUARE)).toBe(false);
+    expect(isPointInBlockingArea({ x: 10, y: 10 }, SQUARE)).toBe(true);
+  });
+
+  it('stops a shot at a shape unless shots can cross it or it holds the launch point (DEC-334, DEC-345)', () => {
+    const bridge = [
+      { x: 4, y: 0 },
+      { x: 6, y: 0 },
+      { x: 6, y: 10 },
+      { x: 4, y: 10 },
+    ];
+    const outside = { x: -5, y: 5 };
+
+    expect(doesShapeStopShot(SQUARE, {}, outside)).toBe(true);
+    expect(doesShapeStopShot(SQUARE, { canShotsCross: true }, outside)).toBe(false);
+    expect(doesShapeStopShot(SQUARE, {}, { x: 2, y: 5 })).toBe(false);
+    expect(doesShapeStopShot(SQUARE, {}, { x: 10, y: 5 })).toBe(false);
+    expect(doesShapeStopShot(SQUARE, { passages: [bridge] }, { x: 5, y: 5 })).toBe(true);
+    expect(
+      doesShapeStopShot(SQUARE, { passages: [bridge], canShotsCross: true }, { x: 5, y: 5 }),
+    ).toBe(false);
   });
 
   it('measures distance to a segment and a path', () => {

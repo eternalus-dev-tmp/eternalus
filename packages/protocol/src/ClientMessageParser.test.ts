@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ClientMessageParser } from './ClientMessageParser';
-import { MAX_CLIENT_MESSAGE_LENGTH, MAX_PLAYER_NAME_LENGTH } from './ClientMessageParser.constants';
+import {
+  ABILITY_SLOTS,
+  MAX_CLIENT_MESSAGE_LENGTH,
+  MAX_PLAYER_NAME_LENGTH,
+} from './ClientMessageParser.constants';
 
 const parser = new ClientMessageParser();
 const intent = { move: { x: 1, y: 0 }, aim: { x: 5, y: 6 }, triggered: ['ability-1'] };
@@ -67,6 +71,17 @@ describe('ClientMessageParser', () => {
     expect(parser.parse(raw)).toEqual({ ok: true, message: { type: 'intent', seq: 3, intent } });
   });
 
+  it('accepts every slot once, the status-granted slot included (Fury’s dash)', () => {
+    const everySlot = { ...intent, triggered: [...ABILITY_SLOTS] };
+    const raw = JSON.stringify({ type: 'intent', seq: 2, intent: everySlot });
+
+    expect(everySlot.triggered).toContain('granted');
+    expect(parser.parse(raw)).toEqual({
+      ok: true,
+      message: { type: 'intent', seq: 2, intent: everySlot },
+    });
+  });
+
   it('keeps isAttacking and a null aim', () => {
     const raw = JSON.stringify({
       type: 'intent',
@@ -77,6 +92,20 @@ describe('ClientMessageParser', () => {
       ok: true,
       message: { type: 'intent', seq: 0, intent: { ...intent, aim: null, isAttacking: true } },
     });
+  });
+
+  it('keeps isMeleeAttacking, and refuses a non-boolean one', () => {
+    const withMelee = { ...intent, aim: null, isMeleeAttacking: true };
+
+    expect(parser.parse(JSON.stringify({ type: 'intent', seq: 0, intent: withMelee }))).toEqual({
+      ok: true,
+      message: { type: 'intent', seq: 0, intent: withMelee },
+    });
+    expect(
+      parser.parse(
+        JSON.stringify({ type: 'intent', seq: 0, intent: { ...intent, isMeleeAttacking: 'yes' } }),
+      ),
+    ).toEqual({ ok: false, reason: 'malformed' });
   });
 
   it('keeps isJumping (DEC-390)', () => {
@@ -119,7 +148,7 @@ describe('ClientMessageParser', () => {
       JSON.stringify({
         type: 'intent',
         seq: 1,
-        intent: { ...intent, triggered: Array(8).fill('ability-1') },
+        intent: { ...intent, triggered: Array(ABILITY_SLOTS.size + 1).fill('ability-1') },
       }),
     ],
     [

@@ -23,6 +23,7 @@ const initialState: DisplayCatalogue = {
     enemyRover: 'mirror-player',
     difficulties: { laner: '', rover: '' },
   },
+  abilities: [],
   verdictLines: {},
   sovereignNames: { light: '', dark: '' },
 };
@@ -54,5 +55,7 @@ export const contentSlice = createSlice({
     selectTeamNames: (state) => state.teamNames,
     selectVerdictLines: (state) => state.verdictLines,
     selectSovereignNames: (state) => state.sovereignNames,
+    /** The display data of ability `id`, or `undefined` before content loads or for an unknown id. */
+    selectAbility: (state, id: string) => state.abilities.find((ability) => ability.id === id),
   },
 });

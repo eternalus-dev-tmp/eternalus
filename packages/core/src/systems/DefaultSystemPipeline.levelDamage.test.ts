@@ -4,6 +4,7 @@ import { Progression } from '../components/Progression';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from '../config/matchPhases';
 import { WARRIOR } from '../content/legends/warrior';
+import { loadAbilities } from '../content/abilities/loadAbilities';
 import { ContentCatalogue } from '../content/ContentCatalogue';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import {
@@ -13,6 +14,7 @@ import {
 import { loadScoring } from '../content/match/loadScoring';
 import { LEGEND_LEVEL_CURVE } from '../content/progression/levelCurves';
 import { loadLevelCurves } from '../content/progression/loadLevelCurves';
+import { ULTIMATE_CHARGE } from '../content/progression/ultimateCharge';
 import { XP_SOURCES } from '../content/progression/xpSources';
 import { loadWeapons } from '../content/weapons/loadWeapons';
 import { DefaultInvariantRunner } from '../diagnostics/DefaultInvariantRunner';
@@ -84,33 +86,37 @@ const firstHit = (
   const logger = new MemoryLogger();
   const state = new GameState(config, 1);
   const curves = loadLevelCurves();
-  const pipeline = new DefaultSystemPipeline({
-    assistWindowTicks: loadScoring(config.tickRate).assistWindowTicks,
-    invariants: new DefaultInvariantRunner({
-      debug: TEST_DEBUG_CONFIG,
-      logger,
-      curves,
-      phaseOrder: MATCH_PHASES,
-      terminalPhases: TERMINAL_MATCH_PHASES,
-    }),
-    state,
-    progression: { units, curves, xpSources: XP_SOURCES },
-    director: { update: () => undefined },
-    ruinWall: RUINED_FORT_WALL_DEFINITION,
-  });
   const factory = new EntityFactory(
     createDefaultEntityRegistry(),
     units,
     undefined,
     loadWeapons(config.tickRate),
   );
+  const pipeline = new DefaultSystemPipeline({
+    assistWindowTicks: loadScoring(config.tickRate).assistWindowTicks,
+    invariants: new DefaultInvariantRunner({
+      debug: TEST_DEBUG_CONFIG,
+      logger,
+      abilities: loadAbilities(config.tickRate),
+      curves,
+      phaseOrder: MATCH_PHASES,
+      terminalPhases: TERMINAL_MATCH_PHASES,
+    }),
+    state,
+    factory,
+    progression: { units, curves, xpSources: XP_SOURCES, ultimateCharge: ULTIMATE_CHARGE },
+    director: { update: () => undefined },
+    ruinWall: RUINED_FORT_WALL_DEFINITION,
+  });
   const warrior = factory.create('warrior', 'warrior', { position: { x: 0, y: 0 }, team: 'light' });
   const dummy = factory.create('light-mob', 'training-dummy', {
     position: { x: 1, y: 0 },
     team: 'dark',
   });
   state.entities.add(warrior);
-  state.entities.add(dummy);
+  // The dummy stands where the wall does: only the dummy test adds it, so the Warrior's sweep
+  // (DEC-284) has one body to hit.
+  if (target === 'dummy') state.entities.add(dummy);
   const targetId = target === 'wall' ? spawnWall(state) : dummy.id;
   const progression = warrior.getComponent(Progression);
   progression.addXp(progression.xpToReach(level, LEGEND_LEVEL_CURVE), LEGEND_LEVEL_CURVE);

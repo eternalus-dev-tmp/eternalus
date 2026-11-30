@@ -1,4 +1,5 @@
 import {
+  type AbilitySlotSnapshot,
   type EntityId,
   type EntitySnapshot,
   type FeatureKeyedGroup,
@@ -11,7 +12,12 @@ import {
 } from '@eternalus/core';
 
 import type { MatchClock } from '../bridge/events';
-import type { CapturePointStatus, PlayerHudSnapshot, StructureStatus } from '../bridge/hud.types';
+import type {
+  AbilitySlotStatus,
+  CapturePointStatus,
+  PlayerHudSnapshot,
+  StructureStatus,
+} from '../bridge/hud.types';
 import { finalDuelScore } from './duel/finalDuelScore';
 import { ROSTER_PUBLISH_EVERY_TICKS } from './MatchBridge.constants';
 import type { MatchBridgeDeps } from './MatchBridge.types';
@@ -218,8 +224,9 @@ export class MatchBridge {
 
   /**
    * The player's HUD values, joined from the Legend's entity groups by id (05 §15, DEC-232): health,
-   * aether, level and XP. The slots stay `[]` until core fills `Snapshot.player`, and the rest is
-   * `null` until core publishes it (13 §10).
+   * aether, level and XP, and its ability slots from `Snapshot.player` (none while that is `null`).
+   * The rest is `null` until core publishes it (13 §10). Names and icons are not joined here: the
+   * HUD's kit selector joins them by slot from the catalogue.
    */
   private static playerOf(snapshot: Snapshot, playerId: EntityId | null): PlayerHudSnapshot | null {
     const entity = snapshot.entities.find((candidate) => candidate.id === playerId);
@@ -238,8 +245,20 @@ export class MatchBridge {
       xpToNext: entity.progression?.xpToNext ?? null,
       weaponProgress: null,
       ultimatePips: null,
-      slots: [],
+      slots:
+        snapshot.player?.entityId === entity.id ? MatchBridge.slotsOf(snapshot.player.slots) : [],
+      grantedAbilityId:
+        snapshot.player?.entityId === entity.id
+          ? (snapshot.player.slots.find(({ slot }) => slot === 'granted')?.abilityId ?? null)
+          : null,
     };
+  }
+
+  /** The bar slots the HUD draws: `default-action` and `granted` (Fury's dash) have no HUD slot. */
+  private static slotsOf(slots: readonly AbilitySlotSnapshot[]): readonly AbilitySlotStatus[] {
+    return slots.flatMap(({ slot, ...rest }) =>
+      slot === 'default-action' || slot === 'granted' ? [] : [{ slot, ...rest }],
+    );
   }
 
   /**

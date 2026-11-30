@@ -44,6 +44,19 @@ type StatusPayload = {
   readonly sourceId: EntityId | null;
 };
 
+/** What changed a Legend's ultimate meter (`ultimate-charged`, DEC-272, DEC-273). */
+export type UltimateChargeCause =
+  | 'legend-kill'
+  | 'assist'
+  | 'mob-kill'
+  | 'structure-damage'
+  | 'boss-damage'
+  | 'boss-kill'
+  | 'checkpoint'
+  | 'death'
+  /** The share a Legend starts with when it spawns (a Duel's half meter, DEC-380 (1)). */
+  | 'start';
+
 /**
  * Every event the simulation can emit, by name (architecture 03 §4). The single place of change
  * for events: an emitter adds its line here. Emitting a name that is not listed does not compile.
@@ -81,6 +94,8 @@ export type GameEventMap = {
   readonly 'structure-destroyed': {
     readonly entityId: EntityId;
     readonly kind: string;
+    /** The destroyed structure's content definition id, so listeners need no store lookup. */
+    readonly definitionId: string;
     readonly team: Team;
     readonly lane: string | null;
   };
@@ -205,6 +220,19 @@ export type GameEventMap = {
       | 'checkpoint-cleared'
       | 'respawn';
   };
+  /**
+   * A change of a Legend's ultimate meter (architecture 05 §6), one per change, so the invariant
+   * can audit every write: `amount` is the signed change applied (after the 0..1 clamp), `charge`
+   * the meter after it.
+   */
+  readonly 'ultimate-charged': {
+    readonly entityId: EntityId;
+    readonly amount: number;
+    readonly charge: number;
+    readonly cause: UltimateChargeCause;
+  };
+  /** `legendId` earned an assist on the death of the Legend `victimId` (DEC-79). */
+  readonly 'assist-earned': { readonly legendId: EntityId; readonly victimId: EntityId };
   readonly 'team-changed': {
     readonly entityId: EntityId;
     readonly from: Team;
