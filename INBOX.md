@@ -3554,21 +3554,6 @@ Reply inline (`Decision: …`).
   - 2026-11-14 (HC-Q57 (5), DEC-250 (2)): the `SessionController` split also takes the match-mode
     strategy: `LocalMatchStart` and `DuelMatchStart` in a `Record<MatchMode, …>` registry, keyed
     by the setup's `mode`, so that `createMatch` and `canRepeatMatchSetup` hold no Duel branch.
-- [ ] **HC-S8 — Scheduled with GL-3: filter the timeline rules by action kind (match-director
-      critic).** `validateGameConfig` reads every timeline entry as `enter-phase`: the rules "at
-      least one `enter-phase` entry" and "the first `enter-phase` entry ends the countdown" count
-      any entry. When `spawn-sovereigns` lands (a tick-0 entry), filter by action kind, or the
-      default config becomes invalid. Nothing to answer.
-- [ ] **HC-S9 — Scheduled with GL-3: command logging after the end (match-director critic).**
-      Once the match has ended, every bot and human command logs INFO `core.commands` during
-      the 5 s run-on (DEC-92). That can flood the client's TRACE ring, which is the error-report
-      evidence. Decide the log level or a one-line summary when GL-3 builds the end. Nothing to
-      answer.
-- [ ] **HC-S10 — Scheduled with GL-3: the FR-002 acceptance test through `Simulation`
-      (match-director critic).** The FR-002 test ("kills a King at tick T, receives `match-ended`
-      and a `MatchResult` at tick T, no further commands") runs on a test entity with
-      `WinObjective` today, because no shipped kind has the component. Add the test through
-      `Simulation` when GL-3 gives the sovereign the component. Nothing to answer.
 - [ ] **HC-S11 — Not chosen for GL-5: keep the `selection` assets on a rematch (GL-5 critic round
       2, B4; DEC-213).** On a rematch, `ResultsState.exit` releases `selection` and `loading`
       loads it again at once. Releasing it only on the routes to `menu` saves one reload; plan
@@ -3828,6 +3813,9 @@ Reply inline (`Decision: …`).
     #56. (3) "Yes, match 12 (Recommended)": DEC-136, which also covers 07 §11's event list.
     **Resolved (2026-11-26):** Gurshaan confirmed Samarjit's approval in chat. The agreed
     payload is `spawn-requested { team, definitionId, position }`.
+    **Superseded by DEC-435 (2026-11-27):** the King spawns in the `Simulation` constructor,
+    before the roster. The `spawn-requested` event and the `spawn-sovereigns` action are not
+    built.
 - [x] **Out-of-combat healing — five rules DEC-188 and DEC-215 leave open (2026-11-07,
       `feat/out-of-combat-heal`, critic r1).** Each stays as built until you answer. Reply per
       question (`Q-D: A`).
@@ -3879,6 +3867,51 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
   - **Answered 2026-11-09 by DEC-225:** (2) to (10) approved for the tidy PR (decision page 2);
     (11) approved, "One source" (question dialog): the capture court comes from the capture
     fort's drawn wall box, inset by the wall thickness, in the tidy PR.
+
+- [ ] **HC-Q157 — How many guards stand in the throne room? (`feat/king`, PR #178; Owner Calls
+      v113).** Outside the palace stand 6 light and 2 heavy guards (2 fewer light for each lost
+      SpawnerTower). In the throne room stand the 2 medium guards of DEC-455. (A) Keep only the 2
+      medium guards inside: 10 guards per Stronghold, no new numbers **[built as the stand-in]**.
+      (B) 6 light, 2 medium and 2 heavy inside: 18 guards per Stronghold, and the 8 extra units
+      count against each team's unit cap **[recommended]**. (C) Other numbers. B or C changes one
+      table (`content/structures/guardPlans.ts`, `stronghold-throne-room`), the King test's
+      guard set and the DEC-455 row.
+- [ ] **HC-Q160 — How big is the King's throne room? (`feat/king`, PR #178; critic 81 S3 and S8;
+      Owner Calls v116).** The King and his throne-room guards stay inside a circle round the
+      throne. Today the circle has a 10 m radius, so the room is 20 m across. Card HC-Q153 said
+      "10 m across", which was wrong. The Citadel floor art has its own throne-room box, but the
+      game rules do not read it, and `05-map.md` says the room's bounds come from that box. (A)
+      Keep the circle 20 m across; the art box is art only, and 05-map and 11 §4.8 change to say
+      so **[recommended, as built]**. (B) Make the circle 10 m across (5 m from the throne). (C)
+      Make the room follow the art box; the game then computes the room once at match start
+      from the map data. The value stays as built until you answer
+      (`GUARD_LEASH.throneRoom` in `content/structures/guardLeash.ts`;
+      `BUILDING_GEOMETRY.palace.throne.room` in `content/maps/buildingGeometry.ts`).
+- [ ] **HC-B77 — The King: better than the design, not built, for sign-off (DEC-139; `feat/king`,
+      PR #178, critic 81 items B1 to B4, B6, B7, N10).** Approve each part to schedule it, or say
+      no. None of them changes what the player sees.
+  - (1) One throne point. Three places find it now: the King's spawn
+    (`throneStandingPoint` in `Simulation`), the King's controller (its first decision) and the
+    throne-room guard anchor (`GUARD_POST_ANCHORS.sovereign`). They agree only because the
+    countdown holds the King still. Compute the room once at spawn (centre and radius) and keep it
+    on the King. With HC-Q160 (C), this is also the one source of the bounds.
+  - (2) Move casters in a neutral module. Boss content imports the King's profiles to build
+    `MOVE_CASTERS`. A `content/ai/moveCasters.ts` file lists every caster, and `BOSS_MOVES` and
+    `loadBossTelegraphTicks` read it.
+  - (3) A `SovereignSpawner` next to `LegendSpawner` in `entities/`. `Simulation.ts` grows from
+    791 to about 834 lines (guideline about 300); the King's spawn is setup code, as the roster
+    helpers are (HC-S7).
+  - (4) An explicit "has Sovereigns" match flag in place of
+    `systems === undefined && duel === undefined`. A test that passes its own systems gets no King
+    and no warning. Critic N10 joins this part: a standard match that builds a team with no King
+    (a Stronghold with no wall ring) reports nothing, and that team can never lose. An ERROR log
+    now would break every two-lane test that asserts no WARN or ERROR, so the flag comes first,
+    and then the log or a throw.
+  - (5) One beam shape. The King's snipe copies the Greater Boss beam's numbers (30 m x 1.5 m),
+    and its `range` repeats its `length`. Use one shared beam-shape constant and `range: length`.
+    The timings stay apart, so you can tune the King on his own.
+  - (6) The King's cleave finds targets through the spatial index (`state.space`), not a scan of
+    the whole entity store. The cost is small today (two Kings).
 
 ## Requests for the agent - THESE SESSIONS ARE NO LONGER AROUND; THESE DECISIONS MUST BE MADE BY UPCOMING SESSIONS
 
@@ -4208,6 +4241,14 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     - This should actively be planned for, but is not yet a hard requirement (not until sprint 3)
 
 ## Done
+
+- 2026-11-30 — **HC-S8, HC-S9 and HC-S10: the GL-3 items of the match-director critic are
+  closed** (`feat/king`, PR #178). HC-S8: the timeline rules already read only `enter-phase`
+  entries (c11e168a, with the Greater Boss entry). DEC-435 also removed the `spawn-sovereigns`
+  entry, so nothing is left to do. HC-S9: after the match ends, `Simulation` logs only the first
+  command rejected as `match-ended`, so the run-on does not flood the TRACE ring. HC-S10: a test in
+  `Simulation.sovereigns.test.ts` kills a King at tick T through `Simulation`. The match ends on
+  tick T, later commands do nothing, and one rejection is logged.
 
 - 2026-11-30 — **Your answers HC-Q152 and HC-Q153: the palace guards stay outside, a second
   group guards the throne room, and the King numbers stand (DEC-454, DEC-455)** (`feat/king`, PR

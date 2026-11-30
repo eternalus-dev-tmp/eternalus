@@ -8,7 +8,7 @@ import { useExplorerChrome } from './useExplorerChrome';
 /**
  * The match viewport (13 §1): owns the canvas and hands it to the session when it mounts
  * (`attach` → `SessionController.attachViewport`, which builds the match), and the returned
- * detach when it unmounts. The developer
+ * detach when it unmounts. In normal play nothing is drawn over the canvas; the developer
  * explorer's toolbar and legend show only while the explorer is on (`isExplorerShown` at the
  * start, `?dev=1`; then DEC-105's hotkey; DEC-32, INBOX HC-F8). `GameCanvasChrome` draws them from
  * this hook's state.

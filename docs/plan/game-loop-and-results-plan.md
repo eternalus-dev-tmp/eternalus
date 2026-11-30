@@ -4,7 +4,7 @@ description: The build plan for the owner's game loop (match director, phases, c
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [plan, match-director, scoring, victory, results, post-game, hud, session]
 related:
   - docs/architecture/12-game-story-and-match-director.md
@@ -137,7 +137,8 @@ choice (ponytail lite); the architecture wins where they differ.
   `phase-changed` and stamps `phaseEnteredTick`.
 - Timeline: `GameConfig.match.timeline` (`MatchTimelineEntry[]`, 12 §3), resolved to ticks once by
   `MatchTimeline.resolve`. `validateGameConfig` gains the 12 §3 rules. This plan builds two action
-  handlers: `enter-phase` (GL-1) and `spawn-sovereigns` (GL-3, §4.3). `announce` waits for a consumer:
+  handlers: `enter-phase` (GL-1) and `spawn-sovereigns` (GL-3, §4.3). DEC-435 removed
+  `spawn-sovereigns` (§4.3). `announce` waits for a consumer:
   until then `MatchBridge` announces from `phase-changed`, as 12 §8 designs. `summon-greater-boss`
   and `spawn-mini-bosses` are registered by sprint 3.6 when the bosses exist (GL-Q19).
 - The owner's loop items map onto the timeline as follows. No item needs director logic beyond
@@ -245,7 +246,7 @@ export type VictoryConditionId = 'objective-lost' | 'forfeit' | 'aborted';
   (`entities/unitCap.ts`).
 - `OneSovereignPerTeamInvariant` (GL-3): at most one live sovereign per team, and none spawns after
   its team has lost one. "At most one" holds on tick 0, before the sovereigns exist. A test
-  triggers it.
+  triggers it. As built, a dead sovereign counts only while its body is in the store (15 §3).
 
 ### 4.4 Scoring (12 §5) with the owner's point model
 
@@ -497,7 +498,7 @@ DEC-82 in the owner decisions log, and ADR 0021 records the win-condition change
 | Win rule               | `ObjectiveLostCondition`, id `objective-lost`                                               | A team loses when its last live entity with a `WinObjective` component dies. Each mode picks its objective in content (the sovereign here, a structure or payload elsewhere), so one class serves every mode. This is A3 (c), now the owner's ask. |
 | Objective marker       | `WinObjective` component                                                                    | Content puts it on the objective's definition. The condition never names a kind.                                                                                                                                                                   |
 | Entity family and leaf | family `sovereign`; abstract `Sovereign` under `Unit`; leaf `Monarch`, content id `monarch` | Generic family; "Monarch" is the owner's own example word. The display name stays content.                                                                                                                                                         |
-| Invariant, timeline    | `OneSovereignPerTeamInvariant`; entry `sovereigns-crowned`, action `spawn-sovereigns`       | Replace the `King…` names in §4.3, §6 and §7.                                                                                                                                                                                                      |
+| Invariant, timeline    | `OneSovereignPerTeamInvariant`; entry `sovereigns-crowned`, action `spawn-sovereigns`       | Replace the `King…` names in §4.3, §6 and §7. DEC-435 removed the entry and the action (§4.3).                                                                                                                                                     |
 
 **Settled on 2026-10-29 (DEC-83).** The owner accepted every default below, ADR 0021 and the §6
 edits: "all accepted. continue".
@@ -527,7 +528,10 @@ The owner accepted these rows on 2026-10-29 (DEC-83). Each row lands with the §
 last column, and every edit to an owner doc is reported to him. The A7 row stays an open question.
 The last three rows came from the GL-1 critic, after the acceptance. The GL-3 spawn row's 07 §6 and
 §11 edit came on 2026-10-31 (DEC-136). The reasons sit in §4, §5a and
-§5b; each row names only the change and its trigger.
+§5b; each row names only the change and its trigger. DEC-435 (2026-11-27) changed the GL-3 spawn
+row: there is no `sovereigns-crowned` entry, no
+`spawn-sovereigns` action and no single-unit `spawn-requested` for the sovereigns (§4.3).
+DEC-136's 07 §6 wording stays for the other timeline spawns.
 
 | Doc §                                                                                                             | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Trigger                 | Lands with                                                                                                   |
 | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -587,6 +591,10 @@ two runs of the same seed and commands give the same `StateHasher` hash.
 owner and Samarjit (§6). Respawn: GL-Q15's assignee (§1). Camps on: M6 (Samarjit, proposed in
 draft PR #43, no sprint yet), which needs `Camp` from unowned sprint 2.1 (GL-Q19); until both
 land, no camps exist and GL-Q16 (c) has nothing to turn on. GL-8 and GL-9 IDs are retired.
+
+**Changed by DEC-435 (§4.3).** GL-3 builds no `match/actions/SpawnSovereignsAction.ts`, no
+`sovereigns-crowned` entry and no single-unit `SpawnSystem` request: `Simulation` creates each
+sovereign first, outside the unit cap.
 
 ## 8. Post-game screen visual brief
 

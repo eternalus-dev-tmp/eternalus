@@ -3,7 +3,12 @@ import { isPlayableTeam } from '../../teams/playableTeams';
 import type { PlayableTeam } from '../../teams/teams.types';
 import type { Invariant, Violation } from '../Invariant.types';
 
-/** Detects duplicate Sovereigns before they can create conflicting match objectives. */
+/**
+ * Detects duplicate Sovereigns before they can create conflicting match objectives: a playable team
+ * has at most one Sovereign in the entity store. It does not check that no Sovereign spawns after
+ * its team lost one (game-loop plan §4.3): a dead Sovereign counts only while its body stays in the
+ * store.
+ */
 export class OneSovereignPerTeamInvariant implements Invariant {
   public readonly id = 'one-sovereign-per-team';
   public readonly severity = 'error';

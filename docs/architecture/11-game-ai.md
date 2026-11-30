@@ -53,7 +53,7 @@ flowchart LR
 ```ts
 // packages/core/src/ai/Controller.types.ts (sketch)
 export type ControllerId =
-  'player' | 'bot-legend' | 'minion' | 'guard' | 'turret' | 'boss' | 'rover';
+  'player' | 'bot-legend' | 'minion' | 'guard' | 'turret' | 'boss' | 'rover' | 'sovereign';
 
 export type DecisionInput = {
   state: GameState;

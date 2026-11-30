@@ -1,5 +1,4 @@
 import { Transform } from '../components/Transform';
-import type { Entity } from '../entities/Entity';
 import { Sovereign } from '../entities/Sovereign';
 import { Zone } from '../entities/Zone';
 import type { FirstTickRules, PostAnchor, PostAnchorRules } from './GuardRoster.types';
@@ -12,20 +11,18 @@ export const GUARD_FIRST_TICKS: FirstTickRules = {
   'gem-eruption': () => null,
 };
 
-/** A home's own circle: its centre and collider radius; a zone's edge is its anchor (radius 0). */
-const homeAnchor = (home: Entity): PostAnchor => {
-  const { position, radius } = home.getComponent(Transform);
-  return { center: position, radius: home instanceof Zone ? 0 : radius };
-};
-
 /**
- * What each kind of guard plan anchor puts the posts around (DEC-72): the home, or the throne point
+ * What each kind of guard plan anchor puts the posts around (DEC-72): the home's own circle (its
+ * centre and collider radius; a zone's edge is its anchor, radius 0), or the throne point
  * of the home team's Sovereign (where it stands when the posts are laid out, at match start), with
  * radius 0. A team with no Sovereign has no throne room, so a `sovereign` plan gets no posts (null):
  * the Host guards the King (DEC-72), and DEC-454 puts no other guards round the palace.
  */
 export const GUARD_POST_ANCHORS: PostAnchorRules = {
-  home: (_state, home) => homeAnchor(home),
+  home: (_state, home) => {
+    const { position, radius } = home.getComponent(Transform);
+    return { center: position, radius: home instanceof Zone ? 0 : radius };
+  },
   sovereign: (state, _home, team) => {
     let throne: PostAnchor | undefined;
     state.entities.forEach((entity) => {

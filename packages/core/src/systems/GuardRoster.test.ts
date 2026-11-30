@@ -267,6 +267,42 @@ describe('GuardRoster', () => {
     expect(guardOn(thronePost)).toBeNull();
   });
 
+  it("refills a `group` plan's posts without the other plan of its home (DEC-454, 18 §7.1)", () => {
+    const palace = GUARD_PLANS.stronghold;
+    if (palace === undefined || palace.respawn.kind === 'never') throw new Error('No palace plan.');
+    const { state, step } = guarded(
+      {},
+      { x: -20, y: 0 },
+      {
+        ...GUARD_PLANS,
+        stronghold: { ...palace, respawn: { kind: 'group', ticks: palace.respawn.ticks } },
+      },
+    );
+    step();
+    const guardsOn = (planId: string) => {
+      const ids: (string | null)[] = [];
+      state.guards.forEach((post) => {
+        if (post.team === 'light' && post.planId === planId) ids.push(post.guardId);
+      });
+      return ids;
+    };
+    const cleared: GameEventMap['camp-cleared'][] = [];
+    state.events.on('camp-cleared', (event) => cleared.push(event));
+    for (const guardId of guardsOn('stronghold')) {
+      if (guardId === null)
+        throw new Error('Every palace post holds a guard after the first tick.');
+      state.entities.get(guardId)?.getComponent(Health).applyDamage(1e6);
+    }
+    for (let tick = 0; tick <= 121 * TICK_RATE; tick += 1) {
+      step();
+    }
+
+    // The living throne-room guards are not in the palace group: the palace clears and refills.
+    expect(guardsOn('stronghold-throne-room').every((id) => id !== null)).toBe(true);
+    expect(guardsOn('stronghold').every((id) => id !== null)).toBe(true);
+    expect(cleared).toHaveLength(1);
+  });
+
   it('hashes a guard post change: filling and vacating a post each change the hash', () => {
     const hasher = new StateHasher();
     const { state, step } = guarded();

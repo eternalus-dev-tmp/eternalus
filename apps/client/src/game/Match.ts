@@ -2,7 +2,6 @@ import {
   CORNER_CAMP_RING,
   type EntityId,
   type EntitySnapshot,
-  findBuildingAt,
   makeLogRecord,
   type Snapshot,
 } from '@eternalus/core';
@@ -42,7 +41,6 @@ import { MapView } from './views/MapView';
 import { MiniMapView } from './views/MiniMapView';
 import { SceneryView } from './views/SceneryView';
 import { SceneView } from './views/SceneView';
-import { SovereignView } from './views/SovereignView';
 import { WorldObjectsView } from './views/WorldObjectsView';
 
 /**
@@ -130,32 +128,24 @@ export class Match implements LoopTarget {
       () => deps.isReducedMotion?.() ?? false,
       tickRate,
     );
-    const { scenery, buildings } = presentation;
-    this.roofs = new BuildingRoofs(buildings);
-    const { hidden: hiddenRoofs } = this.roofs;
-    const sovereignView = new SovereignView((point) => {
-      const building = findBuildingAt(buildings, point);
-      return building === undefined || hiddenRoofs.has(building.id);
-    });
-    const views = createDefaultViewRegistry(
-      (kind) => {
-        logger.log(
-          makeLogRecord(
-            'WARN',
-            'client.views',
-            `No view for kind "${kind}"; drawing the default view.`,
-          ),
-        );
-      },
-      this.legendSprites.view,
-      sovereignView,
-    );
+    const views = createDefaultViewRegistry((kind) => {
+      logger.log(
+        makeLogRecord(
+          'WARN',
+          'client.views',
+          `No view for kind "${kind}"; drawing the default view.`,
+        ),
+      );
+    }, this.legendSprites.view);
     this.entities = new EntityLayer(views, isDead, this.healthBars.healthBarOf);
     this.camera = new MatchCamera(camera, map);
     this.cutscene = new CathedralCutscene(simulation, tickRate);
     this.commands =
       deps.remote?.createActions(this.camera) ??
       new PlayerCommands(input, simulation, this.camera, mapObjects, views);
+    const { scenery, buildings } = presentation;
+    this.roofs = new BuildingRoofs(buildings);
+    const { hidden: hiddenRoofs } = this.roofs;
     const shown = (): WorldRect => this.camera.visibleArea();
     this.objects = new WorldObjectsView(mapObjects, hiddenRoofs, shown);
     const { isDestroyed } = this.objects;

@@ -26,7 +26,11 @@ export const BUILDING_GEOMETRY = {
     y: 450,
     floorRadiusX: 90,
     floorRadiusY: 101,
-    /** Middle-back of the ceremonial hall, before team rotation and ring scaling. */
+    /**
+     * Middle-back of the ceremonial hall, before team rotation and ring scaling. `standY` is where
+     * the King stands, in front of the throne furniture on the central aisle (sketch y;
+     * `throneStandingPoint`).
+     */
     throne: { x: 0, y: 385, standY: 405, room: { x: -32, y: 360, width: 64, height: 48 } },
   },
   /**

@@ -5,14 +5,14 @@ import type { GuardRespawnRule } from './GuardRoster.types';
 
 /**
  * The `group` respawn (forest camps, 18 §7.1): an emptied post has no respawn time while another
- * post of its home still holds a guard. When the home's last guard is lost, every post of the home
+ * post of its plan still holds a guard. When the plan's last guard is lost, every post of the plan
  * comes back `respawn.ticks` later, together, and the home is announced with `camp-cleared`,
- * naming whoever killed that last guard and their team. The group is the posts of the home's own
- * plan: a capture point's checkpoint defenders (`GuardSlot.checkpoint`) on the same home are not
- * in it (18 §7.1).
+ * naming whoever killed that last guard and their team. The group is the posts of its plan
+ * (`GuardSlot.planId`): the posts of another plan on the same home (DEC-454) and a capture point's
+ * checkpoint defenders (`GuardSlot.checkpoint`) are not in it (18 §7.1).
  */
 export class GroupGuardRespawn implements GuardRespawnRule {
-  /** Empties the post; if it was its home's last guard, starts the group's timer and announces it. */
+  /** Empties the post; if it was its plan's last guard, starts the group's timer and announces it. */
   public release(state: GameState, index: number, slot: GuardSlot): void {
     state.guards.vacate(index, null);
     let held = 0;
@@ -45,8 +45,12 @@ export class GroupGuardRespawn implements GuardRespawnRule {
     });
   }
 
-  /** Whether `post` is in `slot`'s group: a post of the same home's own plan. */
+  /** Whether `post` is in `slot`'s group: a post of the same home and the same plan. */
   private static isGroupPost(post: GuardSlot, slot: GuardSlot): boolean {
-    return post.homeId === slot.homeId && post.checkpoint === slot.checkpoint;
+    return (
+      post.homeId === slot.homeId &&
+      post.planId === slot.planId &&
+      post.checkpoint === slot.checkpoint
+    );
   }
 }

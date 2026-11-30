@@ -314,7 +314,14 @@ export class Simulation {
     for (const zone of zones) {
       this.state.events.emit('entity-spawned', zone);
     }
+    // After the end, every bot and human command is rejected as `match-ended` through the run-on
+    // (DEC-92). Only the first is logged, so the rejections do not flood the TRACE ring (HC-S9).
+    let wasMatchEndLogged = false;
     this.state.events.on('command-rejected', ({ command, reason }) => {
+      if (reason === 'match-ended') {
+        if (wasMatchEndLogged) return;
+        wasMatchEndLogged = true;
+      }
       logger.log(
         makeLogRecord('INFO', 'core.commands', `Rejected ${command.type}: ${reason}`, {
           tick: this.state.tick,

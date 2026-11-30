@@ -99,25 +99,13 @@ export class SovereignController implements Controller {
     perception,
   }: SovereignTurn): AiMemory {
     const watched = typeof memory.sniperId === 'string' ? memory.sniperId : null;
-    let sniperId: EntityId | null = null;
-    let bestGap = Number.POSITIVE_INFINITY;
-    const candidates = perception.unitsWithin(at, profile.snipe.range, {
-      hostileTo: team,
-      aliveOnly: true,
-    });
-    for (const candidate of candidates) {
-      const point = SovereignController.positionOf(state, candidate);
-      if (point === null || !SovereignController.isSniping(state, candidate, id)) continue;
-      if (candidate === watched) {
-        sniperId = candidate;
-        break;
-      }
-      const gap = SovereignController.gap(point, at);
-      if (gap < bestGap) {
-        sniperId = candidate;
-        bestGap = gap;
-      }
-    }
+    const sniperId = SovereignController.nearest(
+      state,
+      perception.unitsWithin(at, profile.snipe.range, { hostileTo: team, aliveOnly: true }),
+      at,
+      (candidate) => SovereignController.isSniping(state, candidate, id),
+      watched,
+    );
     const sniperSince =
       sniperId === null
         ? null
@@ -188,14 +176,32 @@ export class SovereignController implements Controller {
     if (kept !== null && SovereignController.isIntruder(turn, kept)) {
       return kept;
     }
+    return SovereignController.nearest(
+      state,
+      perception.unitsWithin(throne, profile.roomRadius, { aliveOnly: true }),
+      at,
+      (candidate) => SovereignController.isIntruder(turn, candidate),
+    );
+  }
+
+  /**
+   * The accepted candidate with a known position nearest `from` (ties go to the first, the lower
+   * id), else `null`. An accepted `preferred` candidate wins at once.
+   */
+  private static nearest(
+    state: GameState,
+    candidates: Iterable<EntityId>,
+    from: Vec2,
+    accept: (candidate: EntityId) => boolean,
+    preferred: EntityId | null = null,
+  ): EntityId | null {
     let best: EntityId | null = null;
     let bestGap = Number.POSITIVE_INFINITY;
-    for (const candidate of perception.unitsWithin(throne, profile.roomRadius, {
-      aliveOnly: true,
-    })) {
+    for (const candidate of candidates) {
       const point = SovereignController.positionOf(state, candidate);
-      if (point === null || !SovereignController.isIntruder(turn, candidate)) continue;
-      const gap = SovereignController.gap(point, at);
+      if (point === null || !accept(candidate)) continue;
+      if (candidate === preferred) return candidate;
+      const gap = SovereignController.gap(point, from);
       if (gap < bestGap) {
         best = candidate;
         bestGap = gap;

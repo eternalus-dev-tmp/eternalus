@@ -579,7 +579,8 @@ and melee guards at the `Stronghold`, per the game doc) are Mobs owned by their 
   through a shared `LeashBehaviour` helper (DRY), including `stop` to disengage; with no target,
   the movement walks it back to its post. Both controllers call one small decision function,
   `ai/decideLeashed.ts`, not a shared base class (DEC-168 B1).
-- The differences are data: the leash is measured from the home structure, its radius is the
+- The differences are data: the leash is measured from the anchor's edge (the home structure's by
+  default, see the next bullets), its radius is the
   structure's `GuardPlan.leashRadius` (07 §6; game doc: guards "don't leave the tower's
   perimeter") and the idle state holds the guard's post near the structure. A post on blocked
   ground or inside a map object (a fort's walls reach past its structure's collider) moves to the
@@ -598,30 +599,32 @@ and melee guards at the `Stronghold`, per the game doc) are Mobs owned by their 
   fallen-home rules below do not change. A team with no Sovereign has no throne room, so a
   `sovereign` plan lays out no posts for it. Each anchor is one entry of the registry `GUARD_POST_ANCHORS`
   (`systems/GuardRoster.constants.ts`).
-- A guard's leash is that circle around the structure's edge, not an anchor (MS-36; signed off,
-  DEC-163), and its aggro content gives it no grace (DEC-144 E). A guard never takes or keeps a target outside it,
+- A guard's leash is that circle around the anchor's edge (the home structure's by default), not a
+  leash anchor where the guard stood (MS-36; signed off, DEC-163), and its aggro content gives it no grace (DEC-144 E). A guard never takes or keeps a target outside it,
   and takes the next enemy inside it. When its target leaves the circle it stops at once and
   walks back to its post, so an enemy that follows is fought nearer
   the structure, under its fire once towers shoot. A stuck guard (§5.2) takes an A\* waypoint
   only when it lies inside the circle; otherwise it chases straight (DEC-193).
 - A guard has no rest after a leash break either, and the guards of one structure defend each
   other: an enemy that attacks any of them, anywhere in the circle, is in reach of all of them
-  (DEC-144). `GuardController` supplies this as its `LeashRules` (who is a mate, how far help
+  (DEC-144). The two Stronghold groups are mates too: `GuardController` compares the home, not
+  the plan. `GuardController` supplies this as its `LeashRules` (who is a mate, how far help
   reaches); the minion's are its horde and `callForHelpRadius`.
 - Guards move with `LeashedChaseMovementStrategy` (04 §4; 10 §9's "seek/arrival inside their
   leash"): chase the target `PathingSystem` hands it (from `Combat.targetId`, §5.2) while one is
   set, otherwise return to the post. Back at its post with nothing to chase, `PathingSystem` turns
   the guard to face outward again (DEC-220 (3); the facing rules are in 04 §3).
 - `GuardWithinLeashInvariant` (15 §3) checks that no guard is farther than `leashRadius` plus a
-  `TUNE` tolerance from its structure: the distance it can cover between two decisions, plus the
+  `TUNE` tolerance from its anchor's edge (the home structure's by default): the distance it can cover between two decisions, plus the
   farthest it stands from a target in reach, since a guard fighting a target at the circle's edge
   can stand beyond it (DEC-144), plus the walk of the ticks a decision can wait for the per-tick
   budget at the unit cap (11 §6). The tolerance is the plan's `leashTolerance`
   (`content/structures/guardPlans.ts`), widened for that wait while the budget stays (DEC-181).
 - Spawning and respawning are the structure's `GuardPlan`, run by `SpawnSystem`, never controller
   logic (SRP). How a lost guard's post comes back is the plan's respawn rule, a strategy chosen by
-  the plan's `respawn` id: `each` refills each post on its own, `group` refills all of a home's
-  posts together after the last guard falls (DEC-168 B4). A guard that changes team (MS-32)
+  the plan's `respawn` id: `each` refills each post on its own, `group` refills all of its plan's
+  posts together after the plan's last guard falls (DEC-168 B4; another plan on the same home is
+  not in the group). A guard that changes team (MS-32)
   leaves its post, and the post refills by its rule. A lost SpawnerTower shrinks the Stronghold's
   guard table (DISC-21, 07 §8). When a structure falls, its posts are not refilled; its living
   guards stay at their posts until killed and still count against the unit cap (DEC-162).

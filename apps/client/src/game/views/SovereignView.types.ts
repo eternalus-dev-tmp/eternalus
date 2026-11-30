@@ -1,5 +1,5 @@
 /** The colour role of one part of the King's drawing (`SOVEREIGN_PALETTE`). */
-type SovereignPartColor = 'metal' | 'cloth' | 'trim' | 'dark' | 'blade';
+export type SovereignPartColor = 'metal' | 'cloth' | 'trim' | 'dark' | 'blade';
 
 /**
  * One part of the King's drawing. `inset` is the part's box inside the drawing box, as percent
@@ -13,4 +13,12 @@ export type SovereignPart = {
   readonly outline: readonly (readonly [number, number])[] | null;
   readonly turn?: number;
   readonly isOutlined: boolean;
+};
+
+/** A box in world units: the King's drawing box, or a part's box inside it. */
+export type Box = {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
 };

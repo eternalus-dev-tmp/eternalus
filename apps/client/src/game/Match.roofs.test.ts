@@ -21,7 +21,7 @@ import { FOLLOW_VIEW_HEIGHT, FOLLOW_VIEW_WIDTH } from './Match.constants';
 import type { IntentSource } from './Match.types';
 import { HUD_PUBLISH_EVERY_TICKS } from './MatchBridge.constants';
 import { prepareMatchWorld } from './prepareMatchWorld';
-import { SOVEREIGN_PALETTE } from './views/entityViews.constants';
+import { SOVEREIGN_PALETTE } from './views/SovereignView.constants';
 
 const SCREEN = { width: 1280, height: 720 };
 /** The most ticks the walk-out test waits for the Legend to leave its Stronghold (60 s). */
@@ -112,7 +112,7 @@ const setUp = () => {
 };
 
 describe("Match roofs: the player's building opens (DEC-143)", () => {
-  it('draws the King through the renderer only in the Citadel whose roof is open', () => {
+  it('draws both Kings like other units, under an open or a closed Citadel roof (DEC-434)', () => {
     const { match, renderer } = setUp();
     match.tick();
     match.tick();
@@ -125,7 +125,7 @@ describe("Match roofs: the player's building opens (DEC-143)", () => {
         (call) => call.op === 'fillPolygon' && call.args[1] === SOVEREIGN_PALETTE[team].cloth,
       ).length;
     expect(capes('light')).toBe(1);
-    expect(capes('dark')).toBe(0);
+    expect(capes('dark')).toBe(1);
   });
   it('cuts away the roof of the building the Legend stands in, and only that one', () => {
     const { match, roofsDrawn } = setUp();

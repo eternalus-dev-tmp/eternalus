@@ -1,46 +1,31 @@
-import type { EntitySnapshot } from '@eternalus/core';
-
 import type { Renderer } from '../engine/render/Renderer';
 import type { WorldPoint } from '../engine/render/Renderer.types';
 import { DefaultEntityView } from './DefaultEntityView';
 import type { EntityDrawState } from './EntityView.types';
+import { MOB_OUTLINE_COLOR } from './entityViews.constants';
 import {
   SOVEREIGN_ASPECT,
+  SOVEREIGN_ELLIPSE_SEGMENTS,
   SOVEREIGN_FEET_SHARE,
   SOVEREIGN_OUTLINE_WIDTH,
   SOVEREIGN_PALETTE,
-  SOVEREIGN_SHIELD_COLOR,
-  SOVEREIGN_SHIELD_RING_SCALE,
-  SOVEREIGN_VISUAL_TOP,
-  SOVEREIGN_VISUAL_WIDTH,
-} from './entityViews.constants';
-import {
-  SOVEREIGN_ELLIPSE_SEGMENTS,
   SOVEREIGN_PARTS,
   SOVEREIGN_SHIELD_BOX,
+  SOVEREIGN_SHIELD_COLOR,
+  SOVEREIGN_SHIELD_RING_SCALE,
   SOVEREIGN_SHIELD_SHAPE,
+  SOVEREIGN_VISUAL_TOP,
+  SOVEREIGN_VISUAL_WIDTH,
 } from './SovereignView.constants';
-import type { SovereignPart } from './SovereignView.types';
-
-type Box = {
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-};
+import type { Box, SovereignPart } from './SovereignView.types';
 
 /**
  * Draws the King through the `Renderer` as filled shapes (DEC-434): a cape, armour, a crown and a
  * sword on a ground shadow, in his team's colours. While a BuffTower of his team stands
  * (`EntitySnapshot.isProtected`) it adds a ring and a shield shape (DEC-433). The King has no
- * mini map marker. `isVisible` hides him behind a roof.
+ * mini map marker.
  */
 export class SovereignView extends DefaultEntityView {
-  /** Receives the match's roof visibility rule; the King is always visible when it is left out. */
-  public constructor(private readonly isVisible: (point: WorldPoint) => boolean = () => true) {
-    super();
-  }
-
   /** Returns half the drawing width, the pointer target radius. */
   public visualRadiusOf(): number {
     return SOVEREIGN_VISUAL_WIDTH / 2;
@@ -51,9 +36,9 @@ export class SovereignView extends DefaultEntityView {
     return SOVEREIGN_VISUAL_TOP;
   }
 
-  /** Draws a living visible King at its interpolated match position. */
+  /** Draws a living King at its interpolated match position. */
   public override draw({ entity, position }: EntityDrawState, renderer: Renderer): void {
-    if ((entity.health?.current ?? 0) <= 0 || !this.isVisible(position)) return;
+    if ((entity.health?.current ?? 0) <= 0) return;
     const palette = SOVEREIGN_PALETTE[entity.team === 'dark' ? 'dark' : 'light'];
     const height = SOVEREIGN_VISUAL_WIDTH * SOVEREIGN_ASPECT;
     const box: Box = {
@@ -65,11 +50,7 @@ export class SovereignView extends DefaultEntityView {
     for (const part of SOVEREIGN_PARTS) {
       this.drawPart(part, palette[part.color], box, renderer);
     }
-    if (this.isShielded(entity)) this.drawShieldMark(box, position, renderer);
-  }
-
-  private isShielded(entity: EntitySnapshot): boolean {
-    return entity.isProtected === true;
+    if (entity.isProtected === true) this.drawShieldMark(box, position, renderer);
   }
 
   private drawPart(part: SovereignPart, color: string, box: Box, renderer: Renderer): void {
@@ -80,13 +61,7 @@ export class SovereignView extends DefaultEntityView {
         : part.outline.map(([x, y]) => this.within(rect, x, y));
     const points = part.turn === undefined ? shape : this.turned(shape, rect, part.turn);
     renderer.fillPolygon(points, color);
-    if (part.isOutlined) {
-      renderer.strokePath(
-        [...points, ...points.slice(0, 1)],
-        SOVEREIGN_PALETTE.light.dark,
-        SOVEREIGN_OUTLINE_WIDTH,
-      );
-    }
+    if (part.isOutlined) this.outline(points, renderer);
   }
 
   private drawShieldMark(box: Box, feet: WorldPoint, renderer: Renderer): void {
@@ -98,9 +73,13 @@ export class SovereignView extends DefaultEntityView {
     const rect = this.insetBox(box, SOVEREIGN_SHIELD_BOX);
     const shield = SOVEREIGN_SHIELD_SHAPE.map(([x, y]) => this.within(rect, x, y));
     renderer.fillPolygon(shield, SOVEREIGN_SHIELD_COLOR);
+    this.outline(shield, renderer);
+  }
+
+  private outline(points: readonly WorldPoint[], renderer: Renderer): void {
     renderer.strokePath(
-      [...shield, ...shield.slice(0, 1)],
-      SOVEREIGN_PALETTE.light.dark,
+      [...points, ...points.slice(0, 1)],
+      MOB_OUTLINE_COLOR,
       SOVEREIGN_OUTLINE_WIDTH,
     );
   }

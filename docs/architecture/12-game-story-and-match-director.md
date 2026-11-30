@@ -4,7 +4,7 @@ description: How a match unfolds over time - the MatchDirector state machine ove
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, match, timeline, phases, scoring, story, lore]
 paths:
   [
@@ -444,7 +444,8 @@ quarter-mark`), a stub `GameState` stepped to tick 25; assert the `phase-changed
 Invariants this doc contributes to `defaultInvariants.ts`: `PhaseMonotonicInvariant`,
 `LockedZoneOwnerInvariant` (a zone with a living mini-boss never changes owner),
 `BossIsNeutralInvariant`, `RewardTargetsAliveInvariant` (every reward event names a living Legend
-or a team) and `SinglePlayerBrainInvariant` (at most one `player` controller).
+or a team), `SinglePlayerBrainInvariant` (at most one `player` controller) and
+`OneSovereignPerTeamInvariant` (at most one Sovereign per playable team, DEC-71; 15 §3).
 
 ## 13. Implementation status
 

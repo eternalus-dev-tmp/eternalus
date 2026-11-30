@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { RecordingRenderer } from '../engine/render/RecordingRenderer';
 import {
   SOVEREIGN_PALETTE,
+  SOVEREIGN_PARTS,
   SOVEREIGN_SHIELD_COLOR,
   SOVEREIGN_VISUAL_TOP,
-} from './entityViews.constants';
-import { SOVEREIGN_PARTS } from './SovereignView.constants';
+} from './SovereignView.constants';
 import { SovereignView } from './SovereignView';
 
 const KING: EntitySnapshot = {
@@ -29,12 +29,9 @@ const KING: EntitySnapshot = {
 
 const AT = { x: 10, y: 20 };
 
-const drawKing = (
-  entity: EntitySnapshot,
-  isVisible: (point: { x: number; y: number }) => boolean = () => true,
-): RecordingRenderer => {
+const drawKing = (entity: EntitySnapshot): RecordingRenderer => {
   const renderer = new RecordingRenderer();
-  new SovereignView(isVisible).draw(
+  new SovereignView().draw(
     { facing: { x: 1, y: 0 }, entity, position: AT, isFocused: false, frameTick: 0, time: 0 },
     renderer,
   );
@@ -85,9 +82,8 @@ describe('SovereignView', () => {
     expect(shieldDrawn(drawKing(KING))).toBe(false);
   });
 
-  it('draws nothing for a dead King or one hidden behind a roof', () => {
+  it('draws nothing for a dead King', () => {
     expect(drawKing({ ...KING, health: { current: 0, max: 500 } }).calls).toEqual([]);
-    expect(drawKing(KING, () => false).calls).toEqual([]);
   });
 
   it('reports the top of the drawing for the health bar, and has no mini map marker', () => {

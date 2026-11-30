@@ -16,7 +16,7 @@ export class MapBuildingInteriorBuilder extends MapDecorationBuilder {
       this.pieces.push(...new CathedralInteriorBuilder().build(feature.id));
     },
     stronghold: (feature) => {
-      if (feature.team !== 'neutral') this.palace(G.palace.x, feature.team);
+      if (feature.team !== 'neutral') this.palace(feature.team);
     },
   };
   /** Builds the cross-shaped cathedral and both oval palace interiors in sketch coordinates. */
@@ -26,7 +26,9 @@ export class MapBuildingInteriorBuilder extends MapDecorationBuilder {
     this.interiorBuilders[feature.kind]?.(feature);
     return this.pieces;
   }
-  private palace(x: number, team: PlayableTeam): void {
+  private palace(team: PlayableTeam): void {
+    // The sketch x of the palace: `orientPalacePoint` turns every piece about it.
+    const { x } = G.palace;
     const start = this.pieces.length;
     const id = `${team}-palace-interior`;
     const accent = team === 'light' ? P.lightTextile : P.darkTextile;

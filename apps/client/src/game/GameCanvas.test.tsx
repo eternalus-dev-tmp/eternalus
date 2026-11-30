@@ -29,7 +29,7 @@ function render(isExplorerShown: boolean): string {
 }
 
 describe('GameCanvas', () => {
-  it('renders the battlefield in normal play', () => {
+  it('renders only the battlefield canvas in normal play', () => {
     const html = render(false);
     expect(html).toContain('<canvas');
     expect(html).toContain('aria-label="Battlefield"');
