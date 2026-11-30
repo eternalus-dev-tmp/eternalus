@@ -25,13 +25,13 @@ export const WARRIOR = {
     specialty: 'Warriors Calling', // DEC-63
   },
   detailDescriptions: {
-    // DEC-63, the owner's words with articles added.
+    // Reworded after DEC-63 (articles added).
     signature:
       'Surrounding ally units get a small boost to movement speed and damage done, and a ' +
       'reduced effect of the fear debuff.',
     // The DEC-445 card's example.
     proficiency: 'Light, medium or heavy weapons, by Legend.', // DRAFT (DEC-443): agent text; Sam edits it before a release
-    // DEC-63, the owner's words.
+    // Reworded after DEC-63 ("their" left out).
     specialty: 'Increases damage output, movement speed and health regeneration as they level up.',
   },
   baseHealth: 600, // TUNE:

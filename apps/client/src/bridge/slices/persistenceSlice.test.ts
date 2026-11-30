@@ -10,9 +10,11 @@ describe('persistenceSlice', () => {
     );
   });
 
-  it('goes to degraded when storage falls back, and stays there', () => {
-    const once = persistenceSlice.reducer(undefined, persistenceSlice.actions.degraded());
-    const twice = persistenceSlice.reducer(once, persistenceSlice.actions.degraded());
-    expect(twice).toEqual({ status: 'degraded' });
+  it('takes the status of each persistence-status event', () => {
+    const { statusChanged } = persistenceSlice.actions;
+    const degraded = persistenceSlice.reducer(undefined, statusChanged('degraded'));
+    const ready = persistenceSlice.reducer(degraded, statusChanged('ready'));
+    expect(degraded).toEqual({ status: 'degraded' });
+    expect(ready).toEqual({ status: 'ready' });
   });
 });

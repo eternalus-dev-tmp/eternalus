@@ -50,10 +50,10 @@ const NO_CLASS_TEXT: ClassDetailNames = { signature: null, proficiency: null, sp
 /** A locked card's detail text: the class slots, empty, so its rows are placeholder rows. */
 const LOCKED_DETAILS = { detailNames: NO_CLASS_TEXT, detailDescriptions: NO_CLASS_TEXT };
 
-/** The core names and descriptions of a card's detail rows, by slot. */
+/** The core names and descriptions of a card's detail rows, by slot; a Legend describes fewer. */
 type DetailText<TSlot extends DetailSlot> = {
   readonly detailNames: Readonly<Record<TSlot, string | null>>;
-  readonly detailDescriptions: Readonly<Record<TSlot, string | null>>;
+  readonly detailDescriptions: Readonly<Partial<Record<TSlot, string | null>>>;
 };
 
 /** What each effects renderer keeps of the full catalogue (DEC-54; a new renderer is one entry). */
@@ -87,7 +87,7 @@ function detailRows<TSlot extends DetailSlot>(
   return order.map((slot) => ({
     slot,
     displayName: text.detailNames[slot],
-    description: text.detailDescriptions[slot],
+    description: text.detailDescriptions[slot] ?? null,
     iconAssetId: icons[slot] ?? null,
   }));
 }

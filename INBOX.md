@@ -28,8 +28,9 @@ review comments under "Feedback". Answered decisions are recorded in
       example; `warrior.ts`, `detailDescriptions.proficiency`).
       (5) Sentinel class line: "Aether · Melee Tank" (`sentinel.ts`, `tagline`).
       (6) Sentinel description: "Vast and unyielding, the Sentinel is slow to start and hard to
-      stop. At full stride it tramples the enemy line, and its presence alone strikes fear into
-      those who stand near." (`sentinel.ts`, `description`).
+      stop. At full stride it tramples the enemy line, and its Mountain Fall strikes fear into
+      those who stand near." (`sentinel.ts`, `description`). The fear comes from Mountain Fall
+      (DEC-63), not from a passive aura.
       (7) Sentinel weapon skill row: "Breaker / Strong-Arm" (`sentinel.ts`,
       `detailNames.proficiency`).
       (8) Its description: "Breaker or Strong-Arm weapons, by Legend." (`sentinel.ts`,
@@ -40,10 +41,13 @@ review comments under "Feedback". Answered decisions are recorded in
       with curses and calls the fallen back to fight for its side." (`specs/necromancer.ts`).
       The names and descriptions of each Legend's ultimate and abilities 1 to 3 are not drafted
       here: PR #123 (`feat/ability-framework`) fills those rows from the ability content.
-      Questions (none blocks PR #179; each has the agent's recommendation):
+      Questions (none blocks PR #179; each has the agent's recommendation). Owner Calls v118
+      asks them as cards HC-Q161 to HC-Q166, (A) to (F) in that order:
       (A) Figma's three Magus View Details texts start with "(PLEASE ENHANCE AND MAKE
-      THEMATIC)". The game shows the Figma text without that note. _Recommendation:_ keep it so,
-      and rewrite these three when you edit the drafts.
+      THEMATIC)". The game shows the Figma text without that note. The Aetheric Recall text says
+      revived Legends take reduced damage and de-buffs "for 5 seconds post-revive"; no document
+      has this 5-second rule yet. _Recommendation:_ keep it so, and rewrite these three when you
+      edit the drafts.
       (B) The Colossus's weapon skill row shows "Strong-Arm Proficiency". DEC-63 marks this name
       "pending", and your HC-Q135 answer named only the two Sentinel class rows.
       _Recommendation:_ show it now, as with Mountain Fall and Enduring.
@@ -316,7 +320,24 @@ Reply inline (`Decision: …`).
       _Agent note (2026-11-30, PR #179):_ built. The select screens show the texts, and View
       Details shows each row's description. The drafts and six small questions are in the item
       "Draft select-screen text for you to edit" at the top of this section. The ultimate and
-      ability rows come with PR #123. This item is closed.
+      ability rows come with PR #123. The interim icons of (1) are not built. The open item
+      "Team-made icons for the select-screen rows that have no art", below, keeps that request.
+      This item is closed.
+
+- [ ] **Team-made icons for the select-screen rows that have no art (DEC-418 (1), DEC-449; PR
+      #179, 2026-11-30).** Your DEC-418 (1) words: "we can make our own icons for anything that
+      needs them as an interim." PR #179 built the texts, not the icons. These rows show a name
+      and the empty placeholder box (CD-13) in place of an icon:
+      (1) The Vanguard class rows: Inspire Allies, Light to Heavy Arms and Warriors Calling.
+      (2) The Sentinel class rows: Mountain Fall, Breaker / Strong-Arm and Enduring.
+      (3) The weapon skill row (the fifth row of View Details) of each of the eight Legends. The
+      Magus class has a staff icon, but only at the class panel's size, not the Legend panel's
+      (I-45).
+      The icon lists are `detailIcons` in `apps/client/src/game/content/classPresentation.ts`.
+      The Magus class rows and two Oracle rows have the Figma icons. An icon from the web needs a
+      licence that allows its use here (DEC-449). No answer is needed for PR #179.
+      _Agent recommendation:_ one small PR of CSS icons that the team draws (DEC-449), after PR
+      #123 adds the ultimate and ability rows, so that one pass covers every row.
 
 - [ ] **Better than design: three loadout items (`feat/loadout-per-legend` pre-PR critic, DEC-418,
       2026-11-27).** (1) A saved loadout keeps only its slots. Today the only slot is the weapon.

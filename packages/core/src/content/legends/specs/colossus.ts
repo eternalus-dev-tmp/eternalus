@@ -23,11 +23,7 @@ export const COLOSSUS = {
     proficiency: 'Strong-Arm Proficiency', // DEC-63 ("name pending"), the name the DEC-445 card shows
   },
   detailDescriptions: {
-    ultimate: null,
-    'ability-1': null,
-    'ability-2': null,
-    'ability-3': null,
-    // DEC-63, the owner's list; "TBD on others".
+    // DEC-63's examples, as a list; its "TBD on others" is left out.
     proficiency: 'Bastions and default melee (fists).',
   },
 } as const satisfies LegendSpecDefinition;

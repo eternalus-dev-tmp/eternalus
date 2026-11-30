@@ -102,6 +102,8 @@ logWindowErrors(window, logger);
 // overrides.
 const developer = readDeveloperFlags(window.location.search);
 
+// Before `persistence.open()` below: the bus keeps no events, so the store must listen before
+// storage can report a fallback (DEC-447).
 connectBusToStore(eventBus, store.dispatch);
 // What the Loadout screen offers per Legend, and the rules loadouts are checked and repaired by (08).
 const displayContent = loadDisplayContent();

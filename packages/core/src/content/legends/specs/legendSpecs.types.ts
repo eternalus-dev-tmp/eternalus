@@ -72,6 +72,9 @@ export type LegendSpecDefinition = {
   /** `null` while the owner has given none. */
   readonly roleRatings: RoleRatings | null;
   readonly detailNames: SpecDetailNames;
-  /** The description of each detail row; `null` until written. */
-  readonly detailDescriptions: DetailDescriptions<SpecDetailNames>;
+  /**
+   * The description of the weapon proficiency row; `null` until written. The ultimate and ability
+   * rows have no description here: the ability content gives it.
+   */
+  readonly detailDescriptions: DetailDescriptions<Pick<SpecDetailNames, 'proficiency'>>;
 };

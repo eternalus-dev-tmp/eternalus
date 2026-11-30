@@ -1,13 +1,14 @@
-/* The "progress will not be saved" line (DEC-447): fixed at the top, above every screen. */
+/* The "progress will not be saved" line (DEC-447), fixed above every screen. The bottom-left
+   corner keeps it off the select screens' banner title (62:145) and below their Esc Back prompt
+   (58:328, stage y 971 to 996). Recommendation: the corner is the recorder's choice (DEC-447). */
 .notice {
   position: fixed;
-  top: var(--space-3);
-  left: 50%;
+  bottom: var(--space-3);
+  left: var(--space-3);
   z-index: 10;
   max-width: min(36rem, 90vw);
   margin: 0;
   padding: var(--space-2) var(--space-4);
-  transform: translateX(-50%);
   border: 1px solid var(--theme-primary);
   border-radius: var(--radius-md);
   background: var(--surface-2);

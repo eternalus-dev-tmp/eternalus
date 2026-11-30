@@ -743,9 +743,10 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   `matchSetupRules.ts`, `minimapRing.ts`, `legendNames.ts` and `opponentOf.ts`, and `assetsSlice`. The HUD data is in
   `hudSlice` (the Sprint 1 contract), `matchSlice.clock` is nullable, and `match-setup` resets the
   setup, HUD and match slices so a rematch shows no stale HUD. **Appended 2026-11-30 (DEC-447):**
-  §5's `persistence-status` event is not built. `game/createPersistence.ts` emits
-  `persistence-degraded` (no payload) once, when storage falls back to memory. `persistenceSlice`
-  holds `ready` or `degraded` (no `opening`), and `App` mounts `PersistenceNotice` ("Your progress
+  §5's `persistence-status` event is built with `ready` and `degraded` only (`opening` waits for
+  14 §2's `PersistenceController.status`). `game/createPersistence.ts` emits it once, `degraded`,
+  when storage falls back to memory; its `detail` is the failure's `StorageError` kind.
+  `persistenceSlice` holds the status, and `App` mounts `PersistenceNotice` ("Your progress
   will not be saved this session") in every phase but `match`, so it does not cover the HUD.
 - **HUD data.** `MatchBridge` publishes `match-clock` and `hud-state` every 6 ticks and
   `structure-state` and `capture-state` every 30, from `Match`'s tick. It joins the HUD player
@@ -832,7 +833,7 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   2026-11-30 (DEC-443 to DEC-446):** content now gives descriptions (`detailDescriptions`, beside
   `detailNames`), and View Details shows each row's description under its name; the step panels
   show names only, as their frames do. A Legend's View Details has a fifth row, its exact weapon
-  proficiency (DEC-445). Ten texts are agent drafts that Sam edits before a release (DEC-443,
+  proficiency (DEC-445), and a Legend's `detailDescriptions` holds only that row. Ten texts are agent drafts that Sam edits before a release (DEC-443,
   `INBOX.md`). The rows of a Legend's ultimate and abilities 1 to 3 still show no description:
   PR #123 (`feat/ability-framework`) fills them from the ability content.
 - **Developer chrome and pause.** The developer flag is the `?dev=1` query only, because

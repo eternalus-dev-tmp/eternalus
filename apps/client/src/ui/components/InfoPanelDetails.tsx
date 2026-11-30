@@ -49,7 +49,8 @@ function detailRow(
 /**
  * The details half of an `InfoPanel` (72:751, 62:83, 56:36): the header box and text, the rules
  * (`InfoPanelRules`) and the layout's icon-and-name rows (`INFO_PANEL_ROW_COUNT`: the Figma's
- * three, or the Legend's four, DEC-65), positioned in the enclosing panel's px by `layout`.
+ * three, the Legend's four (DEC-65), or five on a Legend's View Details (DEC-445)), positioned in
+ * the enclosing panel's px by `layout`.
  * Extra rows are not shown, a missing row or icon shows the placeholder box, a missing name a
  * dash (CD-13). View Details (DEC-103) has no header (`null`), labels each row (`rowLabels`) and
  * shows each row's description under its name (`INFO_PANEL_HAS_ROW_DESCRIPTIONS`).

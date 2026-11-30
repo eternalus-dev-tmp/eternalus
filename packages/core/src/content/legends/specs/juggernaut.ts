@@ -23,11 +23,7 @@ export const JUGGERNAUT = {
     proficiency: 'Breaker Proficiency', // DEC-63
   },
   detailDescriptions: {
-    ultimate: null,
-    'ability-1': null,
-    'ability-2': null,
-    'ability-3': null,
-    // DEC-63, the owner's list.
+    // DEC-63's examples, as a list; DEC-63 does not close the list.
     proficiency:
       'Heavy weapons without the bows, plus great maces, great spears, great swords and great axes.',
   },

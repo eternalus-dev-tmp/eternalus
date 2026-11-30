@@ -27,10 +27,6 @@ export const NECROMANCER = {
     proficiency: MAGUS.detailNames.proficiency, // DEC-63: every Magus Legend
   },
   detailDescriptions: {
-    ultimate: null,
-    'ability-1': null,
-    'ability-2': null,
-    'ability-3': null,
     // The Magus's (DEC-63: every Magus Legend).
     proficiency: MAGUS.detailDescriptions.proficiency,
   },

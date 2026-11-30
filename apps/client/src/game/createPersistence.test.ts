@@ -60,22 +60,22 @@ describe('createPersistence', () => {
     });
   });
 
-  it('emits persistence-degraded once when storage falls back to memory', async () => {
+  it('emits persistence-status degraded once, with the failure kind, when storage falls back to memory', async () => {
     const bus = new TypedEventBus<BridgeEventMap>();
     const emitted: unknown[] = [];
-    bus.on('persistence-degraded', (event) => emitted.push(event));
+    bus.on('persistence-status', (event) => emitted.push(event));
 
     await createPersistence(
       deps(new IndexedDbStorageAdapter(null), new MemoryLogger(), bus),
     ).open();
 
-    expect(emitted).toEqual([{}]);
+    expect(emitted).toEqual([{ status: 'degraded', detail: 'unavailable' }]);
   });
 
-  it('does not emit persistence-degraded when IndexedDB opens', async () => {
+  it('does not emit persistence-status when IndexedDB opens', async () => {
     const bus = new TypedEventBus<BridgeEventMap>();
     const emitted: unknown[] = [];
-    bus.on('persistence-degraded', (event) => emitted.push(event));
+    bus.on('persistence-status', (event) => emitted.push(event));
 
     const persistence = createPersistence(
       deps(new IndexedDbStorageAdapter(new IDBFactory()), new MemoryLogger(), bus),

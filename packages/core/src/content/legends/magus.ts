@@ -31,7 +31,8 @@ export const MAGUS = {
     specialty: 'Arcane Intellect', // Figma 72:761
   },
   // Figma 145:150, 148:182 and 148:189 (View Details Example), each without its "(PLEASE ENHANCE AND
-  // MAKE THEMATIC)" note. 148:189 is DEC-63's Arcane Intellect text.
+  // MAKE THEMATIC)" note. 148:189 is DEC-63's Arcane Intellect text. Sam edits these with the DRAFT
+  // (DEC-443) lines (INBOX draft-text item, question A; HC-Q161). No doc has the "5 seconds" rule yet.
   detailDescriptions: {
     signature:
       'Revive an intact Ally Legend. Revived Legends take reduced damage and de-buffs for 5 ' +

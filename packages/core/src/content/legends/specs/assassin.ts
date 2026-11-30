@@ -23,10 +23,6 @@ export const ASSASSIN = {
     proficiency: 'Light Weapon Proficiency', // DEC-63
   },
   detailDescriptions: {
-    ultimate: null,
-    'ability-1': null,
-    'ability-2': null,
-    'ability-3': null,
     // DEC-63, the owner's list.
     proficiency: 'Gauntlets such as the Raptor Talons, light bows, daggers and short swords.',
   },

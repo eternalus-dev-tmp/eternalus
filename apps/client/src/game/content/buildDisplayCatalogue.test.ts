@@ -154,9 +154,7 @@ describe('buildDisplayCatalogue', () => {
         : legend,
     );
     const specs = CONTENT.specs.map((spec) =>
-      spec.id === 'assassin'
-        ? { ...spec, detailDescriptions: { ...spec.detailDescriptions, 'ability-2': 'A2.' } }
-        : spec,
+      spec.id === 'assassin' ? { ...spec, detailDescriptions: { proficiency: 'Pr.' } } : spec,
     );
     const warrior = classCard(build({ content: { legends, specs } }).legendClasses, 'warrior');
     const zealot = warrior.specs.find((spec) => spec.specId === 'assassin');
@@ -169,12 +167,9 @@ describe('buildDisplayCatalogue', () => {
     expect(zealot?.details.map((row) => [row.slot, row.description])).toEqual([
       ['ultimate', null],
       ['ability-1', null],
-      ['ability-2', 'A2.'],
+      ['ability-2', null],
       ['ability-3', null],
-      [
-        'proficiency',
-        CONTENT.specs.find((spec) => spec.id === 'assassin')?.detailDescriptions.proficiency,
-      ],
+      ['proficiency', 'Pr.'],
     ]);
   });
 

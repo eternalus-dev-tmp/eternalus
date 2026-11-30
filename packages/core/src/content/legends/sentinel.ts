@@ -15,7 +15,7 @@ export const SENTINEL = {
   tagline: 'Aether  ·  Melee Tank', // DRAFT (DEC-443): agent text; Sam edits it before a release
   description:
     'Vast and unyielding, the Sentinel is slow to start and hard to stop. At full stride it ' +
-    'tramples the enemy line, and its presence alone strikes fear into those who stand near.', // DRAFT (DEC-443): agent text; Sam edits it before a release
+    'tramples the enemy line, and its Mountain Fall strikes fear into those who stand near.', // DRAFT (DEC-443): agent text; Sam edits it before a release
   alternateLayoutDescription: null,
   detailNames: {
     signature: 'Mountain Fall', // DEC-63; DEC-444: shown until the owner picks the final name
@@ -24,11 +24,11 @@ export const SENTINEL = {
     specialty: 'Enduring', // DEC-63; DEC-444: shown until the owner picks the full name
   },
   detailDescriptions: {
-    // DEC-63, the owner's words ("+" written as "and").
+    // Reworded after DEC-63 ("+" written as "and").
     signature:
       'Inflict fear on nearby enemies and gain a short burst of movement speed and acceleration.',
     proficiency: 'Breaker or Strong-Arm weapons, by Legend.', // DRAFT (DEC-443): agent text; Sam edits it before a release
-    // DEC-63, the owner's words. His open "5 or 10% of health remaining" is left out.
+    // Reworded after DEC-63. Its open "5 or 10% of health remaining" is left out (HC-Q166).
     specialty:
       'Increases armour strength when near death and health regeneration out of combat. Immune ' +
       'to fear, and takes less poison damage.',

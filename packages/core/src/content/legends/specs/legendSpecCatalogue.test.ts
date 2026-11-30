@@ -126,20 +126,11 @@ describe('LEGEND_SPECS', () => {
     }
   });
 
-  it("keys every Legend's descriptions like its names, and describes no unnamed row", () => {
-    const describedButUnnamed = LEGEND_SPECS.all().flatMap((spec) =>
-      Object.keys(spec.detailNames)
-        .filter((slot) => {
-          const key = slot as keyof typeof spec.detailNames;
-          return spec.detailNames[key] === null && spec.detailDescriptions[key] !== null;
-        })
-        .map((slot) => `${spec.id} ${slot}`),
-    );
-
+  it("describes only each Legend's weapon proficiency row, and that row is named", () => {
     for (const spec of LEGEND_SPECS.all()) {
-      expect(Object.keys(spec.detailDescriptions)).toEqual(Object.keys(spec.detailNames));
+      expect(Object.keys(spec.detailDescriptions)).toEqual(['proficiency']);
+      expect(spec.detailNames.proficiency).not.toBeNull();
     }
-    expect(describedButUnnamed).toEqual([]);
   });
 
   it('gives the Catalyst and the Heretic a draft description (DEC-443)', () => {

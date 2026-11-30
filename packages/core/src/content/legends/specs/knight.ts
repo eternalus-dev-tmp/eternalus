@@ -23,10 +23,6 @@ export const KNIGHT = {
     proficiency: 'Medium Melee Proficiency', // DEC-63
   },
   detailDescriptions: {
-    ultimate: null,
-    'ability-1': null,
-    'ability-2': null,
-    'ability-3': null,
     // DEC-63, the owner's list.
     proficiency: 'Dual blades, short axe, spear, medium swords and regular bows.',
   },
