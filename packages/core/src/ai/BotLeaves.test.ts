@@ -35,6 +35,7 @@ const STUB_PATHS: PathQuery = {
     out.y = isBlocked ? 34 : goal.y;
     return true;
   },
+  detourWaypoint: (start, goal, out) => STUB_PATHS.waypoint(start, goal, out),
   exitWaypoint: () => false,
   // Blocked past x 50, except the line to the stub's own waypoint.
   isLineClear: (_start, end) => end.x <= 50 || (end.x === 60 && end.y === 34),
@@ -44,6 +45,7 @@ const STUB_PATHS: PathQuery = {
 /** A pathfinder stub that never finds a way. */
 const NO_WAY: PathQuery = {
   waypoint: () => false,
+  detourWaypoint: () => false,
   exitWaypoint: () => false,
   isLineClear: () => false,
   version: 0,
@@ -273,6 +275,7 @@ describe('BotLeaves.moveTo path cache (11 §6)', () => {
         calls.searches += 1;
         return STUB_PATHS.waypoint(start, goal, out);
       },
+      detourWaypoint: () => false,
       exitWaypoint: () => false,
       isLineClear: (start, end) => isClear && STUB_PATHS.isLineClear(start, end),
       version: 0,

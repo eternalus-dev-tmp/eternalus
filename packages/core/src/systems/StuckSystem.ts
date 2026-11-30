@@ -22,8 +22,9 @@ import type { System, SystemContext } from './System.types';
  * within `waypointRadius` of it, is stuck on the way, or the map changed since that plan (a wall
  * opened or closed: `PathQuery.version`, owner, DEC-392, as the bot path cache, DEC-379). A clear
  * straight line, no way, or (for a guard or camp mob) a waypoint outside its leash circle gives it
- * no waypoint, so it chases straight as before. A tower's court is court ground, which A\* walks
- * (`WorldMap.isRoutable`), so a way to a unit inside one goes in by a doorway (DEC-217 (15)); a
+ * no waypoint, so it chases straight as before. A unit that stands in a pocket the nav grid closed
+ * round it (no way out on the grid, though its body got in) first heads out of it (DEC-436). A
+ * tower's court is court ground, which A\* walks (`WorldMap.isRoutable`), so a way to a unit inside one goes in by a doorway (DEC-217 (15)); a
  * lane's field runs through it by the west and east doorways (DEC-315, amending owner 2026-11-05,
  * A). Runs
  * after the positions are resolved and before `PathingSystem`, which steers mobs to the waypoint;
@@ -93,11 +94,13 @@ export class StuckSystem implements System {
   /**
    * Gives `watch` the next A\* waypoint toward `aim`, or none: when the straight line is clear (the
    * answer is `aim` itself, which a plain chase already heads for), when there is no way, or when
-   * the waypoint lies outside a guard's leash circle (18 §7: a guard never leaves it).
+   * the waypoint lies outside a guard's leash circle (18 §7: a guard never leaves it). A unit in a
+   * pocket the nav grid closed round it heads out of the pocket first (`PathQuery.detourWaypoint`).
    */
   private plan(state: GameState, entity: Entity, watch: ChaseWatch, from: Vec2): void {
     const { paths } = state;
-    const isFound = paths?.waypoint(from, this.aim, this.step) === true;
+    // DEC-436: a stuck unit plans from outside a pocket the nav grid closed round it.
+    const isFound = paths?.detourWaypoint(from, this.aim, this.step) === true;
     const post = state.guards.slotOf(entity.id);
     const isInLeash =
       post === undefined ||

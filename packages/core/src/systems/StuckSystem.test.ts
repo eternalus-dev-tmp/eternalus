@@ -235,6 +235,37 @@ describe('StuckSystem', () => {
     expect(watch.waypoint).toBeNull();
   });
 
+  it('sends a stuck unit in a pocket the nav grid closed round it out of the pocket first (DEC-436)', () => {
+    const chase = riftChase(() => []);
+    const grid = chase.state.world?.grid;
+    if (grid === undefined) throw new Error('The rift chase has no nav grid.');
+    // Four thin walls round the chaser at (40, 20), x 36..44 and y 16..24. The grid blocks every
+    // cell a wall touches, so the 2 x 2 cells inside are a pocket with no way out on the grid.
+    const walls = [
+      [36, 16, 36.5, 24],
+      [43.5, 16, 44, 24],
+      [36, 16, 44, 16.5],
+      [36, 23.5, 44, 24],
+    ].map(([left = 0, top = 0, right = 0, bottom = 0]) => [
+      { x: left, y: top },
+      { x: right, y: top },
+      { x: right, y: bottom },
+      { x: left, y: bottom },
+    ]);
+    for (const wall of walls) grid.stampFootprint(wall);
+    const system = new StuckSystem(RULE, new ReachQuery());
+    const window = STUCK_DETECTION.windowSeconds * config.tickRate;
+    // It stands still in the pocket: stuck once the window has passed.
+    for (let step = 0; step <= window; step += 1) {
+      system.update({ state: chase.state, logger });
+      chase.state.advanceTick();
+    }
+
+    const way = chase.chaser.getComponent(ChaseWatch).waypoint;
+    // The nearest open cell outside the walls, on the target's side: (46.25, 21.25).
+    expect(way).toEqual({ x: 46.25, y: 21.25 });
+  });
+
   it('is deterministic: the same chase hashes the same at every second, detours included', () => {
     const hashes = () => {
       const chase = riftChase(() => [new StuckSystem(RULE, new ReachQuery())]);

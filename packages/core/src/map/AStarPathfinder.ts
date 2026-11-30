@@ -49,6 +49,8 @@ export class AStarPathfinder {
   private goalCell = -1;
   private goalCol = 0;
   private goalRow = 0;
+  /** The last search that ran out of open ground before its budget (`detourWaypoint`); 0: none. */
+  private sealedSearch = 0;
 
   /**
    * @param grid - The walkability grid every search runs over.
@@ -108,6 +110,26 @@ export class AStarPathfinder {
   }
 
   /**
+   * As `waypoint`, for a stuck unit's detour (`StuckSystem`). When that search ran out of open
+   * ground (the cells it reached are all the walker's start can reach: a pocket the conservative
+   * raster closed round a real gap, DEC-227 (Q-A)), it searches again from the nearest open cell
+   * outside the pocket within `snapCells`, as from a start on blocked ground, and `out` is that
+   * cell. A search that ran out of budget still answers "no way".
+   */
+  public detourWaypoint(start: Vec2, goal: Vec2, out: MutableVec2): boolean {
+    const before = this.search;
+    if (this.waypoint(start, goal, out)) return true;
+    const pocket = this.search;
+    if (pocket === before || this.sealedSearch !== pocket) return false;
+    // DEC-436: a stuck unit in a pocket the grid closed heads out of it first, then on round.
+    const exitCell = this.openCellNear(start, pocket);
+    const goalCell = this.openCellNear(goal);
+    if (exitCell === -1 || goalCell === -1 || this.find(exitCell, goalCell) === -1) return false;
+    this.pull(start, goal, goalCell, out);
+    return true;
+  }
+
+  /**
    * Writes into `out` where a walker standing on blocked ground inside a court (or on a wall cell
    * beside one) should head next to leave it by the nearest doorway: the farthest cell of the way
    * through court cells to open ground it can walk to in a straight line, or the first one (DEC-217
@@ -136,9 +158,10 @@ export class AStarPathfinder {
 
   /**
    * An open cell near `point`: the nearest on the first ring (by grid steps) that has one, within
-   * `snapCells`, lower index on a tie; -1 when there is none.
+   * `snapCells`, lower index on a tie, skipping the cells search `pocket` reached (`detourWaypoint`;
+   * -1 skips none); -1 when there is none.
    */
-  private openCellNear(point: Vec2): number {
+  private openCellNear(point: Vec2, pocket = -1): number {
     const cell = this.grid.cellAt(point);
     if (cell === null) {
       return -1;
@@ -152,7 +175,8 @@ export class AStarPathfinder {
           const isOnRing = Math.max(Math.abs(row - cell.row), Math.abs(col - cell.col)) === ring;
           const gap = (row - cell.row) ** 2 + (col - cell.col) ** 2;
           // Rows and columns ascend, so a strict comparison keeps the lower index on a tie.
-          if (isOnRing && gap < bestGap && this.isOpen(col, row)) {
+          const isOutside = this.stamp[row * cols + col] !== pocket;
+          if (isOnRing && gap < bestGap && this.isOpen(col, row) && isOutside) {
             best = row * cols + col;
             bestGap = gap;
           }
@@ -187,6 +211,7 @@ export class AStarPathfinder {
       }
       this.expand(cell);
     }
+    if (this.heap.size === 0) this.sealedSearch = this.search;
     return -1;
   }
 
