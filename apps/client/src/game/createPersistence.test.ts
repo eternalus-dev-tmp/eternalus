@@ -2,6 +2,8 @@ import { MemoryLogger, SEVERITY, type Logger } from '@eternalus/core';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 
+import type { BridgeEventMap } from '../bridge/events';
+import { TypedEventBus } from '../bridge/TypedEventBus';
 import { setUp } from '../data/logging/__fixtures__/errorReporterSetUp';
 import type { ReportOutcome } from '../data/logging/ErrorReporter.types';
 import { SinkLogger } from '../data/logging/SinkLogger';
@@ -19,8 +21,12 @@ const SETTINGS: PersistedSettings = {
   hud: { shouldShowEveryHit: true },
 };
 
-function deps(adapter: StorageAdapter, logger: Logger): PersistenceDeps {
-  return { adapter, logger, knownActions: new Set(['attack']), now: () => 0 };
+function deps(
+  adapter: StorageAdapter,
+  logger: Logger,
+  bus: PersistenceDeps['bus'] = new TypedEventBus<BridgeEventMap>(),
+): PersistenceDeps {
+  return { adapter, logger, bus, knownActions: new Set(['attack']), now: () => 0 };
 }
 
 describe('createPersistence', () => {
@@ -52,6 +58,32 @@ describe('createPersistence', () => {
       scope: 'client.persistence',
       body: FALLBACK_ERROR,
     });
+  });
+
+  it('emits persistence-degraded once when storage falls back to memory', async () => {
+    const bus = new TypedEventBus<BridgeEventMap>();
+    const emitted: unknown[] = [];
+    bus.on('persistence-degraded', (event) => emitted.push(event));
+
+    await createPersistence(
+      deps(new IndexedDbStorageAdapter(null), new MemoryLogger(), bus),
+    ).open();
+
+    expect(emitted).toEqual([{}]);
+  });
+
+  it('does not emit persistence-degraded when IndexedDB opens', async () => {
+    const bus = new TypedEventBus<BridgeEventMap>();
+    const emitted: unknown[] = [];
+    bus.on('persistence-degraded', (event) => emitted.push(event));
+
+    const persistence = createPersistence(
+      deps(new IndexedDbStorageAdapter(new IDBFactory()), new MemoryLogger(), bus),
+    );
+    await persistence.open();
+
+    expect(emitted).toEqual([]);
+    persistence.close();
   });
 
   it('keeps every settings group and each Legend loadout on IndexedDB across a close and reopen', async () => {

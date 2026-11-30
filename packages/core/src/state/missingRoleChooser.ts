@@ -16,7 +16,7 @@ import type {
 
 /**
  * The lane cap of a lane bot a developer picks: none, so it goes past `legendsPerLane` when every
- * lane is full (DEC-356 (1); a reading the owner confirms, `INBOX.md` BUG-4 slice 3 (i)).
+ * lane is full (DEC-356 (1), DEC-431).
  */
 const NO_LANE_CAP = Number.POSITIVE_INFINITY;
 
@@ -96,8 +96,8 @@ export const createMissingRoleChooser =
  * The bot a developer picks for a Legend in sim mode (owner's answer of 2026-11-26 on PR #112
  * item (1), DEC-356; architecture 11 §7). The Rover's controller id gives the Rover, also when the
  * team has one. The lane bot's gives a lane bot on the lane with the fewest of its team's lane
- * bots, past `legendsPerLane` when every lane is full; with no map it falls back to the Rover. Any
- * other id names no bot.
+ * bots, past `legendsPerLane` when every lane is full (both DEC-431); with no map it falls back
+ * to the Rover. Any other id names no bot.
  *
  * @param bots - The Rover's and the lane bot's controller and difficulty (`Simulation`, content).
  */

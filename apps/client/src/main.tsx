@@ -110,6 +110,7 @@ const displayContent = loadDisplayContent();
 const persistence = createPersistence({
   adapter: IndexedDbStorageAdapter.inBrowser(),
   logger,
+  bus: eventBus,
   knownActions: new Set(INPUT_ACTIONS),
   now: () => Date.now(),
 });

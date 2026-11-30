@@ -4,7 +4,7 @@ description: The presentation layer of the client - React screens and HUD, the S
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, ui, react, redux, hud, bridge, input, keybindings, developer-menu]
 paths:
   [
@@ -742,7 +742,11 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   `bridge/catalogue.types.ts` and `bridge/hud.types.ts`; `bridge/` also gains `selectionRules.ts`,
   `matchSetupRules.ts`, `minimapRing.ts`, `legendNames.ts` and `opponentOf.ts`, and `assetsSlice`. The HUD data is in
   `hudSlice` (the Sprint 1 contract), `matchSlice.clock` is nullable, and `match-setup` resets the
-  setup, HUD and match slices so a rematch shows no stale HUD.
+  setup, HUD and match slices so a rematch shows no stale HUD. **Appended 2026-11-30 (DEC-447):**
+  §5's `persistence-status` event is not built. `game/createPersistence.ts` emits
+  `persistence-degraded` (no payload) once, when storage falls back to memory. `persistenceSlice`
+  holds `ready` or `degraded` (no `opening`), and `App` mounts `PersistenceNotice` ("Your progress
+  will not be saved this session") in every phase but `match`, so it does not cover the HUD.
 - **HUD data.** `MatchBridge` publishes `match-clock` and `hud-state` every 6 ticks and
   `structure-state` and `capture-state` every 30, from `Match`'s tick. It joins the HUD player
   from the player's `EntitySnapshot` groups (health, maximum health, aether, level and XP live;
@@ -824,7 +828,13 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   the focus helper is tested with the pause overlay. **Appended 2026-10-30:** the owner approved a
   page for such tests (DEC-111); `ClassSelectStep.viewDetails.test.tsx` runs in happy-dom and
   covers the V press, the prompt click, the focus on Esc Back and its return on close. A side
-  button that closes the view no longer steps the browser's history (DEC-112).
+  button that closes the view no longer steps the browser's history (DEC-112). **Appended
+  2026-11-30 (DEC-443 to DEC-446):** content now gives descriptions (`detailDescriptions`, beside
+  `detailNames`), and View Details shows each row's description under its name; the step panels
+  show names only, as their frames do. A Legend's View Details has a fifth row, its exact weapon
+  proficiency (DEC-445). Ten texts are agent drafts that Sam edits before a release (DEC-443,
+  `INBOX.md`). The rows of a Legend's ultimate and abilities 1 to 3 still show no description:
+  PR #123 (`feat/ability-framework`) fills them from the ability content.
 - **Developer chrome and pause.** The developer flag is the `?dev=1` query only, because
   `settings.developer.menuEnabled` does not exist yet. The free camera, the overview, the explorer
   toolbar and the map legend start shown with it, or are shown by the hotkey of DEC-105

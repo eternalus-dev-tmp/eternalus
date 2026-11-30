@@ -4,7 +4,7 @@ description: The domain model of a running match, from GameState and the Command
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, game-model, state, commands, events, determinism, config]
 paths:
   [
@@ -522,7 +522,8 @@ each closed by the session or phase named:
 - `dev-set-controller` (2026-11-13, FR-099) has `DevSetControllerHandler`: `controllerId` `player`
   makes a Legend of `playerTeam` the human's (no `ControllerBinding`, no brain; the seat moves,
   DEC-294); a bot's id (`rover`, or `bot-legend` on the lane with the fewest of its team's lane
-  bots, past `legendsPerLane` if every lane is full) binds that bot, and `null` binds the bot the
+  bots, past `legendsPerLane` if every lane is full; a picked `rover` also when the team has one,
+  DEC-431) binds that bot, and `null` binds the bot the
   Legend's team lacks: the Rover if the team has no Rover bot, otherwise a `bot-legend` laner on
   the free lane (`assignLanes` with `occupied`). On the human's Legend, a bot id or `null` leaves
   no human (`humanLegendId` null; DEC-356). The Legend a seat move leaves also becomes the bot its

@@ -1,5 +1,7 @@
 import { type Logger, makeLogRecord } from '@eternalus/core';
 
+import type { BridgeEventMap } from '../bridge/events';
+import type { TypedEventBus } from '../bridge/TypedEventBus';
 import { MemoryStorageAdapter } from '../data/persistence/MemoryStorageAdapter';
 import { PersistenceController } from '../data/persistence/PersistenceController';
 import type { PersistenceControllerDeps } from '../data/persistence/PersistenceController.types';
@@ -11,6 +13,8 @@ export type PersistenceDeps = Pick<
 > & {
   /** Gets the WARN record of each quarantined record and the ERROR record of a fallback. */
   readonly logger: Logger;
+  /** Gets `persistence-degraded` when storage falls back to memory, so the UI can tell the player. */
+  readonly bus: Pick<TypedEventBus<BridgeEventMap>, 'emit'>;
 };
 
 /**
@@ -18,9 +22,14 @@ export type PersistenceDeps = Pick<
  * quarantined record is logged at WARN `client.persistence`. When the adapter does not open,
  * storage continues on a `MemoryStorageAdapter` and the switch is logged at ERROR
  * `client.persistence`, so it becomes an error report: the session runs, but nothing is saved past
- * it. The records are built here because `data/` imports core types only (14 §1).
+ * it. The switch also emits `persistence-degraded` on `bus`, so the player sees a notice
+ * (DEC-447). The records are built here because `data/` imports core types only (14 §1).
  */
-export function createPersistence({ logger, ...deps }: PersistenceDeps): PersistenceController {
+export function createPersistence({
+  logger,
+  bus,
+  ...deps
+}: PersistenceDeps): PersistenceController {
   return new PersistenceController({
     ...deps,
     warn: (body, attributes) => {
@@ -30,6 +39,7 @@ export function createPersistence({ logger, ...deps }: PersistenceDeps): Persist
       build: () => new MemoryStorageAdapter(),
       reportError: (body, attributes) => {
         logger.log(makeLogRecord('ERROR', 'client.persistence', body, { attributes }));
+        bus.emit('persistence-degraded', {});
       },
     },
   });

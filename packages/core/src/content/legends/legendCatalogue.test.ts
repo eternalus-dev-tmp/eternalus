@@ -27,7 +27,7 @@ describe('LEGEND_CLASSES', () => {
     ]);
   });
 
-  it('gives the Magus its Figma tagline and description, and invents none for the others', () => {
+  it('gives the Magus its Figma tagline and description, and the others draft ones (DEC-443)', () => {
     const magus = LEGEND_CLASSES.get('magus');
 
     expect(magus.tagline).toBe('Aether  ·  Ranged Support');
@@ -38,8 +38,11 @@ describe('LEGEND_CLASSES', () => {
         'and enhance nearby allies.',
     );
     for (const kind of ['warrior', 'sentinel'] as const) {
-      expect(LEGEND_CLASSES.get(kind).tagline).toBeNull();
-      expect(LEGEND_CLASSES.get(kind).description).toBeNull();
+      const legend = LEGEND_CLASSES.get(kind);
+
+      // The Figma 72:749 form: the resource, two spaces each side of U+00B7, then the role.
+      expect(legend.tagline).toMatch(/^Aether {2}· {2}\S/);
+      expect(legend.description).toContain(legend.displayName);
     }
   });
 
@@ -58,19 +61,35 @@ describe('LEGEND_CLASSES', () => {
     }
   });
 
-  it('names the Magus detail rows from the Figma (72:757) and leaves the others unnamed', () => {
+  it('names the detail rows: the Figma for the Magus (72:757), DEC-63 and DEC-444 for the others', () => {
     expect(LEGEND_CLASSES.get('magus').detailNames).toEqual({
       signature: 'Aetheric Recall',
       proficiency: 'Staff Proficiency',
       specialty: 'Arcane Intellect',
     });
-    for (const kind of ['warrior', 'sentinel'] as const) {
-      expect(LEGEND_CLASSES.get(kind).detailNames).toEqual({
-        signature: null,
-        proficiency: null,
-        specialty: null,
-      });
+    for (const [kind, signature, specialty] of [
+      ['warrior', 'Inspire Allies', 'Warriors Calling'],
+      ['sentinel', 'Mountain Fall', 'Enduring'],
+    ] as const) {
+      const names = LEGEND_CLASSES.get(kind).detailNames;
+
+      expect([names.signature, names.specialty]).toEqual([signature, specialty]);
+      // DEC-445: the proficiency row is a summary (draft text, DEC-443).
+      expect(names.proficiency).not.toBeNull();
     }
+  });
+
+  it('describes every detail row of every class, with the same keys as its names', () => {
+    for (const legend of LEGEND_CLASSES.all()) {
+      expect(Object.keys(legend.detailDescriptions)).toEqual(Object.keys(legend.detailNames));
+      for (const description of Object.values(legend.detailDescriptions)) {
+        expect(description).toMatch(/^\S.*\.$/);
+      }
+    }
+    // Figma 148:189: DEC-63's Arcane Intellect text.
+    expect(LEGEND_CLASSES.get('magus').detailDescriptions.specialty).toBe(
+      'Increases strength of abilities and reduces Aether cost for each ability as they level up.',
+    );
   });
 
   it('builds each class with the entity kind of the same name', () => {

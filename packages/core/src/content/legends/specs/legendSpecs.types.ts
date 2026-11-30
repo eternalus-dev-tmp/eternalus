@@ -1,3 +1,5 @@
+import type { DetailDescriptions } from '../legends.types';
+
 /**
  * The three role-rating bars (Figma 58:323), each a fraction from 0 to 1; `RoleRatingRangeRule`
  * checks it.
@@ -9,16 +11,21 @@ export type RoleRatings = {
 };
 
 /**
- * Display names of a Legend's selection-screen detail rows, "Ultimate / Abilities" (DEC-65): the
- * ultimate on top, then abilities 1 to 3 (key order is panel order). The class's default ability
- * (Aetheric Recall) is not one of them. `null` until named; the abilities are designed next sprint
- * (DEC-70).
+ * Display names of a Legend's selection-screen detail rows: "Ultimate / Abilities" (DEC-65), the
+ * ultimate on top, then abilities 1 to 3, then the Legend's weapon proficiency (key order is panel
+ * order). The class's default ability (Aetheric Recall) is not one of them. `null` until named; the
+ * abilities are designed next sprint (DEC-70).
  */
 type SpecDetailNames = {
   readonly ultimate: string | null;
   readonly 'ability-1': string | null;
   readonly 'ability-2': string | null;
   readonly 'ability-3': string | null;
+  /**
+   * The Legend's own weapon proficiency (DEC-63), the exact skill that the class row sums up
+   * (DEC-445). Only View Details shows it: the step panel keeps DEC-65's four rows.
+   */
+  readonly proficiency: string | null;
 };
 
 /**
@@ -65,4 +72,6 @@ export type LegendSpecDefinition = {
   /** `null` while the owner has given none. */
   readonly roleRatings: RoleRatings | null;
   readonly detailNames: SpecDetailNames;
+  /** The description of each detail row; `null` until written. */
+  readonly detailDescriptions: DetailDescriptions<SpecDetailNames>;
 };

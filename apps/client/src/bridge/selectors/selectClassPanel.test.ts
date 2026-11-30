@@ -11,11 +11,13 @@ import { selectClassPanel } from './selectClassPanel';
 const SIGNATURE: DetailRow = {
   slot: 'signature',
   displayName: 'Aetheric Recall',
+  description: null,
   iconAssetId: 'magus-detail-aetheric-recall',
 };
 const PROFICIENCY: DetailRow = {
   slot: 'proficiency',
   displayName: 'Staff Proficiency',
+  description: null,
   iconAssetId: 'magus-detail-staff',
 };
 const PRIMARY_ROWS: readonly DetailRow[] = [
@@ -24,6 +26,7 @@ const PRIMARY_ROWS: readonly DetailRow[] = [
   {
     slot: 'specialty',
     displayName: 'Arcane Intellect',
+    description: null,
     iconAssetId: 'magus-detail-arcane-intellect',
   },
 ];
@@ -35,6 +38,7 @@ const ALTERNATE_ROWS: readonly DetailRow[] = [
   {
     slot: 'specialty',
     displayName: 'Arcane Intellect',
+    description: null,
     iconAssetId: 'magus-detail-arcane-intellect-flame',
   },
 ];

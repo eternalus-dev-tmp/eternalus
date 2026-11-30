@@ -9,9 +9,9 @@ import { createAppStore } from '../store';
 import { selectLegendStepView } from './selectLegendStepView';
 
 const ORACLE_DETAILS = [
-  { slot: 'signature', displayName: 'Aetheric Recall', iconAssetId: 'icon-a' },
-  { slot: 'specialty', displayName: 'Unison Ward', iconAssetId: 'icon-b' },
-  { slot: 'ultimate', displayName: 'Severed Accord', iconAssetId: 'icon-c' },
+  { slot: 'signature', displayName: 'Aetheric Recall', description: null, iconAssetId: 'icon-a' },
+  { slot: 'specialty', displayName: 'Unison Ward', description: null, iconAssetId: 'icon-b' },
+  { slot: 'ultimate', displayName: 'Severed Accord', description: null, iconAssetId: 'icon-c' },
 ] as const;
 
 const MAGUS = classCardFixture({

@@ -289,4 +289,9 @@ export type BridgeEventMap = {
   settings: SettingsSliceState;
   /** The saved loadouts and what each class may take, published at boot and on every save. */
   loadouts: LoadoutsSliceState;
+  /**
+   * Storage fell back to memory, so nothing is saved past this session (architecture 14 §10).
+   * Published once, from the fallback's switch; the UI shows "progress will not be saved".
+   */
+  'persistence-degraded': Record<string, never>;
 };

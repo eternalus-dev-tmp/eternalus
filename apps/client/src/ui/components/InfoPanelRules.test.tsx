@@ -50,6 +50,21 @@ describe('InfoPanelRules', () => {
     ]);
   });
 
+  // DEC-445: a Legend's View Details has five rows (the weapon proficiency last), so four dividers.
+  it("draws and places four dividers between a Legend's five View Details rows", () => {
+    const html = renderToStaticMarkup(<InfoPanelRules layout="legend-details" hasHeader={false} />);
+    const dividers = [...html.matchAll(/data-rule="(divider-\d)"/g)].map(([, rule = '']) => rule);
+
+    expect(dividers).toEqual(['divider-0', 'divider-1', 'divider-2', 'divider-3']);
+    for (const rule of dividers) {
+      expect(rulesCss).toMatch(
+        new RegExp(
+          `\\.rules\\[data-layout='legend-details'\\] \\[data-rule='${rule}'\\] \\{\\s*y: [\\d.]+px;`,
+        ),
+      );
+    }
+  });
+
   // 145:2 draws cyan dividers (145:84, 148:184) and no accents.
   it('draws View Details’ dividers in the detail-name cyan and hides its accents', () => {
     expect(rulesCss).toMatch(

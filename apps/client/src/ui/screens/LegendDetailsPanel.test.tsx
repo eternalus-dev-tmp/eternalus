@@ -49,6 +49,33 @@ describe('LegendDetailsPanel', () => {
     expect(html).not.toContain(`class="${panelStyles.subtitle ?? '-'}"`);
   });
 
+  // DEC-445: View Details shows the Legend's exact weapon proficiency and each row's description;
+  // the step panel keeps DEC-65's four named rows.
+  it("shows the weapon proficiency row and the descriptions only in the Legend's View Details", () => {
+    const legend: LegendCardView = {
+      ...ORACLE,
+      details: [
+        { slot: 'ultimate', displayName: 'Severed Accord', description: null, iconAssetId: null },
+        { slot: 'ability-1', displayName: null, description: null, iconAssetId: null },
+        { slot: 'ability-2', displayName: null, description: null, iconAssetId: null },
+        { slot: 'ability-3', displayName: null, description: null, iconAssetId: null },
+        {
+          slot: 'proficiency',
+          displayName: 'Staff Proficiency',
+          description: 'Staves hit harder.',
+          iconAssetId: null,
+        },
+      ],
+    };
+    const panel = renderWithStore(<LegendDetailsPanel legend={legend} />);
+    const details = renderWithStore(<LegendDetailsPanel legend={legend} view="view-details" />);
+
+    expect(panel).not.toContain('Staff Proficiency');
+    expect(panel).not.toContain('Staves hit harder.');
+    expect(details).toContain('Staff Proficiency');
+    expect(details).toContain('Staves hit harder.');
+  });
+
   it('lets the title take the focus only when asked (the locked view, DEC-60)', () => {
     const tag = (html: string) => /<h3[^>]*>/.exec(html)?.[0];
 

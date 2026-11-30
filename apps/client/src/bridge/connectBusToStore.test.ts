@@ -312,6 +312,13 @@ describe('connectBusToStore', () => {
     expect(store.getState().settings).toEqual(settings);
   });
 
+  it('moves the persistence status to degraded on persistence-degraded', () => {
+    const { bus, store } = connected();
+    expect(store.getState().persistence.status).toBe('ready');
+    bus.emit('persistence-degraded', {});
+    expect(store.getState().persistence.status).toBe('degraded');
+  });
+
   it('copies the loadouts state', () => {
     const { bus, store } = connected();
     const loadouts = {

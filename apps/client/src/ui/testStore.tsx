@@ -86,16 +86,19 @@ export const TEST_CONTENT: DisplayCatalogue = {
         {
           slot: 'signature',
           displayName: 'Aetheric Recall',
+          description: null,
           iconAssetId: 'magus-detail-aetheric-recall',
         },
         {
           slot: 'proficiency',
           displayName: 'Staff Proficiency',
+          description: null,
           iconAssetId: 'magus-detail-staff',
         },
         {
           slot: 'specialty',
           displayName: 'Arcane Intellect',
+          description: null,
           iconAssetId: 'magus-detail-arcane-intellect',
         },
       ],
@@ -133,15 +136,24 @@ export const TEST_CONTENT: DisplayCatalogue = {
             {
               slot: 'ultimate',
               displayName: 'Severed Accord',
+              description: null,
               iconAssetId: 'oracle-detail-severed-accord',
             },
             {
               slot: 'ability-1',
               displayName: 'Unison Ward',
+              description: null,
               iconAssetId: 'oracle-detail-unison-ward',
             },
-            { slot: 'ability-2', displayName: null, iconAssetId: null },
-            { slot: 'ability-3', displayName: null, iconAssetId: null },
+            { slot: 'ability-2', displayName: null, description: null, iconAssetId: null },
+            { slot: 'ability-3', displayName: null, description: null, iconAssetId: null },
+            // DEC-445: View Details' fifth row; the step panel draws only the first four.
+            {
+              slot: 'proficiency',
+              displayName: 'Staff Proficiency',
+              description: 'Staves deal increased damage and have longer range.',
+              iconAssetId: null,
+            },
           ],
           art: {
             card: 'oracle-card-art',

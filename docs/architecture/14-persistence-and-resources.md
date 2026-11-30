@@ -4,7 +4,7 @@ description: The "single access with a controller in front" design for local dat
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, persistence, indexeddb, repositories, dto, migrations, resources, assets]
 paths: ['apps/client/src/data/**']
 related:
@@ -383,7 +383,7 @@ fails fast; the edges degrade and never swallow (CP-12).
 | ---------------- | -------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------- |
 | `unavailable`    | `indexedDB` missing, open rejected, private-mode failure | builds the `fallback()` `MemoryStorageAdapter`, reopens, logs at ERROR | `degraded`: "progress will not be saved"        |
 | `version`        | stored schema newer than `DB_VERSION`                    | no downgrade attempt; fallback as above                                | `degraded`: "newer data found; update the game" |
-| `blocked`        | another tab holds an old connection during upgrade       | waits, then fallback                                                   | "close other tabs and reload"                   |
+| `blocked`        | another tab holds an old connection during upgrade       | fallback at once (DEC-448)                                             | "close other tabs and reload"                   |
 | `quota-exceeded` | a write exceeds the origin quota                         | eviction policy, one retry, then warn                                  | `ready` with a storage warning                  |
 | `aborted`        | transaction aborted (shutdown, disk removed)             | the unit of work rejects; nothing partial; caller may retry            | transient banner                                |
 | `data-clone`     | a non-cloneable value reached `put`                      | a bug: throws in tests, logs at ERROR in the browser                   | —                                               |
@@ -563,9 +563,14 @@ transaction; on `versionchange` the connection closes. Open failures are a `Stor
 `PersistenceController` wraps its adapter in `FallbackStorageAdapter`: when `open` fails, the
 fallback's `reportError` writes an ERROR `client.persistence` record, as §10 says, which becomes
 an error report, and storage continues on `MemoryStorageAdapter`, so nothing is saved past the
-session. `blocked` falls back at once. The owner chose ERROR for this record (DEC-418 (3)).
+session. `blocked` falls back at once (DEC-448 keeps it). The owner chose ERROR for this record (DEC-418 (3)).
 `createPersistence` lives in `game/` because it builds log records, and `data/` imports core
-types only (§1). No `degraded` status yet. §12's contract suite and the adapter's own cases (reads and writes, upgrade, newer version, blocked, abort,
+types only (§1). The `degraded` state of §10 is built in the client, not as §2's
+`PersistenceController.status`: the fallback's `reportError` also emits `persistence-degraded` on
+the bus, `bridge/slices/persistenceSlice.ts` moves from `ready` to `degraded`, and
+`ui/screens/PersistenceNotice.tsx` shows "Your progress will not be saved this session" in
+every session phase but the match (DEC-447). Every open failure shows this one text; §10's own
+texts for `version` and `blocked` are not built. §12's contract suite and the adapter's own cases (reads and writes, upgrade, newer version, blocked, abort,
 `versionchange`) run against `fake-indexeddb` (DEC-354 (4)), one fresh `IDBFactory` per test.
 
 ADR 0028 (DEC-298) registers contributor-confirmed art using attachmentReferenceId and the user-authorised-art licence. hasAssetProvenance checks each reference against its documented record. Sprite atlases use the `sprite-atlas` asset type and the sprite sheet group family of §11 (DEC-398, card PR170 (9)): each sheet is its own group, `sprite-atlas:<asset id>`, and the whole family sits in one manifest file (`legendSpriteAssets.ts`) and one folder (`assets/match/legends/`).
@@ -593,8 +598,8 @@ upgrade step):
   `dto/SettingsDto.ts`; when S2 adds the second DTO, the common ones move to a shared
   `dto/dtoCheck.ts` beside `DtoCheck.types.ts` (PR #24 review).
 - A quarantine is reported through an injected `warn` callback, because `data/` imports core
-  types only (§1); `game/createPersistence.ts` turns it into a `Logger` record. No `degraded`
-  status yet (§10). The memory fallback is built (see "IndexedDB" above).
+  types only (§1); `game/createPersistence.ts` turns it into a `Logger` record. The memory fallback and its
+  `degraded` notice are built (DEC-447; see "IndexedDB" above).
 - **Stored chord modifiers (2026-10-30).** A stored keyboard chord has an optional `modifiers`
   field (DEC-105), added inside schema version 1: records saved before it still read, because the
   field is optional, so no upgrade step was needed and none was written. §13's recipe "A field or

@@ -12,10 +12,20 @@ import detailsCss from './InfoPanelDetails.module.css?raw';
 
 /** The Oracle's Ultimate / Abilities rows (DEC-65; Unison Ward is ability 1, DEC-103). */
 const ORACLE_ROWS: readonly DetailRow[] = [
-  { slot: 'ultimate', displayName: 'Severed Accord', iconAssetId: 'oracle-detail-severed-accord' },
-  { slot: 'ability-1', displayName: 'Unison Ward', iconAssetId: 'oracle-detail-unison-ward' },
-  { slot: 'ability-2', displayName: null, iconAssetId: null },
-  { slot: 'ability-3', displayName: null, iconAssetId: null },
+  {
+    slot: 'ultimate',
+    displayName: 'Severed Accord',
+    description: null,
+    iconAssetId: 'oracle-detail-severed-accord',
+  },
+  {
+    slot: 'ability-1',
+    displayName: 'Unison Ward',
+    description: null,
+    iconAssetId: 'oracle-detail-unison-ward',
+  },
+  { slot: 'ability-2', displayName: null, description: null, iconAssetId: null },
+  { slot: 'ability-3', displayName: null, description: null, iconAssetId: null },
 ];
 
 const LAYOUTS: readonly InfoPanelLayout[] = ['class', 'class-alternate', 'legend'];
@@ -76,7 +86,7 @@ describe('InfoPanelDetails', () => {
 
   it('shows the placeholder for a missing icon, a dash for a missing name, and fills three slots', () => {
     const html = renderDetails('class', [
-      { slot: 'signature', displayName: null, iconAssetId: null },
+      { slot: 'signature', displayName: null, description: null, iconAssetId: null },
     ]);
 
     expect(
@@ -93,7 +103,7 @@ describe('InfoPanelDetails', () => {
   ] as const)('shows no extra rows past the %s layout’s %i slots', (layout, slots) => {
     const html = renderDetails(layout, [
       ...ORACLE_ROWS.slice(0, slots),
-      { slot: 'signature', displayName: 'Extra', iconAssetId: null },
+      { slot: 'signature', displayName: 'Extra', description: null, iconAssetId: null },
     ]);
 
     expect(html).not.toContain('Extra');
@@ -137,6 +147,67 @@ describe('InfoPanelDetails', () => {
         ([, label]) => label,
       ),
     ).toEqual(['Ultimate', 'Ability 1', 'Ability 2', 'Ability 3']);
+  });
+
+  // DEC-65 "the description on the right"; 145:2 draws one under each row's name.
+  it("shows each row's description under its name in View Details, and nothing for a null one", () => {
+    const rows: readonly DetailRow[] = [
+      {
+        slot: 'signature',
+        displayName: 'Inspire Allies',
+        description: 'Rally.',
+        iconAssetId: null,
+      },
+      { slot: 'proficiency', displayName: 'Arms', description: null, iconAssetId: null },
+    ];
+    const html = renderWithStore(
+      <InfoPanelDetails layout="class-details" header={null} rows={rows} />,
+    );
+
+    expect(html).toContain(
+      `<span class="${String(styles.name)}">Inspire Allies</span><p class="${String(styles.description)}">Rally.</p></li>`,
+    );
+    expect(html).toContain(`<span class="${String(styles.name)}">Arms</span></li>`);
+    expect(html.match(/<p /g)).toHaveLength(1);
+  });
+
+  it.each(LAYOUTS)(
+    'shows no description on the %s step panel (names only, as its frame)',
+    (layout) => {
+      const described = ORACLE_ROWS.map((row) => ({ ...row, description: 'Described.' }));
+
+      expect(renderDetails(layout, described)).not.toContain('Described.');
+    },
+  );
+
+  // DEC-445: a Legend's View Details adds its exact weapon proficiency below the four DEC-65 rows.
+  it("draws a fifth, labelled row in a Legend's View Details: the weapon proficiency", () => {
+    const html = renderWithStore(
+      <InfoPanelDetails
+        layout="legend-details"
+        header={null}
+        rows={[
+          ...ORACLE_ROWS,
+          {
+            slot: 'proficiency',
+            displayName: 'Staff Proficiency',
+            description: 'Staves hit harder.',
+            iconAssetId: null,
+          },
+        ]}
+        rowLabels={STRINGS.characterSelect.detailLabels}
+      />,
+    );
+    const rowRule = (row: number): string =>
+      new RegExp(
+        `\\.details\\[data-layout='legend-details'\\] \\[data-row='${String(row)}'\\] \\{([^}]*)\\}`,
+      ).exec(detailsCss)?.[1] ?? 'missing';
+
+    expect(html.match(/data-row=/g)).toHaveLength(5);
+    expect(html).toContain(
+      `<li data-row="4"><span class="${String(styles.placeholder)}" aria-hidden="true"></span><span class="${String(styles.label)}">Weapon Proficiency</span><span class="${String(styles.name)}">Staff Proficiency</span><p class="${String(styles.description)}">Staves hit harder.</p></li>`,
+    );
+    expect(rowRule(4)).toContain('--name-y: 691px;');
   });
 
   it('draws no labels by default (the selection panels)', () => {

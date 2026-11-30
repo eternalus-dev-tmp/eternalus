@@ -184,3 +184,7 @@
 .rules[data-layout='legend-details'] [data-rule='divider-2'] {
   y: 476px;
 }
+
+.rules[data-layout='legend-details'] [data-rule='divider-3'] {
+  y: 636px;
+}

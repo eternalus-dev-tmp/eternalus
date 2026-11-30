@@ -13,10 +13,27 @@ export const WARRIOR = {
   displayName: 'Vanguard', // DEC-58
   roleBlurb: 'Lighter, lower health, faster.',
   roleLabel: 'Assault', // Figma 72:858: a role label, not the class name
-  tagline: null,
-  description: null,
+  tagline: 'Aether  ·  Swift Assault', // DRAFT (DEC-443): agent text; Sam edits it before a release
+  description:
+    'Light and swift, the Vanguard strikes first and strikes fast. Wielding steel and Aether ' +
+    'alike, it breaks the enemy line and rallies nearby allies to the charge.', // DRAFT (DEC-443): agent text; Sam edits it before a release
   alternateLayoutDescription: null,
-  detailNames: { signature: null, proficiency: null, specialty: null },
+  detailNames: {
+    signature: 'Inspire Allies', // DEC-63
+    // DEC-445: the class row sums up its Legends' skills; each Legend's View Details names its own.
+    proficiency: 'Light to Heavy Arms', // DRAFT (DEC-443): agent text; Sam edits it before a release
+    specialty: 'Warriors Calling', // DEC-63
+  },
+  detailDescriptions: {
+    // DEC-63, the owner's words with articles added.
+    signature:
+      'Surrounding ally units get a small boost to movement speed and damage done, and a ' +
+      'reduced effect of the fear debuff.',
+    // The DEC-445 card's example.
+    proficiency: 'Light, medium or heavy weapons, by Legend.', // DRAFT (DEC-443): agent text; Sam edits it before a release
+    // DEC-63, the owner's words.
+    specialty: 'Increases damage output, movement speed and health regeneration as they level up.',
+  },
   baseHealth: 600, // TUNE:
   baseAether: 100, // TUNE: balancing.md (level 1)
   weaponBias: 'light',

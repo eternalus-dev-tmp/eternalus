@@ -75,6 +75,11 @@ export const STRINGS = {
     saved: (file: string): string => `The report was saved as ${file}.`,
     reportLabel: 'Report text',
   },
+  /** The notice for storage that fell back to memory (DEC-447, architecture 14 §10). */
+  persistence: {
+    // DEC-447 (owner, HC-Q145 answer B): the owner's text.
+    degraded: 'Your progress will not be saved this session',
+  },
   comingSoon: 'Coming in sprint 2.',
   about: {
     title: 'About / credits',

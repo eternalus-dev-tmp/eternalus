@@ -132,6 +132,26 @@
   transform: translate(var(--name-x), var(--name-y));
 }
 
+/* View Details' row descriptions (145:150, 148:182, 148:189): white, wrapped in a 590 px box whose
+   top is 51 px below its name's origin (8 px under the name's 43 px line), as in all three. The
+   frame's boxes hold three lines in 75 px and two in 51.5 px. Recommendation: Cinzel Regular 18 on a
+   25 px line, which fits those boxes (the frame's text style is not read; DEC-103 "close"). */
+.description {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 590px;
+  margin: 0;
+  color: var(--selection-text);
+  font-family: var(--font-game);
+  font-weight: 400;
+  font-size: max(18px, calc(var(--text-min) / var(--stage-scale)));
+  line-height: 25px;
+  font-kerning: normal;
+  font-variant-ligatures: normal;
+  transform: translate(var(--name-x), calc(var(--name-y) + 51px));
+}
+
 /* 62:125: aetheric-recall (111, 424) 90 × 115, staff (121, 559) 73 × 72, arcane intellect
    (133, 666) 54 × 64; names 72:773 (243, 466), 72:767 (233, 578.967), 72:761 (233, 685.909). */
 .details[data-layout='class'] [data-row='0'] {
@@ -276,10 +296,12 @@
   --name-y: 473.6px;
 }
 
-/* The Legend's four rows (DEC-65, DEC-103) in the same column: the Ultimate in 148:177's larger
+/* The Legend's rows (DEC-65, DEC-103) in the same column: the Ultimate in 148:177's larger
    row (y 227), then abilities 1 to 3 in 140 px rows from y 420 (its dividers at y 410, 570 and
-   730), the label-to-name spacing of 145:2. Recommendation: the four-row geometry (145:2 draws only
-   the class). Icon boxes as on the Legend step. */
+   730), the label-to-name spacing of 145:2; then the weapon proficiency (DEC-445) in one more such
+   row, below a divider at y 890. A row's description has two lines before the next divider.
+   Recommendation: the five-row geometry (145:2 draws only the class). Icon boxes as on the Legend
+   step; the proficiency row has no icon yet, so it shows the placeholder box. */
 .details[data-layout='legend-details'] [data-row='0'] {
   --icon-x: 956px;
   --icon-y: 26px;
@@ -322,4 +344,15 @@
   --label-y: 496px;
   --name-x: 1098px;
   --name-y: 531px;
+}
+
+.details[data-layout='legend-details'] [data-row='4'] {
+  --icon-x: 945px;
+  --icon-y: 693px;
+  --icon-w: 72px;
+  --icon-h: 56px;
+  --label-x: 1098px;
+  --label-y: 656px;
+  --name-x: 1098px;
+  --name-y: 691px;
 }

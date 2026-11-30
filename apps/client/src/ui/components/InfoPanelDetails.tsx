@@ -3,7 +3,11 @@ import type { ReactElement } from 'react';
 import type { DetailRow, DetailSlot } from '../../bridge/catalogue.types';
 import { STRINGS } from '../strings';
 import { AssetImage } from './AssetImage';
-import { INFO_PANEL_ICON_RENDITIONS, INFO_PANEL_ROW_COUNT } from './InfoPanelDetails.constants';
+import {
+  INFO_PANEL_HAS_ROW_DESCRIPTIONS,
+  INFO_PANEL_ICON_RENDITIONS,
+  INFO_PANEL_ROW_COUNT,
+} from './InfoPanelDetails.constants';
 import type { InfoPanelLayout } from './InfoPanel.types';
 import styles from './InfoPanelDetails.module.css';
 import { InfoPanelRules } from './InfoPanelRules';
@@ -12,8 +16,8 @@ import { InfoPanelRules } from './InfoPanelRules';
 type RowLabels = Readonly<Record<DetailSlot, string>> | undefined;
 
 /**
- * One detail slot: its icon (or the placeholder box), its label when `labels` has one, and its
- * name (or the missing-name dash).
+ * One detail slot: its icon (or the placeholder box), its label when `labels` has one, its name
+ * (or the missing-name dash), and its description where the layout shows one (none when `null`).
  */
 function detailRow(
   row: DetailRow | undefined,
@@ -23,6 +27,7 @@ function detailRow(
 ): ReactElement {
   const iconAssetId = row?.iconAssetId ?? null;
   const label = row === undefined ? undefined : labels?.[row.slot];
+  const description = INFO_PANEL_HAS_ROW_DESCRIPTIONS[layout] ? (row?.description ?? null) : null;
   return (
     <li key={index} data-row={index}>
       {iconAssetId === null ? (
@@ -36,6 +41,7 @@ function detailRow(
       )}
       {label !== undefined && <span className={styles.label}>{label}</span>}
       <span className={styles.name}>{row?.displayName ?? STRINGS.characterSelect.missingName}</span>
+      {description !== null && <p className={styles.description}>{description}</p>}
     </li>
   );
 }
@@ -45,7 +51,8 @@ function detailRow(
  * (`InfoPanelRules`) and the layout's icon-and-name rows (`INFO_PANEL_ROW_COUNT`: the Figma's
  * three, or the Legend's four, DEC-65), positioned in the enclosing panel's px by `layout`.
  * Extra rows are not shown, a missing row or icon shows the placeholder box, a missing name a
- * dash (CD-13). View Details (DEC-103) has no header (`null`) and labels each row (`rowLabels`).
+ * dash (CD-13). View Details (DEC-103) has no header (`null`), labels each row (`rowLabels`) and
+ * shows each row's description under its name (`INFO_PANEL_HAS_ROW_DESCRIPTIONS`).
  */
 export function InfoPanelDetails({
   layout,

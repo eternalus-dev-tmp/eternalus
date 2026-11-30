@@ -42,6 +42,8 @@ export type DetailRow = {
   readonly slot: DetailSlot;
   /** From core `detailNames`; `null` renders the designed placeholder row. */
   readonly displayName: string | null;
+  /** From core `detailDescriptions`; View Details shows it under the name, `null` shows nothing. */
+  readonly description: string | null;
   readonly iconAssetId: AssetId | null;
 };
 
@@ -143,7 +145,10 @@ export type LegendSpecCard = {
   readonly status: SelectionStatus;
   readonly accentToken: ColourToken;
   readonly ratings: RoleRatings | null;
-  /** Signature, specialty, ultimate (58:271). */
+  /**
+   * Ultimate, then abilities 1 to 3 (DEC-65, 58:271), then the weapon proficiency (DEC-445), which
+   * only View Details draws.
+   */
   readonly details: readonly DetailRow[];
   readonly art: LegendSpecArt;
 };

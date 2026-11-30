@@ -13,6 +13,54 @@ review comments under "Feedback". Answered decisions are recorded in
 
 ## Decisions needed from Sam
 
+- [ ] **Draft select-screen text for you to edit, and six small questions (DEC-443 to DEC-447,
+      PR #179, 2026-11-30).** You chose "an agent writes draft text; Sam edits it before a
+      release" (HC-Q134). Ten texts on the class and Legend select screens are agent drafts.
+      Change a text in its file (each line ends with `// DRAFT (DEC-443)`), or write the new text
+      here. All files are in `packages/core/src/content/legends/`. No draft holds a number.
+      (1) Vanguard class line: "Aether · Swift Assault" (`warrior.ts`, `tagline`).
+      (2) Vanguard description: "Light and swift, the Vanguard strikes first and strikes fast.
+      Wielding steel and Aether alike, it breaks the enemy line and rallies nearby allies to the
+      charge." (`warrior.ts`, `description`).
+      (3) Vanguard weapon skill row: "Light to Heavy Arms" (`warrior.ts`,
+      `detailNames.proficiency`).
+      (4) Its description: "Light, medium or heavy weapons, by Legend." (the HC-Q136 card's
+      example; `warrior.ts`, `detailDescriptions.proficiency`).
+      (5) Sentinel class line: "Aether · Melee Tank" (`sentinel.ts`, `tagline`).
+      (6) Sentinel description: "Vast and unyielding, the Sentinel is slow to start and hard to
+      stop. At full stride it tramples the enemy line, and its presence alone strikes fear into
+      those who stand near." (`sentinel.ts`, `description`).
+      (7) Sentinel weapon skill row: "Breaker / Strong-Arm" (`sentinel.ts`,
+      `detailNames.proficiency`).
+      (8) Its description: "Breaker or Strong-Arm weapons, by Legend." (`sentinel.ts`,
+      `detailDescriptions.proficiency`).
+      (9) Catalyst description: "A spark in the Aether. The Catalyst feeds its own power into
+      every spell, turning a single word into a storm of ruin." (`specs/catalyst.ts`).
+      (10) Heretic description: "A forbidden voice in the Aether. The Heretic withers the enemy
+      with curses and calls the fallen back to fight for its side." (`specs/necromancer.ts`).
+      The names and descriptions of each Legend's ultimate and abilities 1 to 3 are not drafted
+      here: PR #123 (`feat/ability-framework`) fills those rows from the ability content.
+      Questions (none blocks PR #179; each has the agent's recommendation):
+      (A) Figma's three Magus View Details texts start with "(PLEASE ENHANCE AND MAKE
+      THEMATIC)". The game shows the Figma text without that note. _Recommendation:_ keep it so,
+      and rewrite these three when you edit the drafts.
+      (B) The Colossus's weapon skill row shows "Strong-Arm Proficiency". DEC-63 marks this name
+      "pending", and your HC-Q135 answer named only the two Sentinel class rows.
+      _Recommendation:_ show it now, as with Mountain Fall and Enduring.
+      (C) The notice "Your progress will not be saved this session" shows on every screen but the
+      match, so it does not cover the HUD. _Recommendation:_ keep it so.
+      (D) Architecture 14 §10 has its own texts for two rare causes: a newer save version
+      ("newer data found; update the game") and an old open tab ("close other tabs and reload").
+      The game shows your one sentence for every cause, and that sentence is true for each.
+      _Recommendation:_ keep one text.
+      (E) Your HC-Q136 answer says "Legend box shows the exact skill". The Legend step panel keeps
+      its four rows (Ultimate, Abilities 1 to 3; DEC-65) and its Figma frame, so the exact skill
+      shows only in the Legend's View Details, as a fifth row. _Recommendation:_ keep it so. The
+      other choice is a fifth row on the step panel too, which changes the Figma layout.
+      (F) The Enduring description leaves out "5 or 10% of health remaining", because DEC-63
+      leaves the number open. _Recommendation:_ add the number when you pick it.
+      Decision: …
+
 - [ ] **Boss body parts: the built defaults (DEC-381, `feat/boss-hit-area` on PR #160,
       2026-11-27).** You said: build defaults, then ask with options. Built: the Greater Boss's
       body outline (from #161's colossus art) counts for clicks and attack reach. A hit from
@@ -179,8 +227,17 @@ Reply inline (`Decision: …`).
       shows the battle axe on the HUD, because it holds Wuuthrad today (DEC-114 kept that slot
       empty). The Vanguard Legends hold the raptor talons, which have no picture, so their slot
       stays empty.
+      **Answered 2026-11-28 (owner, Owner Calls v112), DEC-449 to DEC-452:** (3) "A: keep this
+      text" (DEC-451). (4) "A: only after a change, as built" (DEC-450). (5) "they have
+      functionality. we should keep them. if possible, we could add css icons we build ourself to
+      represent each item, or icons we get online. dont remove as they do have effects"
+      (DEC-449). (6) "A: approve the folder" (DEC-452).
+      _Agent note (2026-11-30, `feat/loadout-per-legend`, PR #179):_ (3) to (6) need no code
+      changes. (5) No icons are built yet. An icon from the web needs a licence that allows its
+      use here (DEC-449). (6) `game/loadout/` is now in the `apps/client/AGENTS.md` folder table
+      and in architecture 02. Only (7) stays open.
 
-- [ ] **`feat/loadout-indexeddb` (SCRUM-31, SCRUM-311), `IndexedDbStorageAdapter` — four points
+- [x] **`feat/loadout-indexeddb` (SCRUM-31, SCRUM-311), `IndexedDbStorageAdapter` — four points
       the docs leave open.** (1) Wiring the adapter puts schema v1 on players' disks once it
       reaches `main`. Architecture 14 §14 lists gaps "to settle before `IndexedDbStorageAdapter`
       fixes v1 on disk" (settings keyed by `profileId`, not §7's `[profileId, group]`; no
@@ -210,8 +267,14 @@ Reply inline (`Decision: …`).
       `createPersistence` passes the fallback, and its `reportError` writes an ERROR
       `client.persistence` record. A failed loadout save also logs at ERROR
       (`LoadoutController`). Only the docs changed (architecture 14 §14). (3) and (4) stay open.
+      **Answered 2026-11-28 (owner, Owner Calls v112), DEC-448 and DEC-447:** (3) "A: stop saving
+      at once, as built". (4) "B: build the notice in #179 now".
+      _Agent note (2026-11-30, `feat/loadout-per-legend`, PR #179):_ (3) needs no code changes;
+      14 §10 now says `blocked` falls back at once. (4) is built: when storage falls back to
+      memory, the player sees "Your progress will not be saved this session" on every screen but
+      the match. All four points are closed.
 
-- [ ] **`feat/loadout-per-legend` (DEC-354) — two layout calls before saves reach players.**
+- [x] **`feat/loadout-per-legend` (DEC-354) — two layout calls before saves reach players.**
       (1) **The saved loadout record.** Architecture 14 §7 gives a nested `SavedLoadoutDtoV1`
       (`name`, `updatedAt`, and the loadout inside a `loadout` field). The branch saves a flat
       `LoadoutDtoV1`: `schemaVersion`, `id`, `profileId`, `specId`, `primaryWeaponId`. A profile
@@ -246,6 +309,14 @@ Reply inline (`Decision: …`).
       proficiency Vanguard and Sentinel show, and whether the game-doc focus lines may stand in
       for the Zealot, Templar and Paladin descriptions. This item closes when the select-screen
       text is built.
+      **Answered 2026-11-28 (owner, Owner Calls v112), DEC-443 to DEC-446:** HC-Q134 "B: an agent
+      writes draft text; Sam edits it before a release". HC-Q135 "A: show Mountain Fall and
+      Enduring now". HC-Q136 "A: class box shows a summary; Legend box shows the exact skill".
+      HC-Q137 "A: show the game document lines until the full text".
+      _Agent note (2026-11-30, PR #179):_ built. The select screens show the texts, and View
+      Details shows each row's description. The drafts and six small questions are in the item
+      "Draft select-screen text for you to edit" at the top of this section. The ultimate and
+      ability rows come with PR #123. This item is closed.
 
 - [ ] **Better than design: three loadout items (`feat/loadout-per-legend` pre-PR critic, DEC-418,
       2026-11-27).** (1) A saved loadout keeps only its slots. Today the only slot is the weapon.
@@ -587,10 +658,10 @@ Reply inline (`Decision: …`).
       human's controller id is now `player` (PR #112 review S1), and a Legend off `playerTeam` is
       refused (`not-player-team`, review B1). DEC-356 (2026-11-23 and 2026-11-26, Owner Calls
       page) answers (a), (c) and (f), and gives the old human of (b) the bot its team lacks, not
-      the Rover. (d) follows the base docs named above; (e) is a status. Open: the proposals (g)
-      and (h); (i) two readings of DEC-356 (1) for the owner to confirm: a picked Rover can be a
-      team's second Rover, and a picked lane bot goes past `legendsPerLane` when every lane is
-      full (in the default 10v10 this is always so when the human leaves the Rover role); (j)
+      the Rover. (d) follows the base docs named above; (e) is a status. DEC-431 (2026-11-27,
+      after-train calls page) answers (i), the two readings of DEC-356 (1): a picked Rover can be
+      a team's second Rover, and a picked lane bot goes past `legendsPerLane` when every lane is
+      full; both stay as built. Open: the proposals (g) and (h); (j)
       better than design (critic, DEC-139): one bot chooser with `null` for the missing role,
       in a file named for both choosers (`simModeBots.ts`).
 

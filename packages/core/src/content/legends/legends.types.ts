@@ -37,6 +37,13 @@ export type ClassDetailNames = {
 };
 
 /**
+ * One description for each detail row, keyed like the row names `TNames`, so that the two key sets
+ * cannot drift. `null` until written. View Details shows each one under its row's name (DEC-65,
+ * DEC-418 (1)).
+ */
+export type DetailDescriptions<TNames> = { readonly [Slot in keyof TNames]: string | null };
+
+/**
  * A playable Legend class. Ability, passive and action ids name the class's options; their
  * ability definitions, loadouts and progression arrive in Phase 4.
  */
@@ -64,6 +71,8 @@ export type LegendDefinition = UnitDefinition & {
   readonly alternateLayoutDescription: string | null;
   /** Names of the class's selection-screen detail rows (Figma 72:757); `null` until named. */
   readonly detailNames: ClassDetailNames;
+  /** The description of each detail row (DEC-63 text where the owner gave it); `null` until written. */
+  readonly detailDescriptions: DetailDescriptions<ClassDetailNames>;
   readonly weaponBias: WeaponBias;
   readonly damageFocus: DamageFocus;
   readonly pickUp: PickUpStyle;

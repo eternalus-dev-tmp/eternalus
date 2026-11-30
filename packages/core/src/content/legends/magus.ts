@@ -30,6 +30,16 @@ export const MAGUS = {
     proficiency: 'Staff Proficiency', // Figma 72:767
     specialty: 'Arcane Intellect', // Figma 72:761
   },
+  // Figma 145:150, 148:182 and 148:189 (View Details Example), each without its "(PLEASE ENHANCE AND
+  // MAKE THEMATIC)" note. 148:189 is DEC-63's Arcane Intellect text.
+  detailDescriptions: {
+    signature:
+      'Revive an intact Ally Legend. Revived Legends take reduced damage and de-buffs for 5 ' +
+      'seconds post-revive.',
+    proficiency: 'Staves deal increased damage and have longer range.', // 148:182 ends ", ..."
+    specialty:
+      'Increases strength of abilities and reduces Aether cost for each ability as they level up.',
+  },
   baseHealth: 800, // TUNE:
   baseAether: 140, // TUNE: balancing.md (level 1)
   weaponBias: 'staff',
