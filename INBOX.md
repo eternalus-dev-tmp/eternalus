@@ -277,6 +277,10 @@ Reply inline (`Decision: …`).
       event and a 2 s pause with no gameplay effect. Should it knock back, stun or slow, with what
       radius and length? (9) The boss's old melee `attack` stays in its definition, unused.
       (10) Can a stun or other `cannot-cast` status stop a boss move? Today nothing stops one.
+      **(7) and (9) answered by DEC-429 (2026-11-27, `feat/boss-brain`):** every move now counts
+      its reach from the boss's drawn body, not its centre (7). The old melee `attack` is used
+      again: between moves, the boss hits anyone within 1.5 m of its body (9, DEC-421). The other
+      points stay open.
 
 - [ ] **The Greater Boss's brain and hurt phase (E7-BOSS-BRAIN, 2026-11-27, `feat/boss-brain`;
       DEC-371 E7, DEC-417).** No reference gives these numbers, so each is `TUNE`
@@ -319,6 +323,8 @@ Reply inline (`Decision: …`).
       menu now has three boxes where you type a unit's id (remove a unit, remove a Legend, set a
       boss phase). One shared box would remove the copies. For the boss phase, the menu could
       instead list the living bosses, so you pick one and type nothing. Do you want that list?
+      **DEC-429 (2026-11-27):** the 4 m of (2) and the 6 m of (4) count from the boss's drawn body,
+      not its centre.
 
 - [ ] **The Greater Boss's sweep (Aryan Walanj, 2026-11-20, `feat/cathedral-boss-moves`).**
       balancing.md gives the sweep "cone knockback" (the MiniBoss row) and the GreaterBoss's light

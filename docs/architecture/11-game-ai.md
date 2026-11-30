@@ -430,7 +430,11 @@ work named:
   `UtilityScorer` scores the open, ready moves in range on `reach`, `crowd` and `damage` and
   makes a seeded weighted pick on the brain's own stream. With no move found, the boss walks
   toward the nearest non-neutral unit inside the zone (clamped to the zone), else to a roam
-  point. The hurt phase (DEC-417): `BossDamageSystem` puts the boss in `hurt` (`BossPhase`,
+  point. Every range of the brain and every move's reach counts from the boss's drawn body
+  outline (`bodyShape`, `EntityStore.gapFromBody`), not its centre (DEC-429 (A)). Between moves,
+  the boss's attack target is the nearest unit in the zone, so its basic attack hits that unit
+  within its reach of the body (DEC-429 (B), DEC-421). `boss-move` drops that target until the
+  move is over. When no unit is left in the zone, the brain drops it with `stop`. The hurt phase (DEC-417): `BossDamageSystem` puts the boss in `hurt` (`BossPhase`,
   `boss-phase-changed`) on its first tick below `hurtPhase.healthShare`; only then can the
   brain pick `hurtPhase.moveIds`. The client draws the phase cue
   (`game/views/BossPhaseCueView.ts`, under the entities). The brain's and the hurt phase's
@@ -443,7 +447,8 @@ work named:
   each closed by the work named: a move is not cast through `cast-ability` and an `AbilityEffect`
   (abilities are Phase 4) but through the interim `boss-move { actorId, moveId, targetId? }` command:
   `BossMoveHandler` accepts it only from a boss and only for a move of its own profile, halts the
-  boss at once (`EntityStore.halt`), turns it toward `targetId` when the command names one, records a
+  boss at once (`EntityStore.halt`), drops its attack target (DEC-429), turns it toward `targetId`
+  when the command names one, records a
   `BossMoveCast` landing the move's telegraph later and emits `boss-telegraph`, and
   `BossMoveSystem` lands it on that tick exactly (`boss-move-executed`), so the telegraph's lead
   time does not depend on the AI cadence. Moves and the profile are authored in seconds and turned

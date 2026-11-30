@@ -12,8 +12,9 @@ const isBossPhase = (value: string): value is BossPhase =>
   Object.keys(STRINGS.developerMenu.bossPhases).includes(value);
 
 /**
- * The developer menu's "Boss phase" section (13 §4, DEC-417): a boss's entity id and a phase; Set
- * phase emits one `dev-set-boss-phase`. Core refuses an entity that is not a living boss.
+ * The developer menu's "Boss phase" section (13 §4, DEC-417, kept by DEC-430): a boss's entity id
+ * and a phase; Set phase emits one `dev-set-boss-phase`. Core refuses an entity that is not a
+ * living boss.
  */
 export function DeveloperBossPhase(): ReactElement {
   const [bossId, setBossId] = useState('');
