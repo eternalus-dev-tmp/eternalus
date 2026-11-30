@@ -113,7 +113,7 @@ const setUp = () => {
 
 describe("Match roofs: the player's building opens (DEC-143)", () => {
   it('draws both Kings like other units, under an open or a closed Citadel roof (DEC-434)', () => {
-    const { match, renderer } = setUp();
+    const { match, renderer, roofsDrawn } = setUp();
     match.tick();
     match.tick();
     renderer.calls.length = 0;
@@ -126,6 +126,11 @@ describe("Match roofs: the player's building opens (DEC-143)", () => {
       ).length;
     expect(capes('light')).toBe(1);
     expect(capes('dark')).toBe(1);
+    // The player stands in the light Citadel, so its roof is open and the dark one is closed.
+    expect(roofsDrawn('light-stronghold').drawn).toBe(0);
+    const dark = roofsDrawn('dark-stronghold');
+    expect(dark.of).toBeGreaterThan(0);
+    expect(dark.drawn).toBe(dark.of);
   });
   it('cuts away the roof of the building the Legend stands in, and only that one', () => {
     const { match, roofsDrawn } = setUp();

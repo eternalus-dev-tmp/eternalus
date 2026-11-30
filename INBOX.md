@@ -3899,7 +3899,7 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     `MOVE_CASTERS`. A `content/ai/moveCasters.ts` file lists every caster, and `BOSS_MOVES` and
     `loadBossTelegraphTicks` read it.
   - (3) A `SovereignSpawner` next to `LegendSpawner` in `entities/`. `Simulation.ts` grows from
-    791 to about 834 lines (guideline about 300); the King's spawn is setup code, as the roster
+    791 to 841 lines (guideline about 300); the King's spawn is setup code, as the roster
     helpers are (HC-S7).
   - (4) An explicit "has Sovereigns" match flag in place of
     `systems === undefined && duel === undefined`. A test that passes its own systems gets no King
@@ -3912,6 +3912,23 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     The timings stay apart, so you can tune the King on his own.
   - (6) The King's cleave finds targets through the spatial index (`state.space`), not a scan of
     the whole entity store. The cost is small today (two Kings).
+  - (7) Critic 84 items D1 to D5 (2026-11-30). Approve each letter on its own.
+    - (a) One small class keeps the "log one rejected command after the end" rule (HC-S9). Today
+      a flag inside the `Simulation` constructor keeps it. The class could also write one summary
+      line at the end of the run-on ("N commands rejected after the end"). Name:
+      `CommandRejectionLog` in `diagnostics/`. This also helps part (3).
+    - (b) A guard plan finds its home room by one rule. Today two places apply "the plan's home,
+      else its own ID". Fill `GuardPlanDefinition.home` once when the plans load
+      (`loadGuardPlans`), and make the field required.
+    - (c) The extension recipes (`17-extension-recipes.md`) get a numbered recipe "R19. Add an
+      entity family", in the same form as R1 to R7. Today a loose paragraph in 17 §2 says it.
+    - (d) A home with two guard plans pays the camp-clear award once. Today each cleared plan
+      that respawns as a group sends `camp-cleared`, so such a home could pay two times. This
+      cannot happen today: only the Stronghold has two plans, and both respawn guard by guard.
+      Send the plan ID with `camp-cleared`, or send it only when the last plan of the home
+      clears.
+    - (e) One typed test helper replaces the four `as typeof GUARD_PLANS` casts in
+      `SpawnSystem.guards.test.ts`. This is a later tidy PR.
 
 ## Requests for the agent - THESE SESSIONS ARE NO LONGER AROUND; THESE DECISIONS MUST BE MADE BY UPCOMING SESSIONS
 

@@ -77,7 +77,7 @@ family of the King, DEC-71) needs five more lines than an R1 or R4 kind. Add its
 in `core/entities/unitFamilies.ts`. Add a `defaultEntityRegistry.ts` line for each kind. Add a
 `registerFamily` line for its view in `client/game/views/defaultViewRegistry.ts`. Give it a
 controller (R18), with its id in `core/content/ai/controllerIds.ts`. A new kind in a family that
-exists needs none of these lines.
+exists needs only the lines of its own recipe (R1, R3 to R7).
 
 ### R1. Add a Legend class
 

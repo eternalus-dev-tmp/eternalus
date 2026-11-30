@@ -323,13 +323,13 @@ lock the outer zones (`lockedBy`) until they die (`MatchDirector` timeline).
 
 ## 8. Structure destruction effects
 
-| Event                          | Effect (all data in content)                                                                                                                | MVP status |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| any lane structure destroyed   | `enraged` status on enemy minions in that lane (lane gets harder)                                                                           | MVP        |
-| `SpawnerTower` destroyed       | stronghold guard table shrinks; walls lose a bar if it was a shield source                                                                  | MVP        |
-| `BuffTower` destroyed          | its shield bars removed everywhere; team buff and enemy debuff aura end; the fall of the team's last one lets its King take damage (DEC-73) | MVP        |
-| `Gate`/`WallSegment` destroyed | footprint cleared; flow fields rebuilt; minimap terrain dirty                                                                               | MVP        |
-| `Stronghold` destroyed         | the match goes on (DEC-71: only the King's death ends it); its posts are not refilled (DEC-162)                                             | MVP        |
+| Event                          | Effect (all data in content)                                                                                                                                                                      | MVP status |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| any lane structure destroyed   | `enraged` status on enemy minions in that lane (lane gets harder)                                                                                                                                 | MVP        |
+| `SpawnerTower` destroyed       | stronghold guard table shrinks; walls lose a bar if it was a shield source                                                                                                                        | MVP        |
+| `BuffTower` destroyed          | its shield bars removed everywhere; team buff and enemy debuff aura end; the fall of the team's last one lets its King take damage (DEC-73; a damage step reads the living count, not a listener) | MVP        |
+| `Gate`/`WallSegment` destroyed | footprint cleared; flow fields rebuilt; minimap terrain dirty                                                                                                                                     | MVP        |
+| `Stronghold` destroyed         | the match goes on (DEC-71: only the King's death ends it); its posts are not refilled (DEC-162)                                                                                                   | MVP        |
 
 Every effect is a listener on `structure-destroyed` in the owning system; `StructureSystem` never
 calls another system (rule 12).
