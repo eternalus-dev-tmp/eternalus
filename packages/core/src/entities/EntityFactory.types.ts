@@ -34,7 +34,7 @@ export type Placement = {
   readonly team?: Team;
   /** The lane a lane structure stands on (`MapLane.id`). */
   readonly laneId?: string;
-  /** The map feature a structure is built from (`MapFeature.id`). */
+  /** The map feature the entity is built from (`MapFeature.id`); the factory links it (`MapFeatureLink`). */
   readonly mapFeatureId?: string;
   /** A controller for this entity alone, in place of its definition's (a bot Legend). */
   readonly controller?: ControllerSpawn;
@@ -46,9 +46,9 @@ export type Placement = {
   /** The ground a zone covers, as polygons in world units (zones only, `ZoneArea`). */
   readonly area?: readonly Polygon[];
   /**
-   * The Legend spec whose kit, passive and start weapon a Legend equips (`RosterSlot.specId`);
-   * absent = its class's `defaultKit`, `defaultPassiveId` (`passiveOf`, DEC-361) and default
-   * weapon.
+   * The Legend spec whose kit, passive and start weapon a Legend equips (`RosterSlot.specId`); the
+   * Legend keeps it. Absent = it has none: its class's `defaultKit`, `defaultPassiveId`
+   * (`passiveOf`, DEC-361) and default weapon.
    */
   readonly specId?: string;
 };

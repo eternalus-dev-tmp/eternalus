@@ -92,22 +92,6 @@ describe('Structure', () => {
     expect(tower.getComponent(Collider).canShotsFlyOver).toBe(false);
   });
 
-  it('keeps the map feature it was built from, and none without one', () => {
-    const tower = new FakeTower('entity-1', 'fake-buff-tower');
-    const spawned = new FakeTower('entity-2', 'fake-buff-tower');
-
-    tower.spawn({
-      definition: DEFINITION,
-      position: { x: 0, y: 0 },
-      team: 'dark',
-      mapFeatureId: 'dark-buff-tower-lane-2',
-    });
-    spawned.spawn({ definition: DEFINITION, position: { x: 0, y: 0 }, team: 'dark' });
-
-    expect(tower.mapFeatureId).toBe('dark-buff-tower-lane-2');
-    expect(spawned.mapFeatureId).toBeNull();
-  });
-
   it('binds the controller its definition names, with the profile or the controller id, and none without one', () => {
     const turret = new FakeTower('entity-1', 'fake-turret');
     const profiled = new FakeTower('entity-2', 'fake-turret');

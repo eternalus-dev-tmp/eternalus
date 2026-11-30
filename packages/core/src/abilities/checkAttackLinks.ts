@@ -21,17 +21,23 @@ export const checkAttackLinks = (
   ammo: readonly TurretAmmoDefinition[],
   projectiles: readonly ProjectileDefinition[],
 ): void => {
+  // Every list here is an on-hit list: its steps run where a hit lands, so a `hit` shape is valid.
+  const onHitList = { isOnHit: true };
   const problems = [
     ...weapons.flatMap(({ id, attacks }) =>
-      attacks.flatMap(({ onHit }, index) =>
-        registry.checkSteps(`Weapon "${id}" attack ${String(index + 1)} onHit`, onHit ?? []),
+      attacks.flatMap((attack, index) =>
+        registry.checkSteps(
+          `Weapon "${id}" attack ${String(index + 1)} onHit`,
+          attack.onHit ?? [],
+          onHitList,
+        ),
       ),
     ),
     ...ammo.flatMap(({ id, attack }) =>
-      registry.checkSteps(`Turret ammo "${id}" onHit`, attack.onHit ?? []),
+      registry.checkSteps(`Turret ammo "${id}" onHit`, attack.onHit ?? [], onHitList),
     ),
     ...projectiles.flatMap(({ id, litOnHit }) =>
-      registry.checkSteps(`Projectile "${id}" litOnHit`, litOnHit ?? []),
+      registry.checkSteps(`Projectile "${id}" litOnHit`, litOnHit ?? [], onHitList),
     ),
   ];
   if (problems.length > 0) {

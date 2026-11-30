@@ -2,21 +2,25 @@ import type {
   AbilityDisplay,
   EntityId,
   InputIntent,
+  LegendClassId,
   Logger,
   MapDefinition,
   MapFeatureKind,
   MapObject,
   MapPresentation,
+  PlacedSummon,
   Simulation,
   Vec2,
 } from '@eternalus/core';
 
 import type { BridgeEventMap } from '../bridge/events';
+import type { SettingsSliceState } from '../bridge/slices/settingsSlice';
 import type { TypedEventBus } from '../bridge/TypedEventBus';
 import type { Camera } from './engine/Camera';
 import type { Projection } from './engine/input/Projection.types';
 import type { FrameScheduler } from './engine/loop/FrameScheduler.types';
 import type { Renderer } from './engine/render/Renderer';
+import type { LegendSpriteSheet } from './legendSpriteSheets.types';
 import type { PlayerActions } from './PlayerActions';
 
 /**
@@ -87,6 +91,20 @@ export type MatchSimulation = Pick<
  */
 export type DashReach = (origin: Vec2, direction: Vec2, distance: number, radius: number) => number;
 
+/**
+ * Where a body with the outline `corners` (metres, +x along its facing) stands when it is placed
+ * `distance` metres from `origin` along the unit `direction`, and whether it cannot stand there:
+ * the simulation's own rule (`Simulation.summonPreview`, the one a `summon` step refuses a cast
+ * with), so the range overlay draws the outline core placed and shows where a Shield Wall cast is
+ * refused (DEC-382, HC-B43 (7), HC-S15). `null` for the zero direction.
+ */
+export type SummonPreview = (
+  corners: readonly Vec2[],
+  origin: Vec2,
+  direction: Vec2,
+  distance: number,
+) => PlacedSummon | null;
+
 /** How an online Duel differs from a local match for `Match` (ADR 0016 point 1). */
 type RemotePlayer = {
   /** The player's Legend from the server's `match-found`; never `snapshot.match.humanLegendId`. */
@@ -97,7 +115,17 @@ type RemotePlayer = {
 
 /** Everything a `Match` is wired from (architecture 08 §7). */
 export type MatchDeps = {
-  readonly playerSpecId?: string | null;
+  /**
+   * The sprite sheets of the match's Legends by sub-class id, in a local match
+   * (`matchLegendSheets`, called by the match factory; DEC-378 (2)). Each Legend's snapshot names
+   * its sub-class. Left out in an online Duel: every Legend is a disc.
+   */
+  readonly legendSheets?: ReadonlyMap<string, LegendSpriteSheet> | undefined;
+  /**
+   * Each Legend class's sprite width by class id (core content `spriteWidth`, DEC-424;
+   * `legendSpriteWidthsOf`). A Legend whose class has none is a disc.
+   */
+  readonly legendSpriteWidths?: Readonly<Record<LegendClassId, number>> | undefined;
   readonly simulation: MatchSimulation;
   /** Set for an online Duel: replaces the local `PlayerCommands` and the snapshot's human Legend. */
   readonly remote?: RemotePlayer;
@@ -109,6 +137,17 @@ export type MatchDeps = {
   readonly renderer: Renderer;
   readonly camera: Camera;
   readonly input: IntentSource;
+  /**
+   * The player's current settings, read while the match runs: the damage numbers follow "show
+   * every hit" (W5c). `null` (or left out) means the defaults.
+   */
+  readonly settings?: () => Pick<SettingsSliceState, 'hud'> | null;
+  /**
+   * Whether motion is reduced, read each frame: the in-game Reduce motion setting (UE-03) or the
+   * system's `prefers-reduced-motion` (13 §7). The damage numbers then only appear and fade. Off
+   * when left out.
+   */
+  readonly isReducedMotion?: () => boolean;
   /** Whether the developer menu exists in this match (`?dev=1`, 13 §4); off when left out. */
   readonly isDeveloperMenuEnabled?: boolean;
   /** Where client-side problems are reported (e.g. a kind drawn with the default view). */
@@ -123,6 +162,13 @@ export type MatchDeps = {
    * clamp from the server or a client-side copy of the walls.
    */
   readonly dashReach?: DashReach;
+  /**
+   * Where a placed body (a Shield Wall) stands and whether it is refused there: the local
+   * simulation's `summonPreview`. The range overlay draws only this outline, so without it an
+   * outline step draws nothing. Absent online, as `dashReach` is: a Duel draws no range overlay
+   * (`createBrowserDuelMatch` gives it no abilities), so nothing is lost there.
+   */
+  readonly summonPreview?: SummonPreview;
   /** Hears the match crash or end (the request's observer). */
   readonly observer: MatchObserver;
   /** Where the match's `MatchBridge` publishes, and what (architecture 08 §7). */

@@ -5,6 +5,7 @@ import { Combat } from '../components/Combat';
 import { Loadout } from '../components/Loadout';
 import { KNIGHT } from '../content/legends/specs/knight';
 import { LEGEND_SPECS } from '../content/legends/specs/legendSpecCatalogue';
+import { Jump } from '../components/Jump';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { loadWeapons } from '../content/weapons/loadWeapons';
 import type { AuthoredWeaponDefinition } from '../content/weapons/weapons.types';
@@ -26,6 +27,22 @@ const ARMED_WARRIOR = { ...WARRIOR, defaultLoadout: { primaryWeaponId: 'test-tal
 const PLACEMENT = { position: { x: 0, y: 0 }, team: 'light' } as const;
 
 describe('Legend', () => {
+  it('keeps the spec its spawn context names, and null without one (DEC-378 (2))', () => {
+    const knight = new Warrior('entity-1', 'warrior');
+    const plain = new Warrior('entity-2', 'warrior');
+
+    knight.spawn({
+      ...PLACEMENT,
+      definition: ARMED_WARRIOR,
+      weapons: loadWeapons(30),
+      specs: LEGEND_SPECS,
+      specId: 'knight',
+    });
+    plain.spawn({ ...PLACEMENT, definition: ARMED_WARRIOR, weapons: WEAPONS });
+
+    expect([knight.specId, plain.specId]).toEqual(['knight', null]);
+  });
+
   it('builds its Combat from its default weapon', () => {
     const legend = new Warrior('entity-1', 'warrior');
 
@@ -69,6 +86,14 @@ describe('Legend', () => {
     expect(reachOf('sentinel', 'basic')).toBe(6);
     expect(reachOf('magus', 'melee')).toBe(4);
     expect(reachOf('magus', 'basic')).toBe(15);
+  });
+
+  it('can jump, standing on the ground with the key released (DEC-390)', () => {
+    const legend = new Warrior('entity-1', 'warrior');
+
+    legend.spawn({ ...PLACEMENT, definition: WARRIOR, weapons: loadWeapons(30) });
+
+    expect(legend.getComponent(Jump).fields).toEqual([false, null, 0, 0]);
   });
 
   it('throws when it names a weapon but was spawned without a weapon source', () => {

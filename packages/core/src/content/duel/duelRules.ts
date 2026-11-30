@@ -39,6 +39,7 @@ const DUEL_ARENA: DuelArenaRules = {
 const DUEL_PROGRESSION: DuelProgressionRules = {
   legendsStartAtMaxLevel: true, // SCRUM-444
   ultimateStartCharge: 0.5, // TUNE: DEC-380 (1): "starts half-charged"
+  hasMatchXp: false, // DEC-380 (1): no kill, structure, camp, checkpoint or respawn award
 };
 
 /** The online Duel's rules (ADR 0016, DEC-36, FR-115). */

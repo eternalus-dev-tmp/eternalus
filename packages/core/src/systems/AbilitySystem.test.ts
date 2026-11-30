@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { casterState, TEST_KIT } from '../abilities/__fixtures__/casterState';
 import { RecordingEffect } from '../abilities/__fixtures__/RecordingEffect';
+import { RecordingLauncher } from '../abilities/__fixtures__/RecordingLauncher';
+import { RecordingSummoner } from '../abilities/__fixtures__/RecordingSummoner';
 import {
   ABILITIES_WITH_FAKES,
   fakeAbility,
@@ -11,10 +13,12 @@ import { CastValidator } from '../abilities/CastValidator';
 import { createDefaultAbilityRegistry } from '../abilities/defaultAbilityRegistry';
 import { TargetQuery } from '../abilities/TargetQuery';
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import { Abilities } from '../components/Abilities';
 import { Aether } from '../components/Aether';
 import { Health } from '../components/Health';
+import { Jump } from '../components/Jump';
 import { StatusEffects } from '../components/StatusEffects';
 import { Transform } from '../components/Transform';
 import { loadAbilities } from '../content/abilities/loadAbilities';
@@ -52,8 +56,12 @@ const setUp = () => {
   const system = new AbilitySystem(
     registry,
     new CastValidator(registry),
-    new DamagePipeline(),
-    new StatusEffectApplier(STATUSES),
+    {
+      damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
+      statuses: new StatusEffectApplier(STATUSES),
+      launcher: new RecordingLauncher(),
+      summoner: new RecordingSummoner(),
+    },
     new TargetQuery(registry, new AreaHitQuery()),
   );
   const events: string[] = [];
@@ -133,6 +141,24 @@ describe('AbilitySystem', () => {
     expect(log).toEqual([]);
     expect(aether.current).toBe(before);
     expect(caster.getComponent(Abilities).slot('ability-1')?.pendingCast).toBeNull();
+  });
+
+  it('refuses a cast queued on the ground and run in the air as cannot-cast, and spends nothing (DEC-420 (4))', () => {
+    const { caster, log, events, run } = setUp();
+    const aether = caster.getComponent(Aether);
+    const before = aether.current;
+    const slot = caster.getComponent(Abilities).slot('ability-1');
+    slot?.queue(AIM);
+    // Takes off between the command and the cast.
+    caster.getComponent(Jump).takeOff({ x: 0, y: 0 });
+
+    run();
+
+    expect(events).toEqual(['rejected cannot-cast']);
+    expect(log).toEqual([]);
+    expect(aether.current).toBe(before);
+    expect(slot?.cooldownUntilTick).toBe(0);
+    expect(slot?.pendingCast).toBeNull();
   });
 
   it('casts for every caster in id order', () => {
@@ -269,8 +295,12 @@ describe('AbilitySystem', () => {
     const system = new AbilitySystem(
       registry,
       new CastValidator(registry),
-      new DamagePipeline(),
-      new StatusEffectApplier(STATUSES),
+      {
+        damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
+        statuses: new StatusEffectApplier(STATUSES),
+        launcher: new RecordingLauncher(),
+        summoner: new RecordingSummoner(),
+      },
       new TargetQuery(registry, new AreaHitQuery()),
     );
     const run = (): void => {
@@ -303,5 +333,29 @@ describe('AbilitySystem', () => {
     run();
 
     expect(applied).toHaveLength(3); // put on once, not every tick
+  });
+
+  it('puts on a due passive in the air: only casts stop there, not a passive (DEC-420 (4))', () => {
+    const { state, caster } = casterState();
+    const registry = createDefaultAbilityRegistry(loadAbilities(30), 30);
+    const system = new AbilitySystem(
+      registry,
+      new CastValidator(registry),
+      {
+        damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
+        statuses: new StatusEffectApplier(STATUSES),
+        launcher: new RecordingLauncher(),
+        summoner: new RecordingSummoner(),
+      },
+      new TargetQuery(registry, new AreaHitQuery()),
+    );
+    caster.addComponent(new Abilities(TEST_KIT, 'erudition'));
+    caster.getComponent(Jump).takeOff({ x: 0, y: 0 });
+    const applied: string[] = [];
+    state.events.on('status-applied', ({ statusId }) => applied.push(statusId));
+
+    system.update({ state, logger: new NullLogger() });
+
+    expect(applied).toEqual(['erudition']);
   });
 });

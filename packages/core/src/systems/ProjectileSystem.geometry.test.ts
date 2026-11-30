@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { lavaBridge } from '../__fixtures__/lavaBridge';
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { Combat } from '../components/Combat';
 import { Footprint } from '../components/Footprint';
 import { Health } from '../components/Health';
@@ -28,6 +29,7 @@ import type { Team } from '../teams/teams.types';
 import type { Polygon, Vec2 } from '../utils/geometry.types';
 import { CombatSystem } from './CombatSystem';
 import { MovementSystem } from './MovementSystem';
+import { NO_ABILITY_SHOTS } from '../abilities/__fixtures__/noAbilityShots';
 import { createDefaultProjectileImpacts } from './defaultProjectileImpacts';
 import { ProjectileSystem } from './ProjectileSystem';
 import { AreaHitQuery } from '../state/AreaHitQuery';
@@ -109,7 +111,12 @@ const world = (
   const context = { state, logger: new NullLogger() };
   const areas = new AreaHitQuery();
   const projectiles = new ProjectileSystem(
-    createDefaultProjectileImpacts(new DamagePipeline(), null, areas),
+    createDefaultProjectileImpacts(
+      new DamagePipeline(damageStepsWithoutLaneProgress()),
+      null,
+      areas,
+      NO_ABILITY_SHOTS,
+    ),
     areas,
   );
   const movement = new MovementSystem();
@@ -230,7 +237,7 @@ describe('ProjectileSystem on real geometry', () => {
       if (kind === 'projectile') shots += 1;
     });
     const combat = new CombatSystem({
-      damage: new DamagePipeline(),
+      damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
       factory,
       areas: new AreaHitQuery(),
       reach: new ReachQuery(),

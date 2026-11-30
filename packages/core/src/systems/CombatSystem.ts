@@ -22,15 +22,16 @@ import type { System, SystemContext } from './System.types';
  * with a target in reach faces it every tick, after `MovementSystem`, so attacking outranks moving
  * (DEC-192): it faces `ReachQuery.facingPointOf`, a building's outline point nearest it or a
  * unit's centre (DEC-216 (11)), or a building's centre from inside its outline (DEC-220 (1)). A
- * dead or removed target clears. Statuses stop attacks (`cannot-attack`) and scale the cooldown
- * (`attackSpeed`). The attack strategy runs the attacker's statuses' `onHit` steps where the hit
- * lands (`HitEffects`: Fury's knock-back). While the match holds units idle
- * (`state.match.isIdleHeld`, the countdown) no attack lands, no unit turns to its target, and
- * targets are kept for after. An attacker killed earlier in the tick lands nothing. A ranged
- * attack fires a shot (the match's one `EntityFactory` builds it) with no line-of-fire check, for
- * every unit (DEC-317 addendum): a shot into a wall ends there. A bot whose shot a wall would stop
- * drops its target and moves (`BotLeaves`). `ProjectileSystem`, right before this system, flies
- * and lands the shots. Getting into reach is the controller's job (moving), not this system's.
+ * dead or removed target clears. An untargetable one (Veil, DEC-266) is kept but neither faced
+ * nor hit. Statuses stop attacks (`cannot-attack`) and scale the cooldown (`attackSpeed`). The
+ * attack strategy runs the attacker's statuses' `onHit` steps where the hit lands (`HitEffects`:
+ * Fury's knock-back). While the match holds units idle (`state.match.isIdleHeld`, the countdown)
+ * no attack lands, no unit turns to its target, and targets are kept for after. An attacker killed
+ * earlier in the tick lands nothing. A ranged attack fires a shot (the match's one `EntityFactory`
+ * builds it) with no line-of-fire check, for every unit (DEC-317 addendum): a shot into a wall
+ * ends there. A bot whose shot a wall would stop drops its target and moves (`BotLeaves`).
+ * `ProjectileSystem`, right before this system, flies and lands the shots. Getting into reach is
+ * the controller's job (moving), not this system's.
  *
  * A unit with an aim point instead of a target (`attack-aim`, DEC-184) attacks along the line to
  * that point whenever the attack is off cooldown: it faces the point every tick, with no reach
@@ -94,23 +95,26 @@ export class CombatSystem implements System {
         return;
       }
 
-      const target = state.entities.get(combat.targetId);
-      if (target === undefined || target.findComponent(Health)?.isDead !== false) {
+      const targetId = combat.targetId;
+      if (!state.entities.isAlive(targetId)) {
         combat.setTarget(null);
+        return;
+      }
+      if (state.entities.isUntargetable(targetId)) {
         return;
       }
       const statuses = attacker.findComponent(StatusEffects);
       if (statuses?.has('cannot-attack') === true) {
         return;
       }
-      if (!this.reach.isInReach(state.entities, attacker.id, target.id)) {
+      if (!this.reach.isInReach(state.entities, attacker.id, targetId)) {
         return;
       }
       const transform = attacker.getComponent(Transform);
-      if (!this.reach.facingPointOf(state.entities, attacker.id, target.id, this.facePoint)) {
+      if (!this.reach.facingPointOf(state.entities, attacker.id, targetId, this.facePoint)) {
         // `isInReach` above already found the point reach is measured to.
         throw new Error(
-          `Entity "${attacker.id}" has no point to face on its target "${target.id}".`,
+          `Entity "${attacker.id}" has no point to face on its target "${targetId}".`,
         );
       }
       transform.lookAt(this.facePoint);
@@ -119,7 +123,7 @@ export class CombatSystem implements System {
       }
 
       this.land(state, attacker, combat, {
-        targetId: target.id,
+        targetId,
         point: null,
         direction: this.directionTo(transform, this.facePoint),
       });

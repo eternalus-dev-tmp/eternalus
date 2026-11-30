@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import { Collider } from '../components/Collider';
 import { Health } from '../components/Health';
@@ -23,6 +24,8 @@ import { EntityFactory } from '../entities/EntityFactory';
 import { Projectile } from '../entities/Projectile';
 import { createDefaultAbilityRegistry } from '../abilities/defaultAbilityRegistry';
 import { unitsWithWarriorKit } from '../abilities/__fixtures__/casterState';
+import { RecordingLauncher } from '../abilities/__fixtures__/RecordingLauncher';
+import { RecordingSummoner } from '../abilities/__fixtures__/RecordingSummoner';
 import { HitEffects } from '../abilities/HitEffects';
 import { TargetQuery } from '../abilities/TargetQuery';
 import { NullLogger } from '../diagnostics/NullLogger';
@@ -83,12 +86,16 @@ const setUp = (shape: StaticCollisionShape, hits?: StepRunner | null) => {
   const target = factory.create('warrior', 'warrior', { position: { x: 30, y: 0 }, team: 'dark' });
   state.entities.add(archer);
   state.entities.add(target);
-  const damage = new DamagePipeline();
+  const damage = new DamagePipeline(damageStepsWithoutLaneProgress());
   const statuses = new StatusEffectApplier(STATUSES);
   const areas = new AreaHitQuery();
-  const effects = new HitEffects(REGISTRY, damage, statuses, new TargetQuery(REGISTRY, areas));
+  const effects = new HitEffects(
+    REGISTRY,
+    { damage, statuses, launcher: new RecordingLauncher(), summoner: new RecordingSummoner() },
+    new TargetQuery(REGISTRY, areas),
+  );
   const system = new ProjectileSystem(
-    createDefaultProjectileImpacts(damage, effects, areas),
+    createDefaultProjectileImpacts(damage, effects, areas, effects),
     areas,
     hits === undefined ? effects : hits,
   );
@@ -129,7 +136,7 @@ const setUp = (shape: StaticCollisionShape, hits?: StepRunner | null) => {
   );
   const burning = () =>
     target.getComponent(StatusEffects).active.some(({ definition }) => definition.id === 'burn');
-  const status = new StatusEffectSystem(damage, statuses);
+  const status = new StatusEffectSystem(state, damage, statuses);
   return { state, archer, target, system, status, context, fire, damaged, burning };
 };
 

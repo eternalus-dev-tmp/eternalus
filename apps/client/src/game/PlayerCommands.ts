@@ -2,6 +2,7 @@ import {
   type AttackMode,
   type EntityId,
   type EntitySnapshot,
+  findGemAt,
   findMapObjectAt,
   findUnitAt,
   type MapObject,
@@ -21,15 +22,16 @@ type TargetSnapshot = Pick<Snapshot, 'entities' | 'mapObjects'>;
 
 /**
  * Turns the player's intent into commands for the player's Legend, once a tick (`Match.tick`):
- * `move` or `stop` only when the movement axes change, and `attack-aim` with the cursor's world
- * point whenever the held attack button's point or mode changes, and one `attack-aim` with a null
- * point on release (DEC-184: a click attacks wherever it aims, whether or not a target is under
- * the cursor; core's `CombatSystem` picks what is hit). A press the canvas gestures own is no
- * held attack (`setPointerClaimed`; 06 §10, attack and roof input arbitration): with the
- * developer explorer shown that is every press, and a plain click attacks once on its release
- * instead (`MatchViewControls.clickAt`, DEC-150). It only turns input into commands (ability keys
- * go through `AbilityCasts`, which also says when aiming has taken the main button from the
- * attack): `apply` tells `Match` whether the player moves, and `Match` tells the camera
+ * `move` or `stop` only when the movement axes change, `jump` only when the jump key's held state
+ * changes (DEC-390: core jumps again on each landing while it is held), and `attack-aim` with the
+ * cursor's world point whenever the held attack button's point or mode changes, and one
+ * `attack-aim` with a null point on release (DEC-184: a click attacks wherever it aims, whether or
+ * not a target is under the cursor; core's `CombatSystem` picks what is hit). A press the canvas
+ * gestures own is no held attack (`setPointerClaimed`; 06 §10, attack and roof input arbitration):
+ * with the developer explorer shown that is every press, and a plain click attacks once on its
+ * release instead (`MatchViewControls.clickAt`, DEC-150). It only turns input into commands
+ * (ability keys go through `AbilityCasts`, which also says when aiming has taken the main button
+ * from the attack): `apply` tells `Match` whether the player moves, and `Match` tells the camera
  * (DEC-151).
  */
 export class PlayerCommands implements PlayerActions {
@@ -40,6 +42,9 @@ export class PlayerCommands implements PlayerActions {
 
   /** The attack mode of `lastAim`'s command: a change of mode queues a new command. */
   private attackMode: AttackMode = 'basic';
+
+  /** The held state the last `jump` sent; `false` for a Legend back from a respawn. */
+  private wasJumpHeld = false;
 
   /** Whether the Legend was in the last snapshot: a Legend back from a respawn returns stopped. */
   private wasPlayerPresent = false;
@@ -74,15 +79,20 @@ export class PlayerCommands implements PlayerActions {
    * Reads this tick's intent and queues its commands for the Legend `actorId`. `snapshot` is the
    * latest one: a Legend that is back in it after a respawn sends the held input again (DEC-295).
    *
+   * @param snapshot - The latest snapshot: a Legend back in it after a respawn gets the held input
+   *   again.
    * @returns Whether the player's movement input is non-zero this tick.
    */
   public apply(actorId: EntityId, snapshot: TargetSnapshot): boolean {
-    const { move, isAttacking, isMeleeAttacking, aim, triggered } = this.input.read(this.camera);
+    const { move, isAttacking, isMeleeAttacking, isJumping, aim, triggered } = this.input.read(
+      this.camera,
+    );
     const isPlayerPresent = snapshot.entities.some((entity) => entity.id === actorId);
     if (isPlayerPresent && !this.wasPlayerPresent) {
       // A Legend back from a respawn has no movement and no aim: send the held input again.
       this.lastMove = { x: 0, y: 0 };
       this.lastAim = null;
+      this.wasJumpHeld = false;
     }
     this.wasPlayerPresent = isPlayerPresent;
     const isHeld = isAttacking === true && !this.isPointerClaimed;
@@ -91,6 +101,7 @@ export class PlayerCommands implements PlayerActions {
     // The melee key wins over the click; only the click can be consumed by an aiming cast.
     const isAttackHeld = isMeleeHeld || (isHeld && !isConsumed);
     this.applyAttack(actorId, isAttackHeld ? aim : null, isMeleeHeld ? 'melee' : 'basic');
+    this.applyJump(actorId, isJumping === true);
     const isMoving = move.x !== 0 || move.y !== 0;
     if (move.x === this.lastMove.x && move.y === this.lastMove.y) {
       return isMoving;
@@ -124,11 +135,14 @@ export class PlayerCommands implements PlayerActions {
 
   /**
    * The developer explorer's click on a map object (DEC-150): queues one `attack-target` for the
-   * Legend `actorId` on the living map object under `point`; open ground or a destroyed object
-   * queues nothing.
+   * Legend `actorId` on the Cathedral gem under `point`, else on the living map object there (the
+   * gem is drawn on top of the building, DEC-292); open ground or a destroyed object queues
+   * nothing.
    */
   public attackObjectAt(actorId: EntityId, point: Vec2, snapshot: TargetSnapshot): void {
-    const targetId = findMapObjectAt(this.mapObjects, snapshot.mapObjects ?? [], point);
+    const targetId =
+      findGemAt(snapshot.entities, point) ??
+      findMapObjectAt(this.mapObjects, snapshot.mapObjects ?? [], point);
     if (targetId !== null) {
       this.simulation.enqueueCommand({ type: 'attack-target', actorId, targetId });
     }
@@ -155,6 +169,14 @@ export class PlayerCommands implements PlayerActions {
     }
     this.lastAim = aim;
     this.attackMode = mode;
+  }
+
+  /** Queues `jump` when the held state of the jump key changes (DEC-390). */
+  private applyJump(actorId: EntityId, isHeld: boolean): void {
+    if (isHeld !== this.wasJumpHeld) {
+      this.simulation.enqueueCommand({ type: 'jump', actorId, isHeld });
+      this.wasJumpHeld = isHeld;
+    }
   }
 
   private readonly visualRadiusFor = (entity: EntitySnapshot): number =>

@@ -1,8 +1,13 @@
 import { Aether } from '../components/Aether';
+import { Aura } from '../components/Aura';
 import { Capturable } from '../components/Capturable';
 import { CathedralGemState } from '../components/CathedralGemState';
 import { Combat } from '../components/Combat';
+import { CombatHitbox } from '../components/CombatHitbox';
+import { Footprint } from '../components/Footprint';
 import { Health } from '../components/Health';
+import { Jump } from '../components/Jump';
+import { MapFeatureLink } from '../components/MapFeatureLink';
 import { MapObjectBody } from '../components/MapObjectBody';
 import { Progression } from '../components/Progression';
 import { ProjectileFlight } from '../components/ProjectileFlight';
@@ -14,14 +19,17 @@ import { ZoneArea } from '../components/ZoneArea';
 import type { ContentCatalogue } from '../content/ContentCatalogue';
 import type { LevelCurveDefinition } from '../content/progression/progression.types';
 import type { Entity } from '../entities/Entity';
+import { Legend } from '../entities/Legend';
 import { Structure } from '../entities/structures/Structure';
 import { distance } from '../utils/geometry';
+import { outlineBoxOf } from './outlineBoxOf';
 import type { EntitySnapshot, ProjectileSnapshot, StatusSnapshot } from './Snapshot.types';
 
 /**
  * Projects one entity into its `EntitySnapshot` (architecture 03 §5): one group per component,
- * `null` when the entity has no such component (DEC-17); `mapObjectId` and `mapFeatureId` are
- * left out instead. A new component group is added here, never in `GameState` (DEC-232).
+ * `null` when the entity has no such component (DEC-17); `mapObjectId`, `mapFeatureId`, `specId`,
+ * `combatHitbox`, `isHidden` and `outline` are left out instead. A new component group is added
+ * here, never in `GameState` (DEC-232).
  */
 export class EntitySnapshotter {
   /**
@@ -39,10 +47,17 @@ export class EntitySnapshotter {
   /** The entity as plain, structured-clone-safe data. */
   public snapshotOf(entity: Entity): EntitySnapshot {
     const transform = entity.findComponent(Transform);
+    const hitbox = entity.findComponent(CombatHitbox);
     const health = entity.findComponent(Health);
+    const jump = entity.findComponent(Jump);
     const progression = entity.findComponent(Progression);
     const aether = entity.findComponent(Aether);
     const capture = entity.findComponent(Capturable);
+    const aura = entity.findComponent(Aura);
+    const auraBox = aura === undefined ? undefined : outlineBoxOf(entity);
+    const link = entity.findComponent(MapFeatureLink);
+    // A structure's outline comes from its map object, which the map draws.
+    const outline = entity instanceof Structure ? undefined : entity.findComponent(Footprint);
     const gem = entity.findComponent(CathedralGemState);
     return {
       id: entity.id,
@@ -52,8 +67,14 @@ export class EntitySnapshotter {
       ...(entity.findComponent(MapObjectBody) === undefined
         ? {}
         : { mapObjectId: entity.getComponent(MapObjectBody).object.id }),
-      ...(entity instanceof Structure &&
-        entity.mapFeatureId !== null && { mapFeatureId: entity.mapFeatureId }),
+      ...(link !== undefined && { mapFeatureId: link.featureId }),
+      ...(entity instanceof Legend && entity.specId !== null && { specId: entity.specId }),
+      ...(hitbox !== undefined &&
+        transform !== undefined && {
+          combatHitbox: hitbox.polygonAt(transform.position, transform.facing),
+        }),
+      ...(entity.findComponent(StatusEffects)?.has('hidden') === true && { isHidden: true }),
+      ...(outline !== undefined && { outline: outline.polygons }),
       team: entity.findComponent(TeamMembership)?.team ?? null,
       transform:
         transform === undefined
@@ -64,6 +85,7 @@ export class EntitySnapshotter {
               radius: transform.radius,
               facing: { x: transform.facing.x, y: transform.facing.y },
             },
+      elevation: jump === undefined ? null : { height: jump.height },
       health: health === undefined ? null : { current: health.current, max: health.max },
       progression:
         progression === undefined
@@ -87,6 +109,10 @@ export class EntitySnapshotter {
             },
       statuses: this.statusesOf(entity.findComponent(StatusEffects)),
       projectile: this.projectileOf(entity, transform),
+      aura:
+        aura === undefined || auraBox === undefined
+          ? null
+          : { radius: aura.definition.radius, box: auraBox },
       gem:
         gem === undefined
           ? null
@@ -129,7 +155,10 @@ export class EntitySnapshotter {
     };
   }
 
-  /** The active statuses as plain data; one shared empty list for none, so most allocate none. */
+  /**
+   * The active statuses as plain data, less a broken one (it stopped counting at the hit, DEC-267);
+   * one shared empty list for none, so most allocate none.
+   */
   private statusesOf(statuses: StatusEffects | undefined): readonly StatusSnapshot[] | null {
     const { tick } = this;
     if (statuses === undefined) {
@@ -138,11 +167,13 @@ export class EntitySnapshotter {
     const { active } = statuses;
     return active.length === 0
       ? NO_STATUSES
-      : active.map(({ definition, periodAnchorTick, expiresTick }) => ({
-          id: definition.id,
-          ticksActive: tick - periodAnchorTick,
-          ticksLeft: expiresTick === null ? null : expiresTick - tick,
-        }));
+      : active
+          .filter(({ isBroken }) => !isBroken)
+          .map(({ definition, periodAnchorTick, expiresTick }) => ({
+            id: definition.id,
+            ticksActive: tick - periodAnchorTick,
+            ticksLeft: expiresTick === null ? null : expiresTick - tick,
+          }));
   }
 }
 

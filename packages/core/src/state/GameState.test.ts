@@ -12,6 +12,7 @@ import type { MapDefinition } from '../content/maps/maps.types';
 import type { LevelCurveDefinition } from '../content/progression/progression.types';
 import { Entity } from '../entities/Entity';
 import type { Team } from '../teams/teams.types';
+import type { Vec2 } from '../utils/geometry.types';
 import { SeededRandom } from '../utils/SeededRandom';
 import { TWO_LANE_MAP } from './__fixtures__/twoLaneMap';
 import { matchWorldOf } from './__fixtures__/matchWorld';
@@ -162,12 +163,14 @@ describe('GameState', () => {
           team: 'light',
           transform: { x: 3, y: 4, radius: 0.5, facing: INITIAL_FACING },
           health: { current: 100, max: 100 },
+          elevation: null,
           progression: null,
           aether: null,
           area: null,
           capture: null,
           statuses: null,
           projectile: null,
+          aura: null,
           gem: null,
           swing: null,
         },
@@ -179,12 +182,14 @@ describe('GameState', () => {
           team: null,
           transform: null,
           health: null,
+          elevation: null,
           progression: null,
           aether: null,
           area: null,
           capture: null,
           statuses: null,
           projectile: null,
+          aura: null,
           gem: null,
           swing: null,
         },
@@ -275,7 +280,14 @@ describe('GameState', () => {
 
   // Moved from `MatchWorld.test.ts`: the port sits beside `space` and `paths` (critic r2 BTD-B).
   it('keeps the collision rule it was given beside its other indexes, and none without one', () => {
-    const collisions = { reach: () => 1, shotReach: () => 1, lightsShot: () => false };
+    const collisions = {
+      reach: () => 1,
+      shotReach: () => 1,
+      lightsShot: () => false,
+      pushOut: (at: Vec2) => at,
+      hasRoom: () => true,
+      hitsWall: () => false,
+    };
 
     const state = new GameState(createDefaultGameConfig(), 1, null, { collisions });
 

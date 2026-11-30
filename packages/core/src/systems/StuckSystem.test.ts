@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ChaseWatch } from '../components/ChaseWatch';
+import { StatusEffects } from '../components/StatusEffects';
 import { Transform } from '../components/Transform';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { HORDE_STEERING } from '../content/ai/hordeSteering';
 import { loadStuckDetection } from '../content/ai/loadStuckDetection';
 import { STUCK_DETECTION } from '../content/ai/stuckDetection';
 import { loadDefaultContent } from '../content/loadDefaultContent';
+import { loadStatusEffects } from '../content/status-effects/loadStatusEffects';
 import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
 import { EntityFactory } from '../entities/EntityFactory';
 import { BLOCKED_LANE_MAP } from '../map/__fixtures__/blockedLaneMap';
@@ -166,6 +168,18 @@ describe('StuckSystem', () => {
     expect(chase.chaser.hasComponent(ChaseWatch)).toBe(false);
   });
 
+  it('drops its watch while the target is untargetable (Veil, DEC-266)', () => {
+    const chase = riftChase(() => [new StuckSystem(RULE, new ReachQuery())]);
+    chase.run(1);
+    expect(chase.chaser.hasComponent(ChaseWatch)).toBe(true);
+
+    const veil = loadStatusEffects(config.tickRate, 2).get('invisible');
+    chase.target.getComponent(StatusEffects).apply(veil, null, chase.state.tick);
+    chase.run(1);
+
+    expect(chase.chaser.hasComponent(ChaseWatch)).toBe(false);
+  });
+
   it('judges the chase of a new target by the gap to it, not to the old detour waypoint', () => {
     const chase = riftChase(() => []);
     const system = new StuckSystem(RULE, new ReachQuery());
@@ -196,6 +210,74 @@ describe('StuckSystem', () => {
 
     // Closing in is progress: it never counts as stuck, so it plans nothing.
     expect(plans).not.toHaveBeenCalled();
+  });
+
+  it('plans a detour again at once when the map changes, so a unit turns as soon as a wall opens (owner, DEC-392)', () => {
+    const chase = riftChase(() => []);
+    const grid = chase.state.world?.grid;
+    if (grid === undefined) throw new Error('The rift chase has no nav grid.');
+    // A wall across the open lane between the chaser (moved to (12, 20)) and its target (moved to
+    // (40, 20)), west of the rift. It blocks nav rows y 10..30, so the 2.5 m grid keeps four open
+    // rows above it and four below it (a footprint blocks every cell it overlaps).
+    const wall = [
+      { x: 24, y: 10 },
+      { x: 28, y: 10 },
+      { x: 28, y: 30 },
+      { x: 24, y: 30 },
+    ];
+    grid.stampFootprint(wall);
+    chase.chaser.getComponent(Transform).moveBy({ x: -28, y: 0 });
+    chase.target.getComponent(Transform).moveBy({ x: -40, y: 0 });
+    const system = new StuckSystem(RULE, new ReachQuery());
+    const window = STUCK_DETECTION.windowSeconds * config.tickRate;
+    const tick = () => {
+      system.update({ state: chase.state, logger });
+      chase.state.advanceTick();
+    };
+    // It stands still in front of the wall: stuck, so it detours round it.
+    for (let step = 0; step <= window; step += 1) tick();
+    const watch = chase.chaser.getComponent(ChaseWatch);
+    expect(watch.waypoint).not.toBeNull();
+    // Nothing changed: it keeps its detour.
+    tick();
+    expect(watch.waypoint).not.toBeNull();
+
+    grid.clearFootprint(wall);
+    tick();
+
+    // The wall is open: the next plan finds the straight line clear, so it chases straight now.
+    expect(watch.waypoint).toBeNull();
+  });
+
+  it('sends a stuck unit in a pocket the nav grid closed round it out of the pocket first (DEC-436)', () => {
+    const chase = riftChase(() => []);
+    const grid = chase.state.world?.grid;
+    if (grid === undefined) throw new Error('The rift chase has no nav grid.');
+    // Four thin walls round the chaser at (40, 20), x 36..44 and y 16..24. The grid blocks every
+    // cell a wall touches, so the 2 x 2 cells inside are a pocket with no way out on the grid.
+    const walls = [
+      [36, 16, 36.5, 24],
+      [43.5, 16, 44, 24],
+      [36, 16, 44, 16.5],
+      [36, 23.5, 44, 24],
+    ].map(([left = 0, top = 0, right = 0, bottom = 0]) => [
+      { x: left, y: top },
+      { x: right, y: top },
+      { x: right, y: bottom },
+      { x: left, y: bottom },
+    ]);
+    for (const wall of walls) grid.stampFootprint(wall);
+    const system = new StuckSystem(RULE, new ReachQuery());
+    const window = STUCK_DETECTION.windowSeconds * config.tickRate;
+    // It stands still in the pocket: stuck once the window has passed.
+    for (let step = 0; step <= window; step += 1) {
+      system.update({ state: chase.state, logger });
+      chase.state.advanceTick();
+    }
+
+    const way = chase.chaser.getComponent(ChaseWatch).waypoint;
+    // The nearest open cell outside the walls, on the target's side: (46.25, 21.25).
+    expect(way).toEqual({ x: 46.25, y: 21.25 });
   });
 
   it('is deterministic: the same chase hashes the same at every second, detours included', () => {

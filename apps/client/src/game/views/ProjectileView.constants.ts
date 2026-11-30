@@ -28,10 +28,12 @@ export const PROJECTILE_STREAK_WIDTH = 2;
  * `ProjectileView.test.ts` checks the keys against core's projectile ids
  * (`DisplayContent.projectileIds`, ADR 0023), and `ProjectileView` throws on an id not listed.
  */
-// TUNE: placeholder looks (DEC-306, DEC-341 (4)): a bolt fizzles into a mist, the arrow drops, the turret bolts lodge, the orb bursts
+// TUNE: placeholder looks (DEC-306, DEC-341 (4)): a bolt fizzles into a mist, the arrow drops, the turret bolts lodge, the orb bursts. Hamstring's
+// blade drops too: proposed, the arrow's look (DEC-306)
 export const PROJECTILE_ENDING_LOOKS: Readonly<Record<string, ProjectileEndingLook>> = {
   'magus-bolt': 'fizzle',
   arrow: 'drop',
+  'hamstring-blade': 'drop',
   'turret-bolt': 'lodge',
   'turret-heavy-bolt': 'lodge',
   'tower-orb': 'burst',

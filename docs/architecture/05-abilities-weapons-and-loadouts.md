@@ -4,7 +4,7 @@ description: How abilities, ultimates, artifacts, weapons, status effects, loado
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, abilities, weapons, artifacts, loadout, progression, status-effects, combat]
 paths:
   [
@@ -16,6 +16,7 @@ paths:
     'packages/core/src/content/progression/**',
     'packages/core/src/components/Progression.ts',
     'packages/core/src/systems/ProgressionSystem.ts',
+    'packages/core/src/systems/TeamKillAwards*',
   ]
 related:
   [
@@ -165,13 +166,15 @@ and the `DamagePipeline`, never each other and never a system (rule 12). The cat
 | `dash`       | `DashEffect`                 | Moves the caster along `aim` with swept collision; collects units on the path                           | `distance`, `durationTicks`, `teleport?`, `onPath`, `onEnd`         | MVP (Blade Runner, Fury dash, Meteor Fall)   |
 | `knockback`  | `KnockbackEffect`            | `Movement.push` from the centre, less for heavier targets, summed per tick; `knockup` adds `knockup`    | `distance`, `knockup?`, `shape` (DEC-208; ADR 0026 decision 4)      | MVP (Slam, Shockwave, Nova)                  |
 | `zone`       | `ZoneEffect`                 | Spawns an `EffectZone` (`Zone` family, kind `effect-zone`) with a lifetime; children `onEnter`/`onTick` | `shape`, `lifetimeSeconds`, `everyTicks`, `follow?`, `grow?`        | MVP (Death Ray, Nova, flame trail)           |
-| `projectile` | `ProjectileEffect`           | Spawns a `Projectile` (not pooled, DEC-309); children `onHit`; `pierce` or burst                        | `speed`, `radius`, `range`, `pierce?`, `onHit`                      | MVP (weapons; Hamstring proposed)            |
+| `projectile` | `ProjectileEffect`           | Spawns a `Projectile` (not pooled, DEC-309); children `onHit`; `pierce` or burst                        | `projectileId` (speed, width, range; DEC-343), `pierce?`, `onHit`   | MVP (weapons; Hamstring proposed)            |
 | `summon`     | `SummonEffect`               | Spawns entities from a definition, owned by the caster, with an expiry (`RemovalCause` `'despawned'`)   | `definitionId`, `count`, `lifetimeSeconds`, `controllerId?`         | MVP-if-time (Soul Orb; Shield Wall proposed) |
 | `reveal`     | `RevealEffect`               | Grants allied `Vision` over an area or marks targets                                                    | `shape`, `durationSeconds`, `markStatusId?`                         | post-MVP (Eagle Eye; `Vision` beyond MVP)    |
 | `revive`     | `ReviveEffect`               | Returns an intact allied corpse to play at a health fraction                                            | `healthFraction`, `corpseMaxAgeSeconds`, `reviveLockoutSeconds`     | MVP (Magus default action)                   |
 
 Shapes and filters are shared types: `EffectShape` is `self`, `circle { radius }`,
-`cone { radius, cosHalfAngle }`, `line { length, width }` or `path` (the dash capsule);
+`cone { reach, arcDegrees }` (a reach past the caster's body edge and an arc in degrees, the
+words of the weapon sweeps; DEC-382, `INBOX.md` HC-B43 (4)), `line { length, width }` or `path`
+(the dash capsule);
 `TargetFilter` is `{ team: 'allies' | 'enemies' | 'all'; includeSelf?; facing?: 'toward-caster';
 families? }`. Cones and "facing" are dot products on unit vectors, so they are deterministic across
 browsers. Every spec may carry `delaySeconds` (converted to `delayTicks`), which is what turns a
@@ -447,9 +450,10 @@ ability.
 2. `CommandApplySystem` → `applyCommand`: the actor is alive and owns the slot; the
    `CastValidator` that `Simulation` injects into the handler (ADR 0026 decision 2) checks that
    the ability is built, then cooldown, aether or charge, `casting`, the `cannot-cast` flag on
-   `StatusEffects` and the countdown hold (DEC-88), targeting range and every restriction in
-   order. Failure emits `command-rejected { command, reason }` (the HUD greys the slot with the
-   reason); success sets `pendingCast`.
+   `StatusEffects`, the countdown hold (DEC-88) and the caster not in the air (DEC-420 (4); a
+   basic attack does not pass here), targeting range and every restriction in order. Failure
+   emits `command-rejected { command, reason }` (the HUD greys the slot with the reason);
+   success sets `pendingCast`.
 3. `AbilitySystem` (after `AiSystem`, before `MovementSystem`) walks Legends in id order: for each
    `pendingCast` it checks the cast again with the same `CastValidator` (a cast that now fails
    emits `command-rejected` and spends nothing; ADR 0026 decision 2), spends aether or zeroes
@@ -503,6 +507,7 @@ export type StatusEffectDefinition = {
     readonly effects: readonly AbilityEffectSpec[];
   } | null; // bleed, burn
   readonly onExpire: readonly AbilityEffectSpec[]; // e.g. apply 'control-immune' after a stun
+  readonly endsOnHit?: boolean; // ends when its holder hits or is hit (Veil, DEC-327); absent = no
   readonly appliesTo: 'units' | 'structures' | 'all';
 };
 
@@ -528,7 +533,26 @@ dead and immune targets and emits `status-applied`. `StatusEffectSystem` walks `
 components in id order: it fires `periodic` effects through the registry, expires instances
 (`status-expired`) and runs `onExpire`. `StatusEffects` recomputes its cached modifier table
 (`StatusEffects.multiplier('moveSpeed')`) whenever its list changes (DEC-41), so `MovementSystem`,
-`DamagePipeline` and `AbilityRuntime` each read one number. Mode semantics and the full id table
+`DamagePipeline` and `AbilityRuntime` each read one number.
+
+A status with `endsOnHit` (Veil) ends when its holder hits or is hit: the act of hitting ends it,
+not the damage (DEC-327). A hit is a `damage-applied` that names the holder as target or
+attacker, except a periodic status tick (`source.kind: 'status'`), or a `status-applied` of a
+`debuff` from another entity, on the one struck and on the one credited. So a bleed that was on
+before Veil keeps ticking and the Veil stays. Build readings, not the owner's words (DEC-327): a
+buff from another entity (an ally's aura) and a status from the holder itself do not end it
+(Veil is itself a status its holder applies); a debuff from no one ends it on the one struck, as
+damage with no attacker does. A hit that touches an enemy ends it also when the hit does nothing
+(DEC-343, HC-Q79): a hit that the damage pipeline blocks to 0 (an unbreakable structure), and a
+debuff the target refuses (hard control on a `control-immune` target). Lane A's attack rework
+builds this, because it decides contact in one place (§18 states what is built today).
+`StatusEffectSystem` holds this one end rule
+(DEC-267): a hit marks the status as broken, and the system's next pass removes it
+(`status-expired`, no `onExpire`). A broken status stops at the hit: `StatusEffects` recomputes
+without it (no flags, no modifiers), it neither ticks nor runs out, and the snapshot leaves it
+out. A status that has already run out when the hit lands ends by expiry, once.
+
+Mode semantics and the full id table
 (bleed, burn, concussion, blind, stun, knockup, crushed, marked, enraged, ascended, invisible,
 sundered, slowed, rooted, taunted, pulled, staggered, control-immune, eternal, hallowed,
 emboldened, hexed) are in
@@ -557,8 +581,8 @@ MS-16, `balancing.md`), applied by `VeterancySystem`.
 `periodic.effects` are `StatusTickSpec`s shaped like `AbilityEffectSpec`, run by `StatusTickEffect`
 strategies (`combat/defaultStatusTickEffects.ts`, `DamageStatusTick`) until the `AbilityRegistry`
 lands; their damage goes through the match's one `DamagePipeline` with `kind: 'status'`, crediting
-the applier. Readers: `MovementSystem` (`moveSpeed`, `cannot-move`), `CombatSystem`
-(`cannot-attack`; `attackSpeed`, fixed when a hit lands), `StatusModifierStep` (`damageDealt`, `damageTaken`); `CastValidator` (`cannot-cast` and the `aetherCost` stat, §18). Whether the applier's `remove` / `expire` (and so `status-expired`) are covered by
+the applier. Readers: `MovementSystem` (`moveSpeed`, `acceleration`, `cannot-move`), `CombatSystem`
+(`cannot-attack`; `attackSpeed`, fixed when a hit lands), `StatusModifierStep` (`damageDealt`, `damageTaken`); `CastValidator` (`cannot-cast` and the `aetherCost` stat, §18); `BodySizeSystem` (`size`, the body's radius, §18 "Berserk"). Whether the applier's `remove` / `expire` (and so `status-expired`) are covered by
 DEC-41 is still open. `blind` has no hard miss (DEC-42): its aim wobble and the client vignette are
 follow-ups. `StatusStacksWithinMaxInvariant` runs every tick. `polarity`, `controlClass` and
 `onExpire` (`apply-status` specs, run by the applier's `expire` on time-out only, credited to the
@@ -570,6 +594,8 @@ that re-applies a stun before it ends can hold a target until it stops.
 Not built yet: `controlResistance` (bosses, Eternal), `appliesTo` (the component is the gate), the `duration`,
 `independent` and `permanent` modes, and a max-health stat (the FR-029 aura). `StatusEffectSystem`
 runs before movement. Fury adds two optional status fields, `onHit` and `grants` (§18, "Fury").
+Veil adds a third, `endsOnHit` (above), and the readers of `untargetable` and `hidden` (§18,
+"Veil").
 
 ## 9. Combat pipeline (`combat/`)
 
@@ -596,8 +622,12 @@ export class DamagePipeline {
 The order is fixed and every multiplier is data: attacker statuses (`imbue`, `enraged`, the minion
 strength-by-distance curve), target statuses (`sundered`, `marked`, `hexed`), the target's
 `damageMultipliers` keyed by the attacker's `damageClass`
-([07 §4](07-structures-obstacles-and-destructibles.md#4-gates)), `Collider.isUnbreakable`
-(rejects), then `Health.applyDamage`. `DeathResolver` turns an overflow into `entity-died {
+([07 §4](07-structures-obstacles-and-destructibles.md#4-gates)), a big boss's body-part bonus
+(DEC-381: a hit that came from the zone behind it, `backZoneDegrees` wide and centred on the side
+its art shows its back; or a shot whose line of flight, carried on from where it struck, crosses
+its head outline; only the larger when both hold; a hit from no side, such as a status tick,
+gets neither), `Collider.isUnbreakable` (rejects), then `Health.applyDamage`.
+`DeathResolver` turns an overflow into `entity-died {
 entityId, killer: DamageSource }` and records the cause for `DeathSystem` (rule B). A death by
 attacker-less damage that credits a killer (the Cathedral gem's statuses, DEC-346) names the
 victim's last enemy damager inside the assist window as the attacker, keeping the gem's source kind
@@ -607,21 +637,40 @@ That is why every ability, weapon, status tick and gate fire names a `DamageSour
 effective against Sentinels" and "reduces protections (stacks)" are modifiers, never branches in `CombatSystem`.
 
 **Implementation status (sprint 2.2, PR #34).** `DamagePipeline.apply(state, targetId, amount,
-source)` is built. `DamagePipeline` is the only caller of `Health.applyDamage`: through `apply`,
-and through `collapse`, a fall that no step changes (a building's contents, a wall turret on its
-fallen pylon, DEC-388). Each modifier above is a
+source, path?)` is built. `DamagePipeline` is the only caller of `Health.applyDamage`:
+through `apply`, through `kill(state, targetId, source)` and through `collapse`, a fall that no step
+changes (a building's contents, a wall turret on its fallen pylon, DEC-388). `kill` deals the target's
+whole health, shields included, past every step, with the same events and kill credit as a lethal
+`apply`; the gem eruption's blast uses it, so no modifier lets a unit in the zone live (DEC-371 "BOSS
+guards" C). Each modifier above is a
 `DamageStep` (`adjust(hit, state) → amount`, 0 blocks) and **the order is the list in
 `combat/defaultDamageSteps.ts`**; shields-then-base stays inside `Health`. The steps today are
 `BreakabilityStep` (first: an unbreakable wall or gate rejects the hit before any multiplier,
 which gives the same result as §9's late check; 07 §3), `FriendlyFireStep` (no damage between same-team entities; awaiting the owner's sign-off in
-`INBOX.md`), `StatusModifierStep` (`damageDealt` / `damageTaken`; 05 §8), `MinionStrengthStep`
+`INBOX.md`), `BasicAttackLevelStep` (a Legend's `weapon` hit × its `Progression.potency` at its
+class's `basicAttackPerLevel`, or at the lower `basicAttackPerLevelOnStructures` when the target
+is a structure, §13, DEC-380 (2), DEC-405; an ability hit is scaled at cast instead, so it
+is not scaled twice), `StatusModifierStep` (`damageDealt` / `damageTaken`; 05 §8), `MinionStrengthStep`
 (the minion strength-by-distance curve, its base-stat point moved toward the enemy for each lane
 tower the enemy has lost there, DISC-24; [18](18-minion-system.md) MS-16; `createDefaultDamageSteps(progressOf)`
-injects the lane flow fields' progress, gate to gate by path cost, DEC-280, see 18's status note) and
+injects the lane progress, the flow fields' path cost gate to gate (DEC-280), else the lane polyline
+(DEC-384); see 18's status note),
 `BossMinionDamageStep` (a boss takes only its share of a lane minion's hit, balancing.md; the
-shares are `BOSS_MINION_DAMAGE_TAKEN` in `content/mobs/minionModifiers.ts`). Interim differences:
-no `DamageType` yet (nothing reads it; it joins `DamageHit` and
-`apply` with the first resistance); the pipeline itself emits `entity-died` with the killer, so
+shares are `BOSS_MINION_DAMAGE_TAKEN` in `content/mobs/minionModifiers.ts`),
+`InteriorAttackStep` (an attacker standing inside a building deals
+`INTERIOR_ATTACK_DAMAGE_MULTIPLIER` to that building: the Stronghold's and the Cathedral's
+`'wall'` objects, and every hit on a lane tower from its court, the ground inside the fort's wall
+band, so not from a doorway; DEC-247 (2), DEC-288, DEC-315, DEC-324;
+[07](07-structures-obstacles-and-destructibles.md)) and
+`BodyPartBonusStep` (DEC-381: the back-hit and head-shot bonuses on a unit with a `CombatHitbox`;
+the multipliers are `BODY_PART_BONUS` in `content/mobs/bodyPartBonus.ts`). `DamageHit` and
+`apply` carry an optional `HitPath`: `origin`, where the hit came from, and `impactPoint`, where a
+shot struck. A melee hit's origin is its attacker's position (`MeleeAttackStrategy`). A status
+tick and the map collapse pass no path, so they get no bonus; `kill` (the gem's eruption) runs no
+step at all. No projectile deals damage yet, so only tests reach the head-shot bonus today; when
+ranged attacks land, the projectile hit passes where it started and where it struck (`INBOX.md`).
+Interim differences: no `DamageType` yet (nothing reads it; it joins `DamageHit` and `apply` with
+the first resistance); the pipeline itself emits `entity-died` with the killer, so
 `DeathResolver` is not a separate class yet. The gem's kill credit is `KillCredit`, which the
 pipeline asks on each landed hit (it keeps the `LastEnemyHit` component) and before
 `entity-died`. `BossMinionDamageStep` stands in for the target's
@@ -632,7 +681,8 @@ the step keys its own table by boss id and finds a lane minion by horde membersh
 `no-death-without-killer` (15) flags a death without one.
 `DefaultSystemPipeline` builds the match's one `DamagePipeline` and injects it into every system
 that deals damage. `CombatSystem` (after movement, before death) runs each unit's `Combat` target
-through its `AttackStrategy` (melee only) when in reach (edge to edge) and off cooldown;
+through its `AttackStrategy` (melee only) when in reach (edge to edge; a big boss's edge is its
+drawn body outline, and its chase holds once a target is in that reach, DEC-421) and off cooldown;
 `attack-target` sets the target and rejects allies, itself and dead targets (`invalid-target`) and
 units with no attack (`cannot-attack`).
 
@@ -1028,6 +1078,7 @@ export type LevelScalingDefinition = {
   readonly healthPerLevel: number;
   readonly aetherPerLevel: number;
   readonly basicAttackPerLevel: number;
+  readonly basicAttackPerLevelOnStructures: number; // DEC-405, DEC-422: weapon and ability hits on structures
 }; // TUNE
 ```
 
@@ -1040,7 +1091,9 @@ HC-B7), and, in a mode with a start share, `entity-spawned`. It defers the award
 `Recommendation:` balancing.md), emits `level-up { entityId, level }`, raises the `Health` base
 max and `Abilities.maxAether` by the class's `LevelScalingDefinition`, and pays the ultimate
 meter from the `UltimateChargeDefinition` record (§6). Ability potency is read at cast time (`CastContext.potency`), so
-`AbilitySystem` needs no listener. A match mode can start every Legend at its curve's cap
+`AbilitySystem` needs no listener. An ability hit on a structure grows at the class's
+`basicAttackPerLevelOnStructures`, or at its own rate when that is lower, the same middle rate
+as a weapon hit (DEC-422, DEC-405). A match mode can start every Legend at its curve's cap
 and with a share of its ultimate meter (`ProgressionContent.duel`, the Duel's one
 `DUEL_RULES.progression` slice, so a new Duel progression rule is one more field there):
 `ProgressionSystem` raises each Legend as it spawns, with the same per-level raises, and announces
@@ -1189,6 +1242,11 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
 
 ## 18. Implementation status
 
+- **BuffTower aura statuses (`feat/map-work-forts-towers`, DEC-315 (4), 2026-11-21).**
+  `tower-aura-buff` and `tower-aura-debuff` are ordinary statuses
+  (`content/status-effects/towerAuraBuff.ts`, `towerAuraDebuff.ts` hold their modifiers and
+  duration), applied and ended through the match's one applier by `StructureAuraSystem`
+  (07 §13). `StatusModifierStep` reads them like any other status, so no damage step was added.
 - **Progression (PR #31, SCRUM-426).** Legends install `Aether` (own component, O1) and
   `Progression` (`xp`, `level`, `curveId`). Level curves are a catalogue
   (`content/progression/levelCurveCatalogue.ts`), shape-checked at load (`loadLevelCurves`) and
@@ -1202,21 +1260,37 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
   Legend on the destroying team; a Legend waiting to respawn is paid as it returns, DEC-186). Team-kill XP is
   built for the capture point boss and the corner boss (DEC-237): a mob in `XP_SOURCES.teamKills` pays every Legend of
   its killer's playable team, not the killer alone, and each Legend gets at most the XP that lifts
-  it `maxLevels` levels (`Progression.xpToReach`); `level-matches-xp` checks that the killer is on
+  it `maxLevels` levels (`Progression.xpToReach`); a reward of `levels`
+  instead lifts each Legend that many levels from where it stands inside its level, up to the cap,
+  whatever the XP (`Progression.xpToAdvance`, DEC-371 E8a), and its `lastHitterLevels` goes to the
+  last hitter in all: the killing Legend, or its team's Legend whose hit landed last
+  (`LastLegendHits`, kept by `KillCredit`, DEC-416) (the Greater Boss: 2.5 and 5, DEC-371 E8b);
+  `level-matches-xp` checks that the killer is on
   the recipient's team (`cause: 'team-kill'`). Destroyer-only structure XP is built for the wall
   turret (DEC-341): a structure in `XP_SOURCES.destroyerOnly` pays its XP only to the Legend that
   lands the killing hit, and its `structure-destroyed` pays no team-wide structure XP. A
   non-Legend killer pays no one. It listens to `entity-died` itself, not 12's
   `xp-granted` reward path. Camp XP is built: `camp-cleared` pays the camp's entry in
-  `XP_SOURCES.campCleared`, keyed by camp definition id (forest camps only; a corner camp's boss
-  pays `teamKills` instead) (`cause: 'camp-cleared'`), one tick after the last mob's kill XP, and
+  `XP_SOURCES.campCleared`, keyed by camp definition id (the forest camps and the corner camp; a
+  corner camp's boss also pays `teamKills`, DEC-393) (`cause: 'camp-cleared'`), one tick after the last mob's kill XP, and
   is owed like a kill when its Legend waits to respawn; `level-matches-xp` checks that the camp is
   a guard home with none of its own posts holding a guard (checkpoint-defender posts on the same
   home do not count). The bonus goes only to the Legend that killed the camp's last mob, and to
-  nobody when a minion or turret lands that hit (DEC-375). Not built yet:
-  assists, the Eternal's flat 5 levels (DEC-237)
-  (their systems do not exist), basic-attack and ability potency per level and `upgradeIds`.
-  Numbers are
+  nobody when a minion or turret lands that hit (DEC-375). The corner boss's capped XP and the
+  corner camp's bonus together lift a Legend `maxLevels` levels at most; the bonus is paid uncapped,
+  so the content values keep this true and `xpSources.test.ts` guards it (DEC-423). Checkpoint XP
+  is built (`CheckpointAwards`, 07 §7). Basic-attack potency is built (DEC-380 (2)):
+  `Progression.potency` and `BasicAttackLevelStep` (§9) multiply a Legend's weapon hit by
+  `1 + basicAttackPerLevel × (level − 1)`, read when the hit lands; a hit on a structure uses the
+  lower `basicAttackPerLevelOnStructures` (DEC-405). While walls, turrets, gates, forts and the
+  palace are map objects (07 §13), the step also counts a map object whose kind is in
+  `STRUCTURE_MAP_OBJECT_KINDS` (`content/maps/`) as a structure. A match mode can turn match XP
+  off (`ProgressionContent.hasMatchXp: false`, a Duel's rule, DEC-380 (1)): `ProgressionSystem`
+  then listens for no award (a cleared camp's and a checkpoint set's included), and the max-level
+  start still applies. Not built yet: the minion-kill share radius (balancing.md "XP sources"),
+  assists (their systems do not exist) and `upgradeIds`. Ability potency per level
+  is built at cast (`CastContext.potency`) and the structure rate for ability hits by DEC-422; the
+  ultimate charge rules are built (§6). Numbers are
   `TUNE`; the curve and the Legend kill and structure XP follow DEC-190 (not final; the
   soak metric can change them) and live in `content/progression/`.
 - **Ranged attacks and projectiles (`feat/ranged-attacks`, 2026-11-20; DEC-300).** See the
@@ -1244,6 +1318,14 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
   `DeathSystem` rather than subscribing to `entity-died`: `entity-died` fires while the victim is
   still in the store, but the later pass also keeps any XP the Legend earns later in the same tick.
   The momentum-scaling timer (claudiodh, DEC-80) replaces the fixed delay.
+- **Duel start at max level (`feat/duel-legend-max-level`, SCRUM-444).** In a Duel only,
+  `Simulation` sets `ProgressionContent.legendsStartAtMaxLevel` from `DUEL_RULES`. Then
+  `ProgressionSystem` raises each Legend to its curve's cap when it spawns (`entity-spawned`), with
+  each level's health and aether raises. Only Legends are raised. The start is no award, so it
+  emits no `xp-gained` and no `level-up` (`INBOX.md`, the DEC-36 item, question (1)).
+  The raise is made in the listener, which is an exception to 03 §4 (a listener defers a state
+  change to its system's pass): the roster spawns in the `Simulation` constructor, before any
+  pass, so a deferred raise would show level-1 Legends for the first tick. The owner signed off
 - **HUD (`feat/hud-and-character-select`, 2026-10-24).** The client's `MatchBridge` joins the
   player's `EntitySnapshot` groups and the slots of core's `Snapshot.player` (since
   `feat/ability-framework`, the bullet below) into `PlayerHudSnapshot` (`bridge/hud.types.ts`), as
@@ -1312,12 +1394,13 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
     §14's one class and one line; the aim overlay's rows come from its `describe`
     (`AbilityRegistry.describe`, bound into core's `loadDisplayContent`). `CastAbilityHandler` checks
     with `CastValidator`, and `AbilitySystem` checks again (ADR 0026 decision 2). A cast is refused
-    with `cannot-cast` while the match holds units idle (the countdown, DEC-88). `casting` means
-    another cast of the same Legend waits this tick; a directional cast aimed at the caster is
-    `no-target`. Due ticks are built (the delayed steps bullet below); `castTicks`, channels and
-    `EffectZone`s are not. A dash's path and its hits are resolved when its step fires, and its
-    `onEnd` steps run then at the path's end while the caster is still on the way (ADR 0026
-    decision 4).
+    with `cannot-cast` while the match holds units idle (the countdown, DEC-88) and while the caster
+    is in the air (a Legend attacks in the air but casts no ability there, DEC-420 (4); a passive is
+    not a cast). `casting` means another cast of the same Legend waits this tick; a directional
+    cast aimed at the caster is `no-target`. Due ticks are built (the delayed steps bullet below);
+    `castTicks`, channels and `EffectZone`s are not. A dash's path and its hits are resolved when
+    its step fires, and its `onEnd` steps run then at the path's end while the caster is still on
+    the way (ADR 0026 decision 4).
   - **Slots, aether and the ultimate.** `components/Abilities` holds seven
     `AbilitySlotRuntime`s in bar order (`slot(slot)`, `slots`, `hasPendingCast`); a runtime has
     no `varietyId`, no `reset` and no cast rule. `Aether` stays its own component and keeps its
@@ -1328,7 +1411,12 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
   - **Motion and statuses.** Dashes and knock-backs are forced motion (`Movement.push`; ADR 0026
     decision 4); a knock-back's base mass and travel time are in
     `content/abilities/knockback.ts`, and `loadKnockback` converts the travel time to ticks at load
-    (03 §8, DEC-241). Every knock-back target gets `staggered` (cannot cast);
+    (03 §8, DEC-241). A target whose knock-back a wall stops short (a map object, a wall, a
+    placed wall or a structure; not the map's edge) takes the knock-back's `impactDamage`,
+    once per push, credited to the caster, through the `DamagePipeline` (DEC-382, `INBOX.md`
+    HC-B43 (6); the test is `CollisionQuery.hitsWall`, [10](10-physics.md)). A unit that the
+    push-out of a new Shield Wall cannot free takes the same damage (the Shield Wall bullet
+    below). Every knock-back target gets `staggered` (cannot cast);
     `knockup` (shown as "Airborne") stops moving, attacking and casting. An airborne target can
     still be pushed: DEC-208's stacking is kept over `more-abilities.md` §7's "cannot be pushed
     further" (`INBOX.md` HC-Q53). The 0.2 s landing stagger and `control-immune` wait for status
@@ -1416,8 +1504,9 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
   first one built. `content/abilities/fury.ts` (targeting `self`, one `buff` step) puts the status
   `content/status-effects/fury.ts` on the caster: 8 s, `refresh`, `attackSpeed` × 3 and
   `damageDealt` × 1.5, a 1 m knock-back on each basic hit, and the dash
-  `content/abilities/furyDash.ts` on Space while it lasts (numbers `TUNE`, `balancing.md`). After
-  a death it stays on the withdrawn Legend until `LegendReset` removes it before the return
+  `content/abilities/furyDash.ts` on Q while it lasts (Space always jumps, DEC-420 (7); numbers
+  `TUNE`, `balancing.md`). After a death it stays on the withdrawn Legend until `LegendReset`
+  removes it before the return
   (FR-051; INBOX HC-B52 (3) plans to end it at death, with its event); at a Duel round reset
   `DuelRoundSystem` ends each status through the match's `StatusEffectApplier`. Where the code differs from §3, §6, §8 and §15
   (better-than-design items the owner signed off, DEC-283 (4)):
@@ -1436,8 +1525,8 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
     to the struck body. The shape `hit` (`abilities/shapes/HitShape`) holds the struck body only
     and pushes away from the attacker, so Fury's knock-back is `KnockbackEffect` unchanged (mass
     rule, `staggered`). A weapon's `onHit` (§10) can run through `HitEffects` too.
-  - **Status-granted slot.** An eighth slot, `granted` (Space), comes last in bar order, and
-    `granted` is a slot kind. `StatusEffectApplier` fills the slot with the status's `grants`
+  - **Status-granted slot.** An eighth slot, `granted` (Q, DEC-420 (7)), comes last in bar order,
+    and `granted` is a slot kind. `StatusEffectApplier` fills the slot with the status's `grants`
     ability on `apply`. On `remove` and `expire`, when the slot holds that status's ability, it
     gives the slot the ability of the last remaining active status that grants one, or empties it.
     On `expire`, when an ended status's `onExpire` lands a status that grants an ability, that
@@ -1457,10 +1546,10 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
     checks at boot, where `DefaultSystemPipeline` loads the statuses, that each `grants` names an
     ability of slot kind `granted` and that each `onHit` step passes the registry's step check
     (`AbilityRegistry.checkSteps`).
-  - **Wind-up (DEC-283 (5); readings in `INBOX.md` HC-Q66).** Space first puts `content/status-effects/furyWindup.ts`
+  - **Wind-up (DEC-283 (5); readings in `INBOX.md` HC-Q66).** The press (Q) first puts `content/status-effects/furyWindup.ts`
     (`fury-windup`, 0.3 s, `cannot-move` only, no control class) on the Vanguard with a `buff`
     step, and the `dash` step waits `delaySeconds: 0.3`, so the Vanguard stands still 0.3 s, then
-    dashes the 3 m in 0.3 s (0.6 s from Space to the end of the dash). The way is fixed at the
+    dashes the 3 m in 0.3 s (0.6 s from the press to the end of the dash). The way is fixed at the
     press (the targeting's aim at the cast); the Vanguard can still attack and cast during the
     wind-up, and a push still moves it, so the dash starts from where it then stands. Fury ending
     during the wind-up does not cancel the dash (the delayed steps bullet above), and the 1 s
@@ -1492,6 +1581,109 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
     client checks neither the slot nor the targeting kind. The HUD shows a prompt (key and name)
     while the slot holds an ability (DEC-283 (7)). A bot may cast a filled `granted` slot
     (`pickReadySlot`).
+- **Veil (`feat/vanguard-veil-hamstring`, 2026-11-20; DEC-266, DEC-267, DEC-327).** Veil targets
+  `self` and casts the `buff` effect with the status `invisible`
+  (`content/status-effects/invisible.ts`), which sets the flags `untargetable` and `hidden`.
+  The owner answered its build items in DEC-327 (`INBOX.md` HC-B19: (1) replaced by the end
+  rule of §8, (2) to (5) signed off); §8, 03 §5, 08 §8 and 11 §3 now state them. The owner
+  expects that playtests may change the end rule. Build details:
+  - **Ends on a hit.** The status field `endsOnHit` and its rule are in §8.
+    `StatusEffectSystem` listens to `damage-applied` and `status-applied` and marks each such
+    status of the one struck and of the one credited as broken (`StatusEffects.breakOnHit`); the
+    end of its pass removes them (`StatusEffectApplier.removeBroken`). The listeners only mark,
+    because a hit can land inside a loop over the holder's statuses (an `onHit` step). The
+    removal and `status-expired` come in the same tick's pass for a hit from a system that runs
+    before it (`AbilitySystem`) and in the next tick's pass for a hit from a later system
+    (combat). The polarity of an applied status comes from its definition
+    (`StatusEffectApplier.polarityOf`, the applier the system already holds), so the event and
+    the constructor stay as they were. Casting does not end it.
+  - **Not built yet: a hit that does nothing (DEC-343, HC-Q79).** Today such a hit sends no
+    event, so Veil stays. Since lane A's PR 2 (#159), three places drop a hit on a body that takes
+    no damage before any event: rule 2 of `AreaHitQuery.find`, `MeleeAttackStrategy.attack` and
+    `ProjectileSystem`. A refused debuff sends no `status-applied`. Lane A's attack rework sends
+    one contact event from each place, and `StatusEffectSystem` listens to it.
+  - **Untargetable.** `EntityStore.isTargetable(id)` (alive and not `isUntargetable`) is the one
+    rule for every picker: perception's hostile queries, the leashed mobs (`LeashBehaviour`),
+    `attack-target` (`invalid-target`) and the bot memory (`BotLeaves`). The systems that act on a
+    held target (`CombatSystem`, `PathingSystem`, `StuckSystem`) keep an untargetable one
+    (`EntityStore.isUntargetable`) but neither hit nor chase it. An AI controller drops it when it
+    next decides (a leashed mob or a bot with a `stop`). The human player attacks by aim
+    (`attack-aim`, DEC-319 (5), (6)) and holds no target (DEC-327, HC-Q75): an aimed sweep or
+    shot that touches a Veiled unit hits it and ends Veil, and a miss leaves the unit hidden. The
+    developer explorer's click lock (`attack-target`, DEC-150) is kept and resumes after Veil. An
+    area still hits the holder.
+  - **Hidden.** `EntitySnapshot.isHidden` is present, `true`, while a status sets `hidden`. The
+    client's `Viewer` (the player's Legend and team, kept after the player dies) decides how each
+    entity shows (`visibilityOf`: shown, faded or hidden), injected into `EntityLayer` as
+    `healthBarOf` is: a hidden unit of the viewer's team draws faded (body, status cues, health bar
+    and minimap dot, `Renderer.withOpacity`), every other hidden unit not at all, also while the
+    player's team is not known yet; with no player (sim mode) every hidden unit draws faded.
+    `HealthBarVisibility` reads the same `Viewer`. `findUnitAt` skips hidden units, so a click does
+    not pick one. The aim-point test of a walk-on outline (`AreaHitQuery`, DEC-322 (1)) skips them
+    too, so an aim at the floor under a hidden unit names the floor. Every seat gets the same
+    snapshot (`Simulation.snapshot`); a per-seat filter waits for plan W10 / ADR 0016 point 1.
+  - **Not built.** HC-B19 (6), one `EntityStore` query for "the held target, while targetable",
+    got no answer; `CombatSystem`, `PathingSystem` and `StuckSystem` each keep their own check.
+- **Hamstring (`feat/vanguard-hamstring`, 2026-11-22; DEC-268, DEC-269).** Hamstring is the
+  Warrior's `ability-3` (`content/abilities/hamstring.ts`): `directional`, with one `projectile`
+  step that throws the `hamstring-blade` projectile (`content/projectiles/hamstringBlade.ts`).
+  Where the code differs from §3 and §10:
+  - **A shot step names its projectile (DEC-343, HC-B26 (1)).** The `projectile` spec is
+    `{ projectileId, onHit }`. The flight (speed, width, range) is the `ProjectileDefinition` by
+    id, as for a weapon's shot (DEC-314 (5)). The owner signed off this change, and §3 now states
+    it. `pierce` and burst are not built: no ability needs them yet. `ProjectileEffect.validate`
+    checks the id; `describe` gives the range as `distance` and the width as a `path`, so the aim
+    overlay draws the line the shot flies. The overlay stops the line where a dash of the caster's
+    size stops (`dashReach`), so in a gap narrower than the caster but wider than the blade the
+    line stops short where the blade flies on.
+  - **Launch.** `abilities/` may not import `entities/` ([02](02-code-structure.md) §2), so the
+    step launches through a port, `ShotLauncher` (`state/ShotLauncher.types.ts`, on
+    `CastContext.launcher`), which `entities/ProjectileLauncher` satisfies: the match's one
+    `EntityFactory` builds the projectile at the caster, it gets its `ProjectilePayload`, is
+    steered along the cast's direction, added and announced (`entity-spawned`).
+    `DefaultSystemPipeline` builds one launcher for `AbilitySystem` and `HitEffects`. The shot is
+    fired at no unit, so `ProjectileSystem` lands it on the first enemy body it touches before a
+    wall and passes allies (DEC-269). A walk-on outline (the enemy Stronghold's palace, a gate)
+    takes only a shot aimed at it (DEC-314 (6), DEC-322 (1)): the shot's `targetId` is the walk-on
+    outline the cast's aim point is on (`AreaHitQuery.aimedBodyOf`), and nothing else. A weapon's
+    shot names its locked target first. That target wins a near tie (DEC-317 (8)). The blade does
+    not read the cast's `aim.targetId`. So when a bot casts the blade at an enemy unit, that unit
+    does not win a near tie. One rule for both comes with the one shot launcher, which lane B
+    builds with lane A after #148 merges (DEC-343, HC-B26 (2)). A blade aimed at the palace floor
+    from outside hits the Stronghold; one aimed past it flies over. A "wall" in DEC-269 is one with
+    no body (terrain, the map edge). A breakable enemy `wall` segment is a map object with a body:
+    the blade strikes it and it takes 80 × 0.3, as for a house. `AbilitySystem` runs before the
+    flight, so the shot moves, and can land, in its cast tick; the one tick of flight before a
+    landing (DEC-314 (1)) holds for the shots `CombatSystem` fires.
+  - **Landing.** The payload's impact is
+    `{ kind: 'ability', abilityId, slot, onHit, scaling, casterLevel }`. The cast puts the
+    ability's `scaling` and the caster's level in it (`CastContext` carries both), so the steps
+    grow by the level of the cast, also when the owner levels up, dies or leaves the match while
+    the shot flies. `StateHasher` hashes the shot's `casterLevel`, as it hashes a cast in progress.
+    `AbilityImpact` (`abilities/AbilityImpact.ts`, one more line in
+    `createDefaultProjectileImpacts`) runs the `onHit` steps as one cast on the struck body
+    through `HitEffects.runSteps`, which `afterHit` also uses for a status's steps. The cast is
+    placed from the contact point to the body's position and credited to the shot's owner under
+    the ability. No `projectile-hit` event (DEC-314).
+  - **`hit` holds the struck body by its id.** `ShapePlacement` gets `targetId`, the struck body,
+    which `HitEffects.runSteps` sets. `AreaShape.overlaps` gets the body (`ShapeBody`: id,
+    position, radius) in place of a point and a radius, and `overlapsPolygon` also gets the map
+    object's id. The `hit` shape holds the one body whose id is `targetId`: a unit, or a map object
+    whatever its footprints, so the 80 × 0.3 of DEC-269 lands on a house or a fort. Another body
+    on the same point is not hit, for Hamstring and for Fury.
+  - **No slow (DEC-199, HC-B26 (3)).** The default kit's Hamstring is the "Serrated" variety of
+    `more-abilities.md` §2 (DEC-199): damage and bleed and no slow, as DEC-269 names. The base
+    ability of the game design (06, DEC-11) also slows. The content has no `slowed` status, so
+    Hamstring does not slow.
+  - **Bleed stacks.** A `debuff` step's `stacks` (§3) applies the status that many times to each
+    target; `bleed` gains a stack each time, so Hamstring's 2 stacks bleed twice as fast as one
+    (`content/status-effects/bleed.ts`).
+  - **Veil.** The blade hits a Veiled enemy on its line, as an area does (a reading of DEC-266 and DEC-327):
+    `ProjectileSystem` and `TargetQuery` do not read `untargetable`. Its hit ends Veil on the
+    thrower and on the one struck (DEC-327). A scenario test pins both.
+  - **Bots and client.** A Warrior bot may now cast Hamstring at the enemy it fights
+    (`pickReadySlot` aims at the enemy's position). The client draws the blade as a shot that
+    drops at its range (`PROJECTILE_ENDING_LOOKS`).
 - **Weapon Swap (`feat/zealot-weapon-swap`, PR 9, 2026-11-22; DEC-303).** The first artifact
   (§11) and the first second weapon (§12) are built for the Zealot only.
   - **Content.** `content/artifacts/weaponSwap.ts` (`weapon-swap`, class `warrior`, slot kind
@@ -1579,6 +1771,163 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
     `scaled(field, value)` (§13). `CastFacts` carries `potency` and `stretch`: `AbilitySystem`
     reads the caster's `abilityPotency` and `abilityDuration` on each tick that steps of the cast
     fire, not once per cast, so the steps that fire on one tick share them.
+- **Berserk (`feat/sentinel-kit`, lane B PR 6, 2026-11-23; DEC-199).** Berserk is the Sentinel's
+  ultimate (`content/abilities/berserk.ts`): targeting `self` and one `buff` step, as Fury. The
+  status `content/status-effects/berserk.ts` lasts 12 s (`refresh`) and has four modifiers:
+  `damageDealt` × 1.5, `damageTaken` × 0.7, `moveSpeed` × 1.2 and `size` × 1.3 (`TUNE`,
+  `balancing.md`). A fifth modifier, `acceleration`, makes the Sentinel speed up faster
+  too, so Berserk helps from a stop (DEC-382 (R5 B)). Where the code adds to §8:
+  - **`acceleration` stat.** `StatusStat` has a seventh member, `acceleration`. `MovementSystem`
+    passes `multiplier('acceleration')` to `Movement.advance`, which scales the speed-up toward a
+    heading by it. The slow-down without a heading keeps the unit's own `acceleration`.
+  - **`size` stat.** `StatusStat` has a sixth member, `size`, which scales the body's radius.
+    `Transform.radius` is the built radius times a scale, and `Transform.resize` is the one way to
+    change the scale. `systems/BodySizeSystem` runs after `StatusEffectSystem` and before
+    `MovementSystem`. Each tick it scales every body with `StatusEffects` to
+    `multiplier('size')`, so a size starts and ends in the tick its status does, whatever ends the
+    status (time-out, a Duel reset). Every reader sees the one radius: reach (`ReachQuery`, the
+    sweep), areas, shots, clicks (`findUnitAt`), collision, the hash and the snapshot, so the
+    client draws the larger body. A moving body that grows is pushed out of the walls it then
+    overlaps. Where the push leaves it in a wall (a gap narrower than the grown body), it keeps
+    its size until it has room ([10](10-physics.md) §12, DEC-365). `ascended` (× 1.25) and
+    `eternal` (× 1.5) can use the same stat.
+  - **No room, no cast (DEC-382, `INBOX.md` HC-Q113).** Berserk cannot be cast where the grown
+    body has no room. `BuffEffect.casterBlockedBy` refuses the cast with a new reason, `no-room`
+    (a reason the §6 sketch does not list). It asks the caster's `StatusEffects` for the `size`
+    the caster would have with the status the step applies (`multiplierWith`, the one fold of the
+    status modifiers), so the 1.3 is not copied and two `size` modifiers combine as they do on the
+    body (`add`s sum, `mul`s multiply). Its room test is `BodySizeSystem`'s
+    (`state/placeWithRoom`: the push-out, then `hasRoom`), so a Sentinel beside one wall can still
+    cast. A refused cast spends nothing, so the meter stays full; the cast works once the
+    Sentinel stands where it has room. The player snapshot shows the reason, and the HUD shows
+    "Not enough space" above the ultimate slot ([13](13-game-interface.md) §10).
+    `BodySizeSystem`'s rule stays as the safety net for a body that grows in another way (a wall
+    placed later in the tick of the cast, a later size status).
+- **Shield Wall (`feat/sentinel-wall`, 2026-11-23; DEC-330 (7), DEC-307, DEC-382 (R4 A)).** Shield
+  Wall is the Sentinel's `ability-3` (`content/abilities/shieldWall.ts`): `directional`, with one
+  `summon` step that places the `shield-wall-barrier` obstacle (`content/obstacles/`). Where the
+  code differs from §3:
+  - **The `summon` spec.** `{ definitionId, distance, maxActive }`: the body stands `distance`
+    metres from the caster's centre along the cast's direction, facing that way, and a caster holds
+    at most `maxActive` bodies of the definition. A new one first removes the caster's oldest as
+    `despawned`; a body that leaves the world for any cause, or breaks, frees its place (DEC-330
+    (7)). Each body carries its caster in the `Summoned` component (DEC-382, HC-B43 (3) B), which
+    the summoner adds before the body joins the match and `StateHasher` hashes. The step counts
+    the caster's standing bodies of the definition from the store, oldest first in store order,
+    and skips a dead one (HC-B43 (9) B); no separate list exists. §3's `count`,
+    `lifetimeSeconds` and `controllerId` are not built: no ability needs them yet (the wall is
+    permanent until broken, DEC-330 (7)). The body stays when its caster dies or leaves.
+  - **Placing.** `abilities/` may not import `entities/` (02 §2), so the step places through a
+    port, `Summoner` (`state/Summoner.types.ts`, on `CastContext.summoner`), which
+    `entities/EntitySummoner` satisfies with the match's one `EntityFactory`, as `ShotLauncher`
+    does for shots. `ObstacleDefinition.footprint` (07 §9) is the outline in metres with +x along
+    the facing; `Obstacle` turns it to the spawn's facing and installs it as a solid `Footprint`,
+    so reach, area hits and shots find the wall by its outline (`EntityStore.outlineOf`). The
+    wall has no team, so every attack of either team damages it, as a tree or a rock
+    (`structureMultiplier` applies).
+  - **Blocking.** The summoner makes a solid outline a wall through `GameState.walls`
+    (`PlacedWalls`, 10 §12): the static collision index, the nav grid and the lane fields. It
+    pushes every unit the outline covers out of the walls by the match's one push-out rule
+    (`CollisionQuery.pushOut`, which `BodySizeSystem` also uses; DEC-363), so no unit starts a
+    move inside a wall, with one exception. A push never moves a unit into a map object or
+    another wall (DEC-364, DEC-365), and it does not search for free ground. So a unit can stay
+    partly inside the new wall; it can walk out (10 §12, `INBOX.md` HC-S14). Such a unit is
+    pinned: something solid stopped the push (a map object, a wall, a structure or the map's
+    edge), so it still has no room where the push ends (`CollisionQuery.hasRoom`). `summon`
+    returns the pinned units (`SummonResult.pinnedIds`), and the step deals each one the
+    knock-back's `impactDamage` once, credited to the caster under the cast's id, through the
+    `DamagePipeline`, so friendly fire and the status multipliers apply (DEC-382, `INBOX.md`
+    HC-B43 (6)).
+  - **A step's aim check.** An effect may have `aimBlockedBy` (optional on `AbilityEffect`);
+    `CastValidator` asks every step of the ability after the targeting, so a refused cast spends
+    nothing. An effect may also have `casterBlockedBy`, a check without the aim (Berserk's
+    `no-room`, the Berserk bullet above). `CastValidator` asks it first, also in `slotBlockedBy`,
+    so the player snapshot shows its reason. The summon refuses (`no-target`) a wall whose outline would overlap a wall (terrain,
+    a blocking map object, another placed wall, the caster's oldest wall included) or reach past
+    the map's edge. A delayed step is checked at the cast.
+  - **Aim overlay.** `describe` gives one display step with the display-only shape `outline`
+    (`PlacedOutline` in `content/loadDisplayContent.ts`: the outline's corners and its
+    distance). Core places the outline; the client only draws it (DEC-382, HC-B43 (7) B,
+    `INBOX.md` HC-S15). The client asks `Simulation.summonPreview` (the
+    `MatchDeps.summonPreview` port). It runs `summonPreview` in `abilities/summonPlacement.ts`.
+    That function returns a `PlacedSummon`: the outline, with its middle `distance` ahead of the
+    caster and turned to face the aim, and whether the cast is refused there. It returns `null`
+    for the zero direction. `aimBlockedBy` refuses the cast with the same function, so the
+    preview and the cast use one rule. `AimTargeting` copies the result into the step. The
+    painter (`aimShapePainters.ts`) draws exactly that outline, red where it is refused, and
+    draws nothing for `null`. The client keeps no copy of the turning rule. The preview asks
+    from where the Legend is drawn, as a dash's reach does. The cast is checked from the
+    simulation's position on the next tick. So near a wall, while the Legend moves, the colour can
+    be wrong by up to one tick of movement (a dash's reach has the same limit). A Duel draws no
+    range overlay, so it has no port.
+  - **Not built.** DEC-307's stop of a charging Sentinel comes with PR 8; the wall blocks walking
+    and dashes like a map wall. `NoMapObjectOverlapInvariant` does not check placed walls
+    (`INBOX.md` HC-S14, scheduled with PR 8).
+  - **Client.** The snapshot carries a placed body's outline (`EntitySnapshot.outline`, left out
+    for every other entity). `DefaultEntityView` draws it, registered on purpose for the
+    `obstacle` family (`defaultViewRegistry.ts`), so a wall logs no "No view for kind" warning:
+    the outline filled in the team colour (neutral) with a dark edge, in place of the disc.
+- **Rip & Tear and Fear (`feat/sentinel-rip`, 2026-11-23; DEC-203, DEC-204, DEC-206, DEC-207;
+  DEC-382 (R1 A, R2 A, R3 D, R6 A)).** Rip & Tear is the Sentinel's `ability-2`
+  (`content/abilities/ripAndTear.ts`), `directional` (the fan needs a direction, so an aim on the
+  caster is refused, as for a dash). Its steps, in order: 180 damage to the enemies in the fan
+  under 30% health, 90 to those at or above it, an execute at or below 10%, a 1.5 m knock-back of
+  those under 30%, one bleed stack, then `feared` on the enemies in the circle of the fan's range.
+  DEC-382 holds the owner's answers to the cards "PR6 R1" to "PR6 R3" and "PR6 R6" (2026-11-26).
+  Its ability potency grows per level by its `scaling.amount.perLevel` (DEC-380 (2)).
+  Where the code differs from §3 and §8:
+  - **`cone` (§3).** `{ kind: 'cone', reach, arcDegrees }` (`abilities/shapes/ConeShape.ts`): a fan
+    from the caster along the cast's aim, `reach` metres past the caster's body edge (as a melee
+    sweep's reach, DEC-319), `arcDegrees` above 0 and at most 180, on the sweep's sector geometry
+    (`utils/sector.ts`). At 360 it is the whole circle of that reach: DEC-206 (2)'s circle "with the
+    fan's range as its radius", which needs no direction. `ShapePlacement` gets `direction` and
+    `casterRadius`; `CastInstance` adds both to every placement. A push moves away from the caster.
+  - **Health conditions and `execute` (§3).** A `damage`, `knockback` or `debuff` step may carry
+    `health: { below?, atOrAbove? }` (fractions of max health, base bar only). `TargetQuery` keeps
+    the targets that meet it, read when the step runs, so a hit earlier in the cast counts. A new
+    `execute` step (`ExecuteEffect`) kills the enemies at or below `atOrBelow` through
+    `DamagePipeline.execute`: a damage step that only reduces a hit does not count and shields go
+    too, but a step that blocks the hit fully (an unbreakable structure, a body that takes no
+    damage) stops it. It is announced as a killing hit, so the kill, the XP, the assists and the
+    ultimate meter follow as for any kill.
+    It kills units only: its step sets `families: 'units'` (`ExecuteSpec`, `ripAndTear.ts`), which
+    the effect turns into `TargetFilter.families` (§3) = `UNIT_FAMILIES`
+    (`entities/unitFamilies.ts`), so an enemy structure or map object at or below the threshold
+    is spared (DEC-382 (R6 A); DEC-206 (1) says "every enemy in the fan"). An
+    `execute` step with no `families` kills an enemy of any family.
+  - **Fear (§8).** `feared` (`content/status-effects/feared.ts`): half speed, `cannot-attack`,
+    `cannot-cast`, soft control, a time from its `durationSeconds` to its `maxDurationSeconds`, and
+    `steering: ['flee-source', 'cower']`: each Fear runs away or cowers (DEC-382 (R3 D)). A
+    status's `steering` lists the forms it may take; each form names a `StatusSteering` strategy
+    (`entities/strategies/`, the `steering` key of the strategy registry).
+    `StatusEffectApplier.apply` draws what a status leaves open, from the match's seeded RNG
+    (`state.rng`), when the application lands: a form when the status has two or more, then a
+    whole tick count from `durationTicks` to `maxDurationTicks` when the source gives no time of its
+    own. A status with one form and a fixed time draws nothing, so a match without Fear keeps its
+    hash. `StatusEffectRuntime.steering` keeps the form. A reapplication is a new Fear: it draws
+    again, and the later expiry wins. `StatusSteeringSystem` runs after the statuses and before
+    `MovementSystem`; each tick it sets the newest steering status's `heading` through the
+    strategy of that runtime's form. `flee-source` points straight away from the status's source,
+    and keeps the last heading once the source is gone. `cower` writes a zero heading.
+    `MovementSystem` walks the holder along that heading in place of its own
+    (`Movement.advance(speedScale, heading)`); a zero heading slows it to a stop. So a command, a
+    controller or `PathingSystem` steers underneath and takes over when the fear ends. A player's
+    Legend runs or cowers too; its cast is refused (`cannot-cast`). `StateHasher` hashes the form
+    and the heading of a steering status.
+  - **Status immunity (DEC-207).** `UnitDefinition.statusImmunities` lists the statuses a unit
+    never gets; the Sentinel's is `['feared']` (`content/legends/sentinel.ts`). `StatusEffects`
+    keeps the list and `StatusEffectApplier.apply` refuses such a status from any source, with no
+    event. `KnownStatusRefsRule` checks the ids at load.
+  - **The `hit` area only in an `onHit` list (DEC-343, HC-B26 (5)).** The boot check walks each
+    step with the list that holds it (`flattenSteps`); a list field named `onHit` (a shot's) and a
+    status's `onHit` are `onHit` lists. Each shape's `validate` gets the list, and `HitShape`
+    refuses a `hit` anywhere else, so content that puts it on a cast's own step or in a dash's
+    `onPath` or `onEnd` fails at boot.
+  - **Bots and client.** A Sentinel bot may now cast Rip & Tear at the enemy it fights
+    (`pickReadySlot` aims at the enemy's position). The aim overlay paints a cone as its fan toward
+    the pointer in darker blue, and a cone of 360 as a lighter-blue circle (DEC-206 (3)); the
+    circle is drawn after the fan, both translucent. The aim target carries the caster's body
+    radius.
 
 ## Related
 

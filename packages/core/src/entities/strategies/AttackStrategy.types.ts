@@ -1,7 +1,7 @@
 import type { UnitAttack } from '../../content/units/units.types';
 import type { AreaHitQuery } from '../../state/AreaHitQuery';
 import type { EntityId } from '../../state/EntityStore.types';
-import type { DamageSource } from '../../state/GameEvents.types';
+import type { DamageSource, HitPath } from '../../state/GameEvents.types';
 import type { Vec2 } from '../../utils/geometry.types';
 import type { GameState } from '../../state/GameState';
 import type { HitRunner } from '../../state/HitRunner.types';
@@ -10,10 +10,17 @@ import type { EntityFactory } from '../EntityFactory';
 
 /**
  * Whatever applies damage. `combat/DamagePipeline` satisfies it; the port exists because
- * `entities/` may not import `combat/` (02 §2).
+ * `entities/` may not import `combat/` (02 §2). `path.origin` is where the hit came from (the
+ * melee attacker's position; `HitPath`, DEC-381).
  */
 type DamageDealer = {
-  apply(state: GameState, targetId: EntityId, amount: number, source: DamageSource): unknown;
+  apply(
+    state: GameState,
+    targetId: EntityId,
+    amount: number,
+    source: DamageSource,
+    path?: HitPath,
+  ): unknown;
 };
 
 /**

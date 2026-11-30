@@ -1,18 +1,17 @@
 import {
   createDefaultGameConfig,
   type EntitySnapshot,
-  type GameEventHandler,
   type GameEventMap,
-  type GameEventType,
   type InputIntent,
   NullLogger,
   Simulation,
-  type Unsubscribe,
+  type Snapshot,
 } from '@eternalus/core';
 import { describe, expect, it } from 'vitest';
 
 import type { BridgeEventMap } from '../bridge/events';
 import { TypedEventBus } from '../bridge/TypedEventBus';
+import { withFirstTickHit } from './__fixtures__/withFirstTickHit';
 import { type PlayerChoice, withPlayer } from './__fixtures__/withPlayer';
 import { Camera } from './engine/Camera';
 import { FakeFrameScheduler } from './engine/loop/FakeFrameScheduler';
@@ -24,6 +23,7 @@ import { HUD_PUBLISH_EVERY_TICKS } from './MatchBridge.constants';
 import { prepareMatchWorld } from './prepareMatchWorld';
 import { HEALTH_BAR_FILL_COLORS } from './views/HealthBarView.constants';
 import type { HealthBarSide } from './views/HealthBarView.types';
+import { LEGEND_OUTLINE_COLOR } from './views/entityViews.constants';
 
 const SEED = 1;
 const PLAYER: PlayerChoice = { legend: 'warrior', team: 'light' };
@@ -74,44 +74,77 @@ const barsDrawn = (renderer: RecordingRenderer, side: HealthBarSide): number =>
     (call) => call.op === 'fillPolygon' && call.args[1] === HEALTH_BAR_FILL_COLORS[side],
   ).length;
 
-/**
- * `simulation` with one made-up `damage-applied` event: after its first `step()`, the first dark
- * Legend hits the player. The event reaches the listeners `on` registered, as a real hit would.
- */
-const withFirstTickHit = (simulation: Simulation): MatchSimulation => {
-  const injected = new TypedEventBus<GameEventMap>();
-  let hasHit = false;
+/** After the first step, the first dark Legend hits the player for 1. */
+const darkLegendHitsPlayer = ({
+  entities,
+  match,
+}: Snapshot): GameEventMap['damage-applied'] | undefined => {
+  const attacker = entities.find(({ team, family }) => team === 'dark' && family === 'legend');
+  if (attacker === undefined || match.humanLegendId === null) return undefined;
   return {
-    get tick() {
-      return simulation.tick;
-    },
-    step: () => {
-      simulation.step();
-      const { entities, match } = simulation.snapshot();
-      const attacker = entities.find(({ team, family }) => team === 'dark' && family === 'legend');
-      if (hasHit || attacker === undefined || match.humanLegendId === null) return;
-      hasHit = true;
-      injected.emit('damage-applied', {
-        targetId: match.humanLegendId,
-        amount: 1,
-        absorbed: 0,
-        source: { attackerId: attacker.id, kind: 'weapon', definitionId: 'test-weapon' },
-      });
-    },
-    snapshot: () => simulation.snapshot(),
-    enqueueCommand: (command) => {
-      simulation.enqueueCommand(command);
-    },
-    on: <K extends GameEventType>(type: K, handler: GameEventHandler<K>): Unsubscribe => {
-      const offInjected = injected.on(type, handler);
-      const offSimulation = simulation.on(type, handler);
-      return () => {
-        offInjected();
-        offSimulation();
-      };
-    },
+    targetId: match.humanLegendId,
+    amount: 1,
+    absorbed: 0,
+    source: { attackerId: attacker.id, kind: 'weapon', definitionId: 'test-weapon' },
   };
 };
+
+/**
+ * `simulation` whose snapshots mark every Legend but the player hidden, as Veil would (DEC-266).
+ * Only the snapshot changes; the simulation plays on as it is.
+ */
+const withOthersHidden = (simulation: Simulation): MatchSimulation => ({
+  get tick() {
+    return simulation.tick;
+  },
+  step: () => {
+    simulation.step();
+  },
+  snapshot: () => {
+    const snapshot = simulation.snapshot();
+    const hide = (entity: EntitySnapshot): EntitySnapshot =>
+      entity.family === 'legend' && entity.id !== snapshot.match.humanLegendId
+        ? { ...entity, isHidden: true }
+        : entity;
+    return { ...snapshot, entities: snapshot.entities.map(hide) };
+  },
+  enqueueCommand: (command) => {
+    simulation.enqueueCommand(command);
+  },
+  on: (type, handler) => simulation.on(type, handler),
+});
+
+describe('Match hidden units: the viewer decides what a hidden unit shows (DEC-266)', () => {
+  it("fades the player's hidden ally and leaves the hidden enemy out", () => {
+    const { match, simulation, renderer } = setUp(withOthersHidden);
+    const at = match.snapshot.entities.find(({ id }) => id === match.playerEntityId)?.transform;
+    if (at === null || at === undefined) throw new Error('No player');
+    for (const team of ['light', 'dark'] as const) {
+      simulation.enqueueCommand({
+        type: 'dev-spawn',
+        kind: 'warrior',
+        definitionId: 'warrior',
+        team,
+        at: { x: at.x, y: at.y + 3 },
+        count: 1,
+      });
+    }
+    match.tick();
+    const hidden = match.snapshot.entities.filter(({ isHidden }) => isHidden === true);
+    expect(hidden.map(({ team }) => team).sort()).toEqual(['dark', 'light']);
+
+    match.render(0);
+
+    // The light ally fades, body and mini map dot (no cue, no bar yet); the dark one is not drawn:
+    // two Legend bodies (the player's and the ally's), not three.
+    expect(renderer.calls.filter(({ op }) => op === 'withOpacity')).toHaveLength(2);
+    const bodies = renderer.calls.filter(
+      (call) => call.op === 'drawWorldGlyph' && call.args[2] === LEGEND_OUTLINE_COLOR,
+    );
+    expect(bodies).toHaveLength(2);
+    match.destroy();
+  });
+});
 
 describe('Match health bars (DEC-195)', () => {
   it("shows an enemy Legend's bar once the player's attack hurts it, never the player's own", () => {
@@ -155,7 +188,9 @@ describe('Match health bars (DEC-195)', () => {
   });
 
   it("gives a unit that hits on the very first tick its bar, because the first snapshot's units count", () => {
-    const { match, simulation, renderer } = setUp(withFirstTickHit);
+    const { match, simulation, renderer } = setUp((simulation) =>
+      withFirstTickHit(simulation, darkLegendHitsPlayer),
+    );
     const at = match.snapshot.entities.find(({ id }) => id === match.playerEntityId)?.transform;
     if (at === null || at === undefined) throw new Error('No player');
     simulation.enqueueCommand({

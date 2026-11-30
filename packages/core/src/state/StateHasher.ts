@@ -1,5 +1,6 @@
 import { Abilities } from '../components/Abilities';
 import { Aether } from '../components/Aether';
+import { BossMoveCast } from '../components/BossMoveCast';
 import { Capturable } from '../components/Capturable';
 import { CathedralGemState } from '../components/CathedralGemState';
 import { ChaseWatch } from '../components/ChaseWatch';
@@ -7,14 +8,17 @@ import { Collider } from '../components/Collider';
 import { Combat } from '../components/Combat';
 import { CombatClock } from '../components/CombatClock';
 import { LastEnemyHit } from '../components/LastEnemyHit';
+import { LastLegendHits } from '../components/LastLegendHits';
 import { Health } from '../components/Health';
 import { Loadout } from '../components/Loadout';
+import { Jump } from '../components/Jump';
 import { Movement } from '../components/Movement';
 import { ProjectileFlight } from '../components/ProjectileFlight';
 import { ProjectilePayload } from '../components/ProjectilePayload';
 import { Progression } from '../components/Progression';
 import { Veterancy } from '../components/Veterancy';
 import { StatusEffects } from '../components/StatusEffects';
+import { Summoned } from '../components/Summoned';
 import { TeamMembership } from '../components/TeamMembership';
 import { Transform } from '../components/Transform';
 import { TurretState } from '../components/TurretState';
@@ -86,6 +90,10 @@ export class StateHasher {
       });
       parts.push(['hordes', ...hordes]);
     }
+    // Appended only once the gem erupts, for the same reason.
+    if (match.isGemErupted) {
+      parts.push(['gem-erupted']);
+    }
     // Guard posts are appended only once one exists, for the same reason.
     if (state.guards.size > 0) {
       const posts: unknown[] = [];
@@ -107,12 +115,13 @@ export class StateHasher {
         waiting.push([
           team,
           returnsAtTick,
-          owedXp.map(({ cause, victimId, victimTeam, xp, maxLevels }) => [
+          owedXp.map(({ cause, victimId, victimTeam, xp, maxLevels, levels }) => [
             cause,
             victimId,
             victimTeam,
             xp,
             maxLevels ?? null,
+            levels ?? null,
           ]),
           StateHasher.fieldsOf(legend),
         ]);
@@ -187,6 +196,11 @@ export class StateHasher {
         ...health.shields.flatMap((bar) => [bar.sourceId, bar.current, bar.max]),
       ]);
     }
+    // A push waiting for the next step (a knockback landed this tick) is added only while it
+    // waits, so entities without one hash as before.
+    if (movement !== undefined && (movement.pendingPush.x !== 0 || movement.pendingPush.y !== 0)) {
+      fields.push(['push', movement.pendingPush.x, movement.pendingPush.y]);
+    }
     // Only a facing other than INITIAL_FACING is added (a turn, DEC-192, or a start facing,
     // DEC-216 (6)), so entities that keep it hash as before.
     if (
@@ -248,6 +262,10 @@ export class StateHasher {
     if (entity.findComponent(Loadout)?.isSecondaryInHand === true) {
       // Only the second weapon in hand adds a field, so runs that never swap hash as before (DEC-303).
       fields.push(['loadout', 'secondary']);
+    }
+    const cast = entity.findComponent(BossMoveCast);
+    if (cast !== undefined) {
+      fields.push(['boss-move', ...cast.fields]);
     }
     const vision = entity.findComponent(Vision);
     if (vision !== undefined) {
@@ -311,6 +329,12 @@ export class StateHasher {
           status.stacks,
           status.periodAnchorTick,
           status.expiresTick,
+          ...(status.isBroken ? ['broken'] : []),
+          // Only a status that steers (Fear) adds its form and heading, so other statuses hash as
+          // before.
+          ...(status.steering === null
+            ? []
+            : ['steering', status.steering, status.heading.x, status.heading.y]),
         ]),
       ]);
     }
@@ -349,22 +373,15 @@ export class StateHasher {
     if (progression !== undefined) {
       fields.push(['progression', progression.xp, progression.level]);
     }
-    // A shot's payload is fixed at firing but decides who it spares (owner), which walk-on outline
-    // it may hit (target), what it does there (impact kind, credited weapon or ability) and how
-    // hard it hits (origin); its range and where it slows (an arc shot's are cut to its aim point)
-    // decide where it stops; how long it has been ending (-1 while it flies) decides when it is
-    // removed.
+    // A shot's payload is fixed at firing but decides its hit (`ProjectilePayload.fields`); its
+    // range and where it slows (an arc shot's are cut to its aim point) decide where it stops; how
+    // long it has been ending (-1 while it flies) decides when it is removed.
     const shot = entity.findComponent(ProjectilePayload);
     if (shot !== undefined) {
       const flight = entity.findComponent(ProjectileFlight);
       fields.push([
         'projectile',
-        shot.ownerId,
-        shot.targetId,
-        shot.impact.kind,
-        shot.source.definitionId,
-        shot.origin.x,
-        shot.origin.y,
+        ...shot.fields,
         flight?.endTicksLeft ?? -1,
         flight?.range ?? -1,
         flight?.slowFrom ?? -1,
@@ -391,6 +408,23 @@ export class StateHasher {
     const turret = entity.findComponent(TurretState);
     if (turret !== undefined) {
       fields.push(['turret', turret.loadedId]);
+    }
+    // Only a held key or a jump in the air adds a field (DEC-390), so a Legend that never jumps
+    // hashes as before.
+    const jump = entity.findComponent(Jump);
+    if (jump !== undefined && (jump.isHeld || jump.isAirborne)) {
+      fields.push(['jump', ...jump.fields]);
+    }
+    // Names the Legend a boss's last-hitter levels go to (DEC-416).
+    const lastLegendHits = entity.findComponent(LastLegendHits);
+    if (lastLegendHits !== undefined) {
+      fields.push(['last-legend-hits', ...lastLegendHits.fields]);
+    }
+    // A placed body's caster decides which body the caster's next cast removes (Shield Wall,
+    // DEC-382 (HC-B43 (3))). Only a placed body adds it, so a match without one hashes as before.
+    const summoned = entity.findComponent(Summoned);
+    if (summoned !== undefined) {
+      fields.push(['summoned', summoned.ownerId]);
     }
     return fields;
   }

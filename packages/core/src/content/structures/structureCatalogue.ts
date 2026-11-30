@@ -1,5 +1,7 @@
 import { ContentCatalogue } from '../ContentCatalogue';
 import { MAP_FEATURE_DEFINITIONS } from '../maps/mapFeatureDefinitions';
+import { TOWER_AURA_BUFF } from '../status-effects/towerAuraBuff';
+import { TOWER_AURA_DEBUFF } from '../status-effects/towerAuraDebuff';
 import type { StructureDefinition } from './structures.types';
 
 /** The footprint the map generator stamps for `id`, so the collider and the nav grid agree. */
@@ -74,6 +76,11 @@ export const STRUCTURE_DEFINITIONS: ContentCatalogue<StructureDefinition> =
       controller: 'turret',
       aiProfile: 'lane-tower',
       ammo: ['tower-orb'],
+      aura: {
+        radius: 12, // TUNE: DEC-315 (4), balancing.md 12 m
+        allyStatusId: TOWER_AURA_BUFF.id,
+        enemyStatusId: TOWER_AURA_DEBUFF.id,
+      },
     },
     {
       id: 'gate',
@@ -123,5 +130,8 @@ export const STRUCTURE_DEFINITIONS: ContentCatalogue<StructureDefinition> =
       // TUNE: DEC-291 keeps the gem a 10 × 16 diamond; its hit and touch circle is the diamond's
       // half-width, in world units (`CathedralGemView` draws the diamond from this radius)
       footprintRadius: 5,
+      // The plinth that blocks movement under it (DEC-346, `CathedralInteriorBuilder`), destroyed
+      // with the gem when it erupts (12 §3), so the Greater Boss stands where the gem stood.
+      carriedObjectId: 'cathedral-interior-gem-plinth',
     },
   ]);

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DamagePipeline } from '../../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../../combat/__fixtures__/damageSteps';
 import type { DamageResult } from '../../combat/DamagePipeline.types';
 import { Collider } from '../../components/Collider';
 import { Health } from '../../components/Health';
@@ -47,20 +48,25 @@ const steps = (simulation: Simulation, ticks: number) => {
   for (let tick = 0; tick < ticks; tick += 1) simulation.step();
 };
 
-/** Spawns one light Warrior `dx` from `at` and returns its id. */
-const warriorBeside = (simulation: Simulation, at: { x: number; y: number }, dx: number) => {
+/** Spawns one light Legend of class `kind` (a Warrior by default) `dx` from `at`; returns its id. */
+const legendBeside = (
+  simulation: Simulation,
+  at: { x: number; y: number },
+  dx: number,
+  kind = 'warrior',
+) => {
   simulation.enqueueCommand({
     type: 'dev-spawn',
-    kind: 'warrior',
-    definitionId: 'warrior',
+    kind,
+    definitionId: kind,
     team: 'light',
     at: { x: at.x + dx, y: at.y },
     count: 1,
   });
   simulation.step();
-  const warrior = simulation.snapshot().entities.find(({ kind }) => kind === 'warrior');
-  if (warrior === undefined) throw new Error('No warrior');
-  return warrior.id;
+  const legend = simulation.snapshot().entities.find((entity) => entity.kind === kind);
+  if (legend === undefined) throw new Error(`No ${kind}`);
+  return legend.id;
 };
 
 const healthOf = (simulation: Simulation, id: string) =>
@@ -81,7 +87,9 @@ describe('CathedralGem (07 §1, DISC-11, DEC-292)', () => {
     state.entities.add(gem);
 
     expect(gem.getComponent(Collider).isUnbreakable).toBe(true);
-    expect(new DamagePipeline().apply(state, gem.id, 10_000, SWORD)).toEqual({
+    expect(
+      new DamagePipeline(damageStepsWithoutLaneProgress()).apply(state, gem.id, 10_000, SWORD),
+    ).toEqual({
       applied: false,
       reason: 'blocked',
     });
@@ -108,7 +116,7 @@ describe('CathedralGem (07 §1, DISC-11, DEC-292)', () => {
   it('blocks a Legend’s swings and answers them with a stun and burn, the same way twice', () => {
     const run = () => {
       const { simulation, logger, config, feature, gem } = match();
-      const warriorId = warriorBeside(simulation, feature.position, -6);
+      const warriorId = legendBeside(simulation, feature.position, -6);
       const setTarget = vi.spyOn(EntityStore.prototype, 'setAttackTarget');
       const apply = vi.spyOn(DamagePipeline.prototype, 'apply');
       const statuses: GameEventMap['status-applied'][] = [];
@@ -145,9 +153,39 @@ describe('CathedralGem (07 §1, DISC-11, DEC-292)', () => {
     expect(run()).toBe(run());
   });
 
+  // DEC-292: "projectiles and abilities also apply", and a hit "by accident" strikes too. A held
+  // attack (attack-aim) strikes the gem at its point as a click (attack-target) does, so core
+  // needs no gem rule in attack-aim.
+  it.each([
+    ['warrior', -6, 'a held attack'],
+    ['magus', -12, 'a held attack'],
+    ['magus', -12, 'a click'],
+    ['magus', -12, 'a stray shot aimed past it'],
+  ] as const)('strikes a %s that hits it from %d m with %s', (kind, dx, how) => {
+    const { simulation, config, feature, gem } = match();
+    const hitterId = legendBeside(simulation, feature.position, dx, kind);
+    const statuses: GameEventMap['status-applied'][] = [];
+    simulation.on('status-applied', (event) => statuses.push(event));
+    const past = how === 'a stray shot aimed past it' ? 20 : 0;
+    simulation.enqueueCommand(
+      how === 'a click'
+        ? { type: 'attack-target', actorId: hitterId, targetId: gem.id }
+        : {
+            type: 'attack-aim',
+            actorId: hitterId,
+            aim: { x: feature.position.x + past, y: feature.position.y },
+          },
+    );
+
+    steps(simulation, 3 * config.tickRate);
+
+    expect(statuses).toContainEqual({ entityId: hitterId, statusId: 'gem-shock', sourceId: null });
+    expect(healthOf(simulation, gem.id)).toEqual(gem.health);
+  });
+
   it('stops a unit walking into it at its edge and never strikes it (DEC-346)', () => {
     const { simulation, config, feature, gem } = match();
-    const warriorId = warriorBeside(simulation, feature.position, -15);
+    const warriorId = legendBeside(simulation, feature.position, -15);
     const statuses: GameEventMap['status-applied'][] = [];
     simulation.on('status-applied', (event) => statuses.push(event));
     simulation.enqueueCommand({ type: 'move', actorId: warriorId, direction: { x: 1, y: 0 } });
@@ -169,7 +207,7 @@ describe('CathedralGem (07 §1, DISC-11, DEC-292)', () => {
     const { simulation, config, feature, gem } = match([], { killTarget: 10 });
     const statuses: GameEventMap['status-applied'][] = [];
     simulation.on('status-applied', (event) => statuses.push(event));
-    const warriorId = warriorBeside(simulation, feature.position, -6);
+    const warriorId = legendBeside(simulation, feature.position, -6);
     simulation.enqueueCommand({ type: 'attack-target', actorId: warriorId, targetId: gem.id });
 
     steps(simulation, 2 * config.tickRate);

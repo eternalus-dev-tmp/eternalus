@@ -26,11 +26,19 @@ export type WorldObjectStoreOptions = {
   readonly entities: EntityStore;
   /** Each map-object kind's obstacle definition (its health; `null` is indestructible). */
   readonly definitions: Readonly<Record<MapObjectKind, ObstacleDefinition>>;
-  /** Map object id → the id of the structure in `entities` the object is the body of. */
+  /**
+   * Map object id → the id of the structure in `entities` the object is part of the body of: a
+   * lane tower's own object and its fort walls (`MapObject.partOf`).
+   */
   readonly owners?: ReadonlyMap<string, string>;
   /**
    * Map object id → the id of the structure in `entities` is mounted on the object (DEC-388): the object
    * keeps its own health and entity, and its fall takes the structure with it.
    */
   readonly mounted?: ReadonlyMap<string, string>;
+  /**
+   * Map object id → the id of the structure in `entities` that carries it: an object with no
+   * health of its own that is destroyed when that structure is removed (the gem's plinth).
+   */
+  readonly carriers?: ReadonlyMap<string, string>;
 };

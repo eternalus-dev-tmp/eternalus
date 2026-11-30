@@ -27,8 +27,9 @@ export class LegendSpawner {
 
   /**
    * Spawns the Legend of `definitionId` at `position` on `team`, with `extras.controller` when it
-   * is a bot's (none for the human's) and `extras.specId` when it plays a spec's kit (none = its
-   * class's kit), and announces it with `entity-spawned`. Call `refusal` first.
+   * is a bot's (none for the human's) and `extras.specId` when its slot names a spec (it plays that
+   * spec's kit; none = its class's kit), and announces it with `entity-spawned`. Call `refusal`
+   * first.
    */
   public spawn(
     state: GameState,

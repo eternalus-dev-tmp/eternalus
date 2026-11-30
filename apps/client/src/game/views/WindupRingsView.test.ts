@@ -27,6 +27,8 @@ const LEGEND: EntitySnapshot = {
   aether: null,
   area: null,
   capture: null,
+  aura: null,
+  elevation: null,
   statuses: null,
   projectile: null,
   gem: null,
@@ -44,7 +46,7 @@ const windup = (ticksActive: number): StatusSnapshot => ({
 const draw = (status: StatusSnapshot, entity = LEGEND): RecordingRenderer => {
   const renderer = new RecordingRenderer();
   new WindupRingsView().draw(
-    { entity, position: DRAWN_AT, facing: EAST, tick: 0, isFocused: false },
+    { entity, position: DRAWN_AT, facing: EAST, tick: 0, isFocused: false, frameTick: 0, time: 0 },
     status,
     renderer,
   );

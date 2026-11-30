@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { NO_ABILITY_SHOTS } from './abilities/__fixtures__/noAbilityShots';
 import { DamagePipeline } from './combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from './combat/__fixtures__/damageSteps';
 import { Health } from './components/Health';
+import { MapFeatureLink } from './components/MapFeatureLink';
 import { MapObjectBody } from './components/MapObjectBody';
 import { ProjectileFlight } from './components/ProjectileFlight';
 import { ProjectilePayload } from './components/ProjectilePayload';
@@ -61,7 +64,12 @@ const match = () => {
   state.match.holdIdle(false);
   const areas = new AreaHitQuery();
   const projectiles = new ProjectileSystem(
-    createDefaultProjectileImpacts(new DamagePipeline(), null, areas),
+    createDefaultProjectileImpacts(
+      new DamagePipeline(damageStepsWithoutLaneProgress()),
+      null,
+      areas,
+      NO_ABILITY_SHOTS,
+    ),
     areas,
   );
   /** The camp's centre, its fire's body and its camp structure. */
@@ -73,7 +81,12 @@ const match = () => {
       if (entity.findComponent(MapObjectBody)?.object.id === `${featureId}-camp-fire`) {
         fire = entity;
       }
-      if (entity instanceof Structure && entity.mapFeatureId === featureId) camp = entity;
+      if (
+        entity instanceof Structure &&
+        entity.findComponent(MapFeatureLink)?.featureId === featureId
+      ) {
+        camp = entity;
+      }
     });
     if (centre === undefined || fire === undefined) {
       throw new Error(`The seed 1 map has no camp fire at "${featureId}".`);

@@ -19,10 +19,14 @@ import type { System, SystemContext } from './System.types';
  * `PathingSystem` aims), or its detour waypoint. One that has not come
  * `minProgress` closer in `windowTicks`, and is not in reach, is stuck: it heads for the A\*
  * waypoint toward that point over the nav grid (`state.paths`), and asks again each time it comes
- * within `waypointRadius` of it or is stuck on the way. A clear straight line, no way, or (for a
- * guard or camp mob) a waypoint outside its leash circle gives it no waypoint, so it chases
- * straight as before. The nav grid blocks a tower's whole court, so a way to a unit inside one ends
- * on the open ground nearest it, and hordes never path through a court (owner 2026-11-05, A). Runs
+ * within `waypointRadius` of it, is stuck on the way, or the map changed since that plan (a wall
+ * opened or closed: `PathQuery.version`, owner, DEC-392, as the bot path cache, DEC-379). A clear
+ * straight line, no way, or (for a guard or camp mob) a waypoint outside its leash circle gives it
+ * no waypoint, so it chases straight as before. A unit that stands in a pocket the nav grid closed
+ * round it (no way out on the grid, though its body got in) first heads out of it (DEC-436). A
+ * tower's court is court ground, which A\* walks (`WorldMap.isRoutable`), so a way to a unit
+ * inside one goes in by a doorway (DEC-217 (15)); a lane's field runs through it by the west and
+ * east doorways (DEC-315, amending owner 2026-11-05, A). Runs
  * after the positions are resolved and before `PathingSystem`, which steers mobs to the waypoint;
  * bot Legends read it on their next decision. At most `maxPlansPerTick` A\* plans run a tick (11
  * §6, cost control); a unit due one past that keeps it due (`ChaseWatch.isPlanDue`) and plans on a
@@ -46,7 +50,10 @@ export class StuckSystem implements System {
     private readonly reach: Pick<ReachQuery, 'aimPointOf' | 'isInReach'>,
   ) {}
 
-  /** Watches every AI unit with an attack target, in store order; drops the watch of the rest. */
+  /**
+   * Watches every AI unit with an attack target it may pick (not Veiled, DEC-266), in store order;
+   * drops the watch of the rest.
+   */
   public update({ state }: SystemContext): void {
     const window = {
       tick: state.tick,
@@ -59,6 +66,7 @@ export class StuckSystem implements System {
       const self = entity.findComponent(Transform);
       if (
         targetId === null ||
+        state.entities.isUntargetable(targetId) ||
         self === undefined ||
         !entity.hasComponent(ControllerBinding) ||
         entity.hasComponent(Deploying) ||
@@ -76,7 +84,8 @@ export class StuckSystem implements System {
       const gap = distance(self.position, watch.waypointFor(targetId) ?? this.aim);
       const isStuck = watch.observe(targetId, gap, isInReach, window);
       const isAtWaypoint = watch.waypoint !== null && gap <= this.rule.waypointRadius;
-      if (isStuck || isAtWaypoint) {
+      const isMapChanged = state.paths !== null && watch.isWayStale(state.paths.version);
+      if (isStuck || isAtWaypoint || isMapChanged) {
         watch.requestPlan();
       }
       if (watch.isPlanDue && plans > 0) {
@@ -89,17 +98,20 @@ export class StuckSystem implements System {
   /**
    * Gives `watch` the next A\* waypoint toward `aim`, or none: when the straight line is clear (the
    * answer is `aim` itself, which a plain chase already heads for), when there is no way, or when
-   * the waypoint lies outside a guard's leash circle (18 §7: a guard never leaves it).
+   * the waypoint lies outside a guard's leash circle (18 §7: a guard never leaves it). A unit in a
+   * pocket the nav grid closed round it heads out of the pocket first (`PathQuery.detourWaypoint`).
    */
   private plan(state: GameState, entity: Entity, watch: ChaseWatch, from: Vec2): void {
-    const isFound = state.paths?.waypoint(from, this.aim, this.step) === true;
+    const { paths } = state;
+    // DEC-436: a stuck unit plans from outside a pocket the nav grid closed round it.
+    const isFound = paths?.detourWaypoint(from, this.aim, this.step) === true;
     const post = state.guards.slotOf(entity.id);
     const isInLeash =
       post === undefined ||
       distance(this.step, { x: post.homeX, y: post.homeY }) - post.homeRadius <= post.leashRadius;
     const isAim = this.step.x === this.aim.x && this.step.y === this.aim.y;
     if (isFound && isInLeash && !isAim) {
-      watch.headFor(this.step.x, this.step.y, distance(from, this.step), state.tick);
+      watch.headFor(this.step.x, this.step.y, distance(from, this.step), state.tick, paths.version);
     } else {
       watch.dropWaypoint(distance(from, this.aim), state.tick);
     }

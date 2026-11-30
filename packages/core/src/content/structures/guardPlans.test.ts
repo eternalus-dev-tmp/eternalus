@@ -9,14 +9,39 @@ import { LEGEND_CLASSES } from '../legends/legendCatalogue';
 import { MOB_DEFINITIONS } from '../mobs/mobCatalogue';
 import { CHECKPOINT_DEFENDERS, GUARD_PLANS } from './guardPlans';
 import { ZONE_DEFINITIONS } from '../zones/zoneCatalogue';
+import { STATUS_EFFECTS } from '../status-effects/statusEffectCatalogue';
 import { STRUCTURE_DEFINITIONS } from './structureCatalogue';
+
+/**
+ * Mobs that only ever stand in the centre zone: the guards of a `gem-eruption` plan (the Greater
+ * Boss). They are no other plan's target, since no other guard post reaches the centre zone
+ * (`greaterBossSpawn.scenario.test.ts` checks it on the map).
+ */
+const CENTRE_ONLY = new Set(
+  Object.values(GUARD_PLANS)
+    .filter(({ activation }) => activation.at === 'gem-eruption')
+    .flatMap(({ table }) => table.map(({ mobId }) => mobId)),
+);
+
+/**
+ * The widest body a guard can face: the largest radius of the units in content that `canTarget`
+ * keeps, grown by every `size` status at once (Berserk's 1.3, balancing.md:189).
+ */
+const largestTargetRadius = (canTarget: (unitId: string) => boolean): number =>
+  Math.max(
+    ...[...LEGEND_CLASSES.all(), ...MOB_DEFINITIONS.all()]
+      .filter(({ id }) => canTarget(id))
+      .map((unit) => unit.footprintRadius),
+  ) *
+  STATUS_EFFECTS.all()
+    .flatMap(({ modifiers }) => modifiers)
+    .filter(({ stat, op }) => stat === 'size' && op === 'mul')
+    .reduce((grown, { value }) => grown * value, 1);
 
 describe('GUARD_PLANS', () => {
   it('gives every guard a leash tolerance of one decision walk plus its farthest stance (DEC-144)', () => {
     const { tickRate } = createDefaultGameConfig();
-    const largestTarget = Math.max(
-      ...[...LEGEND_CLASSES.all(), ...MOB_DEFINITIONS.all()].map((unit) => unit.footprintRadius),
-    );
+    const largestTarget = largestTargetRadius((unitId) => !CENTRE_ONLY.has(unitId));
     for (const plan of Object.values(GUARD_PLANS)) {
       for (const { mobId } of plan.table) {
         const guard = MOB_DEFINITIONS.get(mobId);
@@ -73,10 +98,8 @@ describe('GUARD_PLANS', () => {
         .flatMap(([, plan]) => plan.table.map(({ mobId }) => mobId)),
     );
     const largestTarget = (isNeutral: boolean): number =>
-      Math.max(
-        ...[...LEGEND_CLASSES.all(), ...MOB_DEFINITIONS.all()]
-          .filter(({ id }) => !isNeutral || !neutralMobs.has(id))
-          .map((unit) => unit.footprintRadius),
+      largestTargetRadius(
+        (unitId) => (!isNeutral || !neutralMobs.has(unitId)) && !CENTRE_ONLY.has(unitId),
       );
     for (const [homeId, plan] of Object.entries(GUARD_PLANS)) {
       for (const { mobId } of plan.table) {
@@ -102,7 +125,7 @@ describe('GUARD_PLANS', () => {
     expect(unknown).toEqual([]);
   });
 
-  it('levels tower guards, forest-camp mobs, the capture point boss group and every checkpoint defender, but not the corner boss (DEC-165, DEC-260, DEC-350)', () => {
+  it('levels tower guards, forest-camp mobs, the corner boss, the capture point boss group and every checkpoint defender (DEC-165, DEC-260, DEC-350, DEC-402)', () => {
     const levellers = Object.entries(GUARD_PLANS)
       .filter(([, plan]) => plan.canLevel)
       .map(([id]) => id);
@@ -110,6 +133,7 @@ describe('GUARD_PLANS', () => {
     expect(levellers.sort()).toEqual([
       'buff-tower',
       'capture-point',
+      'corner-camp',
       'forest-camp-heavy',
       'forest-camp-light',
       'forest-camp-medium',

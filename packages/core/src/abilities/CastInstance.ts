@@ -1,3 +1,4 @@
+import { Transform } from '../components/Transform';
 import { normalize } from '../utils/vec2';
 import type { CastContext, EffectStep } from './AbilityEffect.types';
 import type { CastStep } from './AbilityRegistry.types';
@@ -53,11 +54,22 @@ export class CastInstance {
     return next;
   }
 
-  private contextAt(placement: ShapePlacement): CastContext {
+  /**
+   * The context of the steps placed at `at`, with the cast's aim and the caster's body radius added
+   * to the placement (a `cone` reads them).
+   */
+  private contextAt(at: ShapePlacement): CastContext {
     const { casterId, caster, ability, slot, aim, origin, casterLevel, tick, potency, stretch } =
       this.facts;
-    const { state, effects, targets, damage, statuses } = this.services;
+    const { state, effects, targets, damage, statuses, launcher, summoner } = this.services;
     const toAim = { x: aim.point.x - origin.x, y: aim.point.y - origin.y };
+    const direction = toAim.x === 0 && toAim.y === 0 ? { x: 0, y: 0 } : normalize(toAim);
+    const casterRadius = state.entities.get(casterId)?.findComponent(Transform)?.radius;
+    const placement: ShapePlacement = {
+      ...at,
+      direction,
+      ...(casterRadius === undefined ? {} : { casterRadius }),
+    };
     const { scaling } = ability.definition;
     return {
       casterId,
@@ -66,15 +78,19 @@ export class CastInstance {
       tick,
       state,
       aim,
-      direction: toAim.x === 0 && toAim.y === 0 ? { x: 0, y: 0 } : normalize(toAim),
+      direction,
       placement,
       scaled: (field, value) => value * (1 + (scaling[field]?.perLevel ?? 0) * (casterLevel - 1)),
+      casterLevel,
+      scaling,
       potency,
       applyStatus: (targetId, { statusId, durationTicks }) => {
         const ticks = statuses.durationFor(statusId, durationTicks, stretch);
         statuses.apply(state, targetId, statusId, casterId, ticks);
       },
       damage,
+      launcher,
+      summoner,
       targets: (shape, filter) => {
         const found = targets.find(state, casterId, shape, placement, filter, aim, caster);
         // An area aimed at enemies hits them: the caster attacks them (DEC-322 (2)).

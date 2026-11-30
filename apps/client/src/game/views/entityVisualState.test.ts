@@ -14,10 +14,12 @@ describe('withVisualRadius', () => {
         team: 'light',
         transform: { facing: { x: 1, y: 0 }, x: 1, y: 2, radius: 0.5 },
         health: null,
+        elevation: null,
         progression: null,
         aether: null,
         area: null,
         capture: null,
+        aura: null,
         gem: null,
         statuses: null,
         projectile: null,
@@ -26,6 +28,8 @@ describe('withVisualRadius', () => {
       position: { x: 1, y: 2 },
       tick: 0,
       isFocused: true,
+      frameTick: 0,
+      time: 0,
     };
     const visual = withVisualRadius(state, 3);
     expect(visual.entity.transform).toEqual({ facing: { x: 1, y: 0 }, x: 1, y: 2, radius: 3 });

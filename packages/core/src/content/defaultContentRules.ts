@@ -18,6 +18,7 @@ import type { BotRosterDefinition } from './teams/botRoster.types';
 import type { StructureDefinition } from './structures/structures.types';
 import { AmmoNeedsTurretRule } from './validation/AmmoNeedsTurretRule';
 import { ArcShotSpeedRule } from './validation/ArcShotSpeedRule';
+import { BodyShapeRule } from './validation/BodyShapeRule';
 import { BotRosterClassRule } from './validation/BotRosterClassRule';
 import { BotRosterDifficultyRule } from './validation/BotRosterDifficultyRule';
 import type {
@@ -32,17 +33,20 @@ import { KnownAbilityRefsRule } from './validation/KnownAbilityRefsRule';
 import { KnownLevelCurveRule } from './validation/KnownLevelCurveRule';
 import { KnownProjectileRule } from './validation/KnownProjectileRule';
 import { KnownSpecWeaponRule } from './validation/KnownSpecWeaponRule';
+import { KnownStatusRefsRule } from './validation/KnownStatusRefsRule';
 import { KnownWeaponRule } from './validation/KnownWeaponRule';
 import { LevelScalingRule } from './validation/LevelScalingRule';
 import { MomentumWalkSpeedRule } from './validation/MomentumWalkSpeedRule';
 import { PassiveInOptionsRule } from './validation/PassiveInOptionsRule';
 import { PositiveAetherRule } from './validation/PositiveAetherRule';
+import { PositiveSpriteWidthRule } from './validation/PositiveSpriteWidthRule';
 import { PositiveStatsRule } from './validation/PositiveStatsRule';
 import { RoleRatingRangeRule } from './validation/RoleRatingRangeRule';
 import { SecondaryWeaponRule } from './validation/SecondaryWeaponRule';
 import { SpecClassExistsRule } from './validation/SpecClassExistsRule';
 import { SpecWeaponAllowedRule } from './validation/SpecWeaponAllowedRule';
 import { TurretNeedsAmmoRule } from './validation/TurretNeedsAmmoRule';
+import { STATUS_EFFECTS } from './status-effects/statusEffectCatalogue';
 import { WEAPONS } from './weapons/weaponCatalogue';
 
 /**
@@ -55,6 +59,7 @@ import { WEAPONS } from './weapons/weaponCatalogue';
  *   by default.
  * @param legends - The Legend classes the ability rules read pools from; the shipped set by default.
  * @param projectiles - The projectiles a unit's ranged attack may fire; the shipped set by default.
+ * @param statuses - The statuses a unit may be immune to; the shipped set by default.
  */
 export const createDefaultContentRules = (
   curves: Pick<ContentCatalogue<LevelCurveDefinition>, 'has'> = LEVEL_CURVE_CATALOGUE,
@@ -62,11 +67,13 @@ export const createDefaultContentRules = (
   abilities: Pick<ContentCatalogue<AbilityBase>, 'has' | 'get'> = ABILITIES,
   legends: Pick<ContentCatalogue<LegendDefinition>, 'has' | 'get'> = LEGEND_CLASSES,
   projectiles: Pick<ContentCatalogue<ProjectileDefinition>, 'has'> = PROJECTILES,
+  statuses: Pick<ContentCatalogue<{ id: string }>, 'has'> = STATUS_EFFECTS,
 ): readonly UnitDefinitionRule[] => [
   new KebabCaseIdRule(),
   new PositiveStatsRule(),
   new MomentumWalkSpeedRule(),
   new PositiveAetherRule(),
+  new PositiveSpriteWidthRule(),
   new KnownLevelCurveRule(curves),
   new LevelScalingRule(),
   new KnownWeaponRule(weapons),
@@ -75,6 +82,8 @@ export const createDefaultContentRules = (
   new KnownAbilityRefsRule(abilities, legends),
   new KitInPoolRule(legends),
   new PassiveInOptionsRule(legends),
+  new BodyShapeRule(),
+  new KnownStatusRefsRule(statuses),
 ];
 
 /**

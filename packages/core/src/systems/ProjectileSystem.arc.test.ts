@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import { NO_ABILITY_SHOTS } from '../abilities/__fixtures__/noAbilityShots';
 import { Collider } from '../components/Collider';
 import { Health } from '../components/Health';
 import { ProjectileFlight } from '../components/ProjectileFlight';
 import { TeamMembership } from '../components/TeamMembership';
 import { Transform } from '../components/Transform';
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { loadProjectiles } from '../content/projectiles/loadProjectiles';
@@ -72,6 +74,15 @@ const setUp = (wallAtX: number | null = null) => {
           },
           shotReach: (from, _dir, distance, radius) =>
             Math.max(0, Math.min(distance, wallAtX - radius - from.x)),
+          hitsWall: () => {
+            throw new Error('a shot never asks the knock-back wall rule');
+          },
+          pushOut: () => {
+            throw new Error('a shot never asks the push-out rule');
+          },
+          hasRoom: () => {
+            throw new Error('a shot never asks the room rule');
+          },
         };
   const state = new GameState(CONFIG, 1, null, collisions === null ? {} : { collisions });
   const owner = new Magus('owner', 'magus');
@@ -88,12 +99,15 @@ const setUp = (wallAtX: number | null = null) => {
     new IdGenerator(1000),
     WEAPONS,
   );
-  const damage = new DamagePipeline();
+  const damage = new DamagePipeline(damageStepsWithoutLaneProgress());
   // Friendly fire is off in the pipeline, so the on-hit steps show who a blast really struck.
   const struck: string[] = [];
   const hits: HitRunner = { afterHit: (_state, _attacker, targetId) => struck.push(targetId) };
   const areas = new AreaHitQuery();
-  const system = new ProjectileSystem(createDefaultProjectileImpacts(damage, hits, areas), areas);
+  const system = new ProjectileSystem(
+    createDefaultProjectileImpacts(damage, hits, areas, NO_ABILITY_SHOTS),
+    areas,
+  );
   const movement = new MovementSystem();
   const context = { state, logger: new NullLogger() };
   let counter = 0;

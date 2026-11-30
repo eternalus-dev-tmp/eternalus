@@ -1,5 +1,3 @@
-import type { DamagePipeline } from '../combat/DamagePipeline';
-import type { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import { Combat } from '../components/Combat';
 import { Progression } from '../components/Progression';
 import type { StatusEffectRuntime } from '../components/StatusEffectRuntime';
@@ -7,12 +5,15 @@ import { StatusEffects } from '../components/StatusEffects';
 import { Transform } from '../components/Transform';
 import type { AbilityEffectSpec } from '../content/abilities/AbilityDefinition.types';
 import type { UnitAttack } from '../content/units/units.types';
+import type { AreaAttacker } from '../state/AreaHitQuery.types';
 import type { EntityId } from '../state/EntityStore.types';
 import type { GameState } from '../state/GameState';
 import type { Shooter } from '../state/HitRunner.types';
 import type { AbilityRegistry } from './AbilityRegistry';
 import { CastInstance } from './CastInstance';
-import type { LandedHit } from './HitEffects.types';
+import type { StepServices } from './CastInstance.types';
+import type { LandedHit, OnHitCast } from './HitEffects.types';
+import type { ShapePlacement } from './shapes/AreaShape.types';
 import type { TargetQuery } from './TargetQuery';
 
 /**
@@ -28,6 +29,8 @@ import type { TargetQuery } from './TargetQuery';
  * left the store before it landed still runs its attack's steps, cast from the owner as it fired
  * (`Shooter`); the statuses' steps need the live owner, so they do not run. `runSteps` runs any
  * list of steps for a landed hit the same way, without the statuses': a lit arrow's burn.
+ * `runCast` runs a list of steps with its own credit, slot, scaling and level: a shot's `onHit`
+ * steps when it lands (`AbilityImpact`; Hamstring).
  */
 export class HitEffects {
   /** What `afterHit` reads for an attacker with no `StatusEffects`. */
@@ -38,14 +41,13 @@ export class HitEffects {
 
   /**
    * @param registry - Where effect and shape strategies are found (the `AbilityRegistry`).
-   * @param damage - The match's one damage pipeline, for the steps.
-   * @param statuses - The match's one status applier, for the steps.
+   * @param services - The match's one damage pipeline and status applier, and the ports that put
+   *   a step's shot and body into the match.
    * @param targets - The match's one target query, for the steps' targets.
    */
   public constructor(
     private readonly registry: Pick<AbilityRegistry, 'effectFor' | 'shapeFor'>,
-    private readonly damage: DamagePipeline,
-    private readonly statuses: StatusEffectApplier,
+    private readonly services: StepServices,
     private readonly targets: Pick<TargetQuery, 'find'>,
   ) {}
 
@@ -117,6 +119,53 @@ export class HitEffects {
   }
 
   /**
+   * Runs `cast`'s steps as one cast through the registry's strategies (`CastInstance`), at once
+   * (an on-hit step never waits: it runs where the hit lands), placed at `placement` (from the
+   * attacker or the shot's contact point to the struck body) and aimed at `targetId` there, the
+   * one body the `hit` shape holds. `AbilityImpact` runs a shot's `onHit` steps through it.
+   *
+   * @param caster - The caster's team and position for the steps' areas (`CastFacts.caster`);
+   *   absent, the store's.
+   */
+  public runCast(
+    state: GameState,
+    cast: OnHitCast,
+    placement: ShapePlacement,
+    targetId: EntityId,
+    caster?: AreaAttacker,
+  ): void {
+    // ponytail: steps bound and one CastInstance per hit, fine at a few hits a second; cache the
+    // bound steps per status or attack if on-hit steps become common.
+    new CastInstance(
+      {
+        casterId: cast.casterId,
+        ...(caster === undefined ? {} : { caster }),
+        ability: {
+          id: cast.sourceId,
+          steps: cast.steps.map((spec) => ({
+            effect: this.registry.effectFor(spec.kind),
+            spec,
+            delayTicks: 0, // an on-hit step never waits: it runs where the hit lands
+          })),
+          definition: { scaling: cast.scaling },
+        },
+        slot: cast.slot,
+        aim: { point: placement.to, targetId },
+        origin: placement.from,
+        casterLevel: cast.casterLevel,
+        tick: state.tick,
+        // A basic attack's hit: the ability stats do not apply (DEC-337).
+        // ponytail: a shot's `onHit` steps get 1 too: the payload does not carry the cast's
+        // `abilityPotency` and `abilityDuration`, and no Legend with them throws a shot (Hamstring
+        // is a Warrior's). Upgrade: carry both in the payload's `ability` impact, as `casterLevel`.
+        potency: 1,
+        stretch: 1,
+      },
+      { ...this.services, state, effects: this.registry, targets: this.targets },
+    ).run({ from: placement.from, to: placement.to, targetId });
+  }
+
+  /**
    * The hit of `attackerId` on `targetId` as the steps cast it, and its caster: the attacker as it
    * is now, or `shooter` when the attacker is gone. `undefined` when the struck body is gone or has
    * no position, or the attacker has no position, or the attacker is gone and no `shooter` is
@@ -154,37 +203,13 @@ export class HitEffects {
     id: string,
     steps: readonly AbilityEffectSpec[],
   ): void {
-    // ponytail: steps bound and one CastInstance per hit, fine at a few hits a second; cache the
-    // bound steps per status or attack if on-hit steps become common.
-    new CastInstance(
-      {
-        casterId,
-        caster: { team: casterTeam, position: from },
-        ability: {
-          id,
-          steps: steps.map((spec) => ({
-            effect: this.registry.effectFor(spec.kind),
-            spec,
-            delayTicks: 0, // an on-hit step never waits: it runs where the hit lands
-          })),
-          definition: { scaling: {} },
-        },
-        slot: 'default-action',
-        aim: { point: to, targetId },
-        origin: from,
-        casterLevel,
-        tick: state.tick,
-        potency: 1, // a basic attack's hit: the ability stats do not apply (DEC-337)
-        stretch: 1,
-      },
-      {
-        state,
-        effects: this.registry,
-        targets: this.targets,
-        damage: this.damage,
-        statuses: this.statuses,
-      },
-    ).run({ from, to });
+    this.runCast(
+      state,
+      { casterId, sourceId: id, slot: 'default-action', steps, scaling: {}, casterLevel },
+      { from, to },
+      targetId,
+      { team: casterTeam, position: from },
+    );
   }
 
   /**

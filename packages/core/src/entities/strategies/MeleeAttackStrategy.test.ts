@@ -7,7 +7,7 @@ import { loadDefaultContent } from '../../content/loadDefaultContent';
 import type { UnitAttack } from '../../content/units/units.types';
 import { loadWeapons } from '../../content/weapons/loadWeapons';
 import { AreaHitQuery } from '../../state/AreaHitQuery';
-import type { DamageSource } from '../../state/GameEvents.types';
+import type { DamageSource, HitPath } from '../../state/GameEvents.types';
 import { GameState } from '../../state/GameState';
 import { createDefaultEntityRegistry } from '../defaultEntityRegistry';
 import { EntityFactory } from '../EntityFactory';
@@ -27,19 +27,19 @@ const WEAPONS = loadWeapons(30, [
 ]);
 const WARRIOR = loadDefaultContent(30).get('warrior');
 
+/** One damage call (target, amount, source, path) or one hit-effect call. */
+type Call = (string | number | DamageSource | HitPath | undefined)[];
+
 /**
  * Hits `entity-2` once with a Warrior spawned from `definition`; returns the damage calls and the
  * hit-effect calls, in the order they came.
  */
-const hitWith = (
-  definition: typeof WARRIOR,
-  targetId: string | null = 'entity-2',
-): (string | number | DamageSource)[][] => {
+const hitWith = (definition: typeof WARRIOR, targetId: string | null = 'entity-2'): Call[] => {
   const state = new GameState(createDefaultGameConfig(), 1);
-  const calls: (string | number | DamageSource)[][] = [];
+  const calls: Call[] = [];
   const damage = {
-    apply: (_: GameState, targetId: string, amount: number, source: DamageSource) =>
-      calls.push([targetId, amount, source]),
+    apply: (_: GameState, targetId: string, amount: number, source: DamageSource, path?: HitPath) =>
+      calls.push([targetId, amount, source, path]),
   };
   const hits = {
     afterHit: (_: GameState, attackerId: string, targetId: string, attack?: UnitAttack) => {
@@ -65,11 +65,16 @@ const hitWith = (
 };
 
 describe('MeleeAttackStrategy', () => {
-  it('deals the weapon damage at once, naming the attacker and its weapon, then runs the hit effects of the attack it used (05 §10)', () => {
+  it('deals the weapon damage at once from the attacker’s position, naming the attacker and its weapon, then runs the hit effects of the attack it used (05 §10)', () => {
     const armed = { ...WARRIOR, defaultLoadout: { primaryWeaponId: 'test-talons' } };
 
     expect(hitWith(armed)).toEqual([
-      ['entity-2', 40, { attackerId: 'entity-1', kind: 'weapon', definitionId: 'test-talons' }],
+      [
+        'entity-2',
+        40,
+        { attackerId: 'entity-1', kind: 'weapon', definitionId: 'test-talons' },
+        { origin: { x: 0, y: 0 } },
+      ],
       ['after-hit', 'entity-1', 'entity-2', 'its attack'],
     ]);
   });

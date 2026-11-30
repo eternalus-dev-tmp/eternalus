@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { RecordingLauncher } from '../abilities/__fixtures__/RecordingLauncher';
+import { RecordingSummoner } from '../abilities/__fixtures__/RecordingSummoner';
 import { createDefaultAbilityRegistry } from '../abilities/defaultAbilityRegistry';
 import { HitEffects } from '../abilities/HitEffects';
 import { TargetQuery } from '../abilities/TargetQuery';
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import { Combat } from '../components/Combat';
 import { Health } from '../components/Health';
@@ -54,11 +57,15 @@ const setUp = (definitionId: string, specId: string | null) => {
   const target = factory.create('warrior', 'warrior', { position: { x: 1, y: 0 }, team: 'dark' });
   state.entities.add(attacker);
   state.entities.add(target);
-  const damage = new DamagePipeline();
+  const damage = new DamagePipeline(damageStepsWithoutLaneProgress());
   const statuses = new StatusEffectApplier(STATUSES);
   const registry = createDefaultAbilityRegistry(loadAbilities(CONFIG.tickRate), CONFIG.tickRate);
   const areas = new AreaHitQuery();
-  const hits = new HitEffects(registry, damage, statuses, new TargetQuery(registry, areas));
+  const hits = new HitEffects(
+    registry,
+    { damage, statuses, launcher: new RecordingLauncher(), summoner: new RecordingSummoner() },
+    new TargetQuery(registry, areas),
+  );
   const combat = new CombatSystem({ damage, factory, areas, reach: new ReachQuery(), hits });
   const amounts: { amount: number; source: DamageSource }[] = [];
   state.events.on('damage-applied', ({ amount, source }) => amounts.push({ amount, source }));
@@ -219,7 +226,7 @@ describe('Obsidian Bow sundered (DEC-387 W6)', () => {
   it('wears off 4 s after the arrow hit', () => {
     const { state, attacker, target, damage, statuses, hits } = setUp('warrior', 'assassin');
     const expiresTick = state.tick + 4 * CONFIG.tickRate; // DEC-387 (W6): 4 s
-    const statusSystem = new StatusEffectSystem(damage, statuses);
+    const statusSystem = new StatusEffectSystem(state, damage, statuses);
     /** Steps the match to `tick`, running the status system on each tick. */
     const runTo = (tick: number): void => {
       while (state.tick < tick) {

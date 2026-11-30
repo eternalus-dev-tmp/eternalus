@@ -8,9 +8,9 @@ import styles from './GrantedPrompt.module.css';
 
 /**
  * The prompt for the ability a status grants (HC-Q61 (3), DEC-283): the key bound to the `granted`
- * action beside the ability's name from the catalogue ("Space  Fury Dash"). It shows while the
- * Legend holds a granted ability (Fury) and renders nothing otherwise. The key is the live binding
- * (`KeyGlyph`), never a literal.
+ * action beside the ability's name from the catalogue ("Q  Fury Dash" with the default keys). It
+ * shows while the Legend holds a granted ability (Fury) and renders nothing otherwise. The key is
+ * the live binding (`KeyGlyph`), never a literal.
  */
 export function GrantedPrompt(): ReactElement | null {
   const name = useAppSelector(selectGrantedPrompt);

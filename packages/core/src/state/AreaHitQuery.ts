@@ -1,5 +1,6 @@
 import { Health } from '../components/Health';
 import type { Outline } from '../components/Outline.types';
+import { StatusEffects } from '../components/StatusEffects';
 import { TeamMembership } from '../components/TeamMembership';
 import { Transform } from '../components/Transform';
 import type { Entity } from '../entities/Entity';
@@ -165,8 +166,9 @@ export class AreaHitQuery {
    * gate. A sweep still hits both (DEC-284 (2)). The palace floor is only the palace map object's
    * (DEC-344 (4)).
    *
-   * @returns The body's id, or `null` when the point is on no such outline, on an enemy unit, or
-   *   the attacker stands inside the outline or is unknown.
+   * @returns The body's id, or `null` when the point is on no such outline, on a visible enemy
+   *   unit (a hidden one does not count, as in `findUnitAt`), or the attacker stands inside the
+   *   outline or is unknown.
    */
   public aimedBodyOf(entities: EntityStore, attackerId: EntityId, point: Vec2): EntityId | null {
     const { team: attackerTeam, position: from } = AreaHitQuery.attackerIn(entities, attackerId);
@@ -221,7 +223,8 @@ export class AreaHitQuery {
   }
 
   /**
-   * Rule 1 by aim point: on the walk-on polygons, the attacker outside them, and on no enemy unit.
+   * Rule 1 by aim point: on the walk-on polygons, the attacker outside them, and on no visible
+   * enemy unit (a hidden one does not count, as in `findUnitAt`).
    */
   private static isAimedByPoint(
     entities: EntityStore,
@@ -252,7 +255,8 @@ export class AreaHitQuery {
   /**
    * Whether a living unit (Legend, mob or boss) not on `team` covers `point` with its collider
    * circle: the test of `findUnitAt`, which picks the unit a click is on, on live entities. An
-   * entity with no team counts as on no team, as in `findUnitAt`.
+   * entity with no team counts as on no team, and a `hidden` unit (Veil, DEC-266) covers nothing,
+   * as in `findUnitAt`.
    */
   private static isEnemyUnitAt(
     entities: EntityStore,
@@ -267,7 +271,8 @@ export class AreaHitQuery {
         transform === undefined ||
         !isUnitFamily(entity.family) ||
         entity.findComponent(TeamMembership)?.team === team ||
-        !AreaHitQuery.isAlive(entity)
+        !AreaHitQuery.isAlive(entity) ||
+        entity.findComponent(StatusEffects)?.has('hidden') === true
       ) {
         return;
       }

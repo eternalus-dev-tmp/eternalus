@@ -14,6 +14,7 @@ export const DEFAULT_CHORDS: Readonly<Record<InputAction, readonly InputChord[]>
   'move-down': [key('KeyS', 'S')],
   'move-left': [key('KeyA', 'A')],
   'move-right': [key('KeyD', 'D')],
+  jump: [key('Space', 'Space')], // DEC-390
   attack: [{ device: 'mouse', code: '0', label: 'LMB' }],
   'melee-attack': [key('KeyF', 'F')], // DEC-308: the staff's melee, rebindable
   'ability-1': [key('Digit1', '1')],
@@ -22,7 +23,7 @@ export const DEFAULT_CHORDS: Readonly<Record<InputAction, readonly InputChord[]>
   'ability-4': [key('Digit4', '4')], // the ultimate
   'gadget-1': [key('KeyZ', 'Z')],
   'gadget-2': [key('KeyC', 'C')],
-  granted: [key('Space', 'Space')], // Fury's dash, DEC-270
+  granted: [key('KeyQ', 'Q')], // Fury's dash (DEC-270); Q, as Space always jumps (DEC-420 (7))
   sprint: [key('ShiftLeft', 'Shift')], // Recommendation (09-controls)
   interact: [key('KeyE', 'E')], // Recommendation (09-controls)
   'turret-toggle-control': [key('KeyP', 'P')],

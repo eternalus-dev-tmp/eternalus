@@ -4,7 +4,54 @@ import { Movement } from './Movement';
 
 const STATS = { maxSpeed: 3, acceleration: 1, mass: 2 };
 
+describe('Movement heading for one tick', () => {
+  it('walks along a heading given for the tick and keeps its own for later (Fear, DEC-203)', () => {
+    const movement = new Movement({ maxSpeed: 3, acceleration: 30, mass: 1 });
+    movement.steer({ x: 1, y: 0 });
+
+    movement.advance(1, { x: 0, y: -1 });
+
+    expect(movement.velocity.x).toBe(0);
+    expect(movement.velocity.y).toBeLessThan(0);
+    expect(movement.heading).toEqual({ x: 1, y: 0 });
+    movement.advance();
+    expect(movement.velocity.y).toBe(0);
+    expect(movement.velocity.x).toBeGreaterThan(0);
+  });
+});
+
 describe('Movement', () => {
+  it('adds a push to the next step only, on top of the velocity', () => {
+    const movement = new Movement(STATS);
+    movement.accelerateToward({ x: 1, y: 0 });
+
+    movement.pushBy({ x: 0, y: 2 });
+    movement.pushBy({ x: 0, y: 1 });
+    expect(movement.pendingPush).toEqual({ x: 0, y: 3 });
+    expect({ ...movement.takeStep() }).toEqual({ x: 1, y: 3 });
+    expect(movement.pendingPush).toEqual({ x: 0, y: 0 });
+    expect({ ...movement.takeStep() }).toEqual({ x: 1, y: 0 });
+    expect(movement.velocity).toEqual({ x: 1, y: 0 });
+  });
+
+  it('ends the waiting push with the pushes under way on endPushes (a reset, LegendReset)', () => {
+    const movement = new Movement(STATS);
+    movement.pushBy({ x: 3, y: -4 });
+    movement.push({ x: 2, y: 0 }, 2);
+
+    movement.endPushes();
+
+    expect(movement.pendingPush).toEqual({ x: 0, y: 0 });
+    expect({ ...movement.takeForcedStep() }).toEqual({ x: 0, y: 0 });
+    expect({ ...movement.takeStep() }).toEqual({ x: 0, y: 0 });
+  });
+
+  it('rejects a push that is not finite', () => {
+    expect(() => {
+      new Movement(STATS).pushBy({ x: Number.NaN, y: 0 });
+    }).toThrow('finite');
+  });
+
   it('starts stopped', () => {
     const movement = new Movement(STATS);
 
@@ -117,6 +164,19 @@ describe('Movement', () => {
     movement.advance(0);
     expect(movement.speed).toBe(0);
     expect(movement.heading).toEqual({ x: 1, y: 0 });
+  });
+
+  it('speeds up by acceleration × accelerationScale toward a heading, slows down by acceleration alone', () => {
+    const movement = new Movement({ maxSpeed: 10, acceleration: 1, mass: 1 });
+    movement.steer({ x: 1, y: 0 });
+
+    movement.advance(1, undefined, 1.5);
+    movement.advance(1, undefined, 1.5);
+    expect(movement.speed).toBe(3);
+
+    movement.steer({ x: 0, y: 0 });
+    movement.advance(1, undefined, 1.5);
+    expect(movement.speed).toBe(2);
   });
 
   it('reports the top speed the last advance allowed, above maxSpeed for a scale above 1', () => {
@@ -247,6 +307,20 @@ describe('Movement', () => {
 
       expect(movement.velocity).toEqual({ x: 2.5, y: 0 });
       expect(movement.speed).toBe(2.5);
+    });
+
+    it('passes accelerationScale to its drive: the ramp builds faster, a reverse brakes at the same grip (Berserk, DEC-382 (R5))', () => {
+      const movement = new Movement({ ...STATS, momentum: MOMENTUM });
+      movement.steer({ x: 1, y: 0 });
+
+      movement.advance(1, undefined, 1.5);
+      expect(movement.speed).toBeCloseTo(1, 12); // walk speed: the fast part stops there
+      movement.advance(1, undefined, 1.5);
+      expect(movement.speed).toBeCloseTo(1.75, 12); // one tick of ramp, 0.5 × 1.5
+
+      movement.steer({ x: -1, y: 0 });
+      movement.advance(1, undefined, 1.5);
+      expect(movement.speed).toBeCloseTo(1.25, 12); // one tick of grip, 0.5
     });
 
     it('stops dead when a block takes its move head-on', () => {

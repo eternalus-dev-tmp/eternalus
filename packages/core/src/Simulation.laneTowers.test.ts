@@ -6,7 +6,7 @@ import { StateHasher } from './state/StateHasher';
 import { doesDiscReachPolygon } from './utils/circlePolygon';
 import type { Vec2 } from './utils/geometry.types';
 import { MARCHING_ONLY } from './__fixtures__/hordeMatches';
-import { config, COUNTDOWN, MAP, setUp, spawnDark } from './__fixtures__/turretMatch';
+import { config, COUNTDOWN, MAP, MAP_OBJECTS, setUp, spawnDark } from './__fixtures__/turretMatch';
 
 /** The owner's number (DEC-366): 30 m from the tower's centre. */
 const OWNER_REACH = 30;
@@ -62,11 +62,15 @@ describe('Simulation lane towers (DEC-302, DEC-342)', () => {
 
   it('splashes: two enemy dummies near each other both take damage; an ally and the tower, both inside the blast, take none', () => {
     const context = withTower();
-    // 12 m from the tower's centre to the south-east, in the fort's yard: the blast (3 m) reaches
-    // the fort's corner, which is the tower's outline, and the orb crosses no wall on the way.
+    // In the fort's court, 2 m off a corner of the keep (the tower's own map object, part of its
+    // outline, DEC-217 (12)): the blast (3 m) reaches the keep, and the orb crosses no wall on the
+    // way. The keep's box comes from the map, as the fort's size follows DEC-315.
+    const keep = MAP_OBJECTS.find(({ id }) => id === TOWER.id)?.footprints[0] ?? [];
+    const keepRight = Math.max(...keep.map(({ x }) => x));
+    const keepTop = Math.min(...keep.map(({ y }) => y));
     const yard = (dx: number, dy = 0): Vec2 => ({
-      x: TOWER.position.x + 8.5 + dx,
-      y: TOWER.position.y - 8.5 - dy,
+      x: keepRight + 2 + dx,
+      y: keepTop - 2 - dy,
     });
     const first = spawnDark(context, 'light-mob', 'training-dummy', yard(0));
     const second = spawnDark(context, 'light-mob', 'training-dummy', yard(1.5));

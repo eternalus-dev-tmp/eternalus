@@ -86,6 +86,7 @@ describe('loadDisplayContent', () => {
     expect(load().projectileIds).toEqual([
       'magus-bolt',
       'arrow',
+      'hamstring-blade',
       'turret-bolt',
       'turret-heavy-bolt',
       'tower-orb',
@@ -201,15 +202,20 @@ describe('loadDisplayContent', () => {
     );
   });
 
-  it('marks exactly the six built abilities and the two Magus passives available; the others have no steps', () => {
+  it('marks exactly the eleven built abilities and the two Magus passives available; the others have no steps', () => {
     const { abilities } = load();
 
     expect(abilities.filter((ability) => ability.isAvailable).map((ability) => ability.id)).toEqual(
       [
         'blade-runner',
+        'veil',
+        'hamstring',
         'fury',
         'fury-dash',
         'slam',
+        'rip-and-tear',
+        'shield-wall',
+        'berserk',
         'shockwave',
         'erudition',
         'necromancy',

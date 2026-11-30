@@ -10,6 +10,7 @@ import { ProjectilePayload } from '../components/ProjectilePayload';
 import { TeamMembership } from '../components/TeamMembership';
 import { Transform } from '../components/Transform';
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import type { HitRunner } from '../state/HitRunner.types';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { MAGUS_BOLT } from '../content/projectiles/magusBolt';
@@ -25,6 +26,7 @@ import type { GameEventMap } from '../state/GameEvents.types';
 import type { Team } from '../teams/teams.types';
 import type { Polygon, Vec2 } from '../utils/geometry.types';
 import { MovementSystem } from './MovementSystem';
+import { NO_ABILITY_SHOTS } from '../abilities/__fixtures__/noAbilityShots';
 import { createDefaultProjectileImpacts } from './defaultProjectileImpacts';
 import { ProjectileSystem } from './ProjectileSystem';
 import { AreaHitQuery } from '../state/AreaHitQuery';
@@ -43,7 +45,12 @@ const BOLT: ProjectileDefinition = { ...MAGUS_BOLT, range: 1000 };
 const projectileSystem = (hits: HitRunner | null = null): ProjectileSystem => {
   const areas = new AreaHitQuery();
   return new ProjectileSystem(
-    createDefaultProjectileImpacts(new DamagePipeline(), hits, areas),
+    createDefaultProjectileImpacts(
+      new DamagePipeline(damageStepsWithoutLaneProgress()),
+      hits,
+      areas,
+      NO_ABILITY_SHOTS,
+    ),
     areas,
   );
 };
@@ -85,6 +92,9 @@ const setUp = (wallAtX: number | null = null) => {
           },
           shotReach: (from, _dir, distance, radius) =>
             Math.max(0, Math.min(distance, wallAtX - radius - from.x)),
+          pushOut: (at) => at,
+          hasRoom: () => true,
+          hitsWall: () => false,
         };
   const state = new GameState(CONFIG, 1, null, collisions === null ? {} : { collisions });
   const events: GameEventMap['entity-removed'][] = [];

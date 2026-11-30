@@ -4,24 +4,41 @@ import type { AbilityEffectSpec, AuthoredEffectSpec } from '../abilities/Ability
  * A number a status scales: each reader asks `StatusEffects.multiplier(stat)` for one value.
  * `aetherCost` multiplies what a cast costs. The caster's `abilityPotency` multiplies its
  * abilities' damage, `abilityDuration` the statuses its abilities apply, and `ultimateGain` the
- * points its ultimate meter earns (Erudition, DEC-337).
+ * points its ultimate meter earns (Erudition, DEC-337). `size` scales the body's radius
+ * (`BodySizeSystem`). `acceleration` scales how fast the holder speeds up toward its heading, not
+ * how fast it slows down (`MovementSystem`; Berserk, DEC-382 (R5 B)).
  */
 export type StatusStat =
   | 'moveSpeed'
+  | 'acceleration'
   | 'attackSpeed'
   | 'damageDealt'
   | 'damageTaken'
   | 'aetherCost'
   | 'abilityPotency'
   | 'abilityDuration'
-  | 'ultimateGain';
+  | 'ultimateGain'
+  | 'size';
 
 /**
  * A yes/no rule a status imposes. `cannot-cast` waits for `AbilitySystem` (phase 4);
  * `cannot-move` and `cannot-attack` are read by `MovementSystem` and `CombatSystem`;
  * `control-immune` is read by `StatusEffectApplier`, which then refuses hard control.
+ * `untargetable` keeps enemies from picking the holder as a target (`EntityStore.isTargetable`)
+ * and from hitting or chasing it while they hold it (`EntityStore.isUntargetable`; Veil, DEC-266);
+ * an area still hits it.
+ * `hidden` keeps the holder off its enemies' screens (`EntitySnapshot.isHidden`, DEC-266).
  */
-export type StatusFlag = 'cannot-move' | 'cannot-attack' | 'cannot-cast' | 'control-immune';
+export type StatusFlag =
+  'cannot-move' | 'cannot-attack' | 'cannot-cast' | 'control-immune' | 'untargetable' | 'hidden';
+
+/**
+ * How a status steers its holder while it lasts, over every command, controller and pathing steer
+ * (Fear, DEC-203): `flee-source` runs straight away from the status's source. `cower` stands in
+ * place: the holder slows to a stop. One `StatusSteering` strategy per kind
+ * (`entities/strategies/defaultStrategyRegistry.ts`, `StatusSteeringSystem`).
+ */
+export type StatusSteeringKind = 'flee-source' | 'cower';
 
 /** Whether a status helps, hurts or transforms its target (architecture 05 section 8). */
 type StatusPolarity = 'buff' | 'debuff' | 'form';
@@ -98,6 +115,20 @@ type StatusEffectBase = {
    * DEC-361); absent = false.
    */
   readonly hasFixedDuration?: boolean;
+  /**
+   * Whether the status ends when its holder hits or is hit (Veil, DEC-267, DEC-327): a
+   * `damage-applied` that names the holder as target or attacker, except a periodic status tick
+   * (a bleed), and a `status-applied` of a debuff from another entity, on the one struck and on
+   * the one credited. `StatusEffectSystem` holds the rule and removes it in its next pass;
+   * absent = it does not.
+   */
+  readonly endsOnHit?: boolean;
+  /**
+   * The forms in which the status may steer its holder (Fear: run or cower, DEC-203, DEC-382
+   * (R3 D)); absent = it does not steer. Each application takes one form. With two or more,
+   * `StatusEffectApplier.apply` draws it from the match's seeded RNG; with one, it draws nothing.
+   */
+  readonly steering?: readonly StatusSteeringKind[];
 };
 
 /**
@@ -107,6 +138,12 @@ type StatusEffectBase = {
 export type AuthoredStatusEffect = StatusEffectBase & {
   /** `null` lasts until removed (`enraged`). */
   readonly durationSeconds: number | null;
+  /**
+   * The longest time an application lasts when its source gives no time of its own (Fear's 2 to
+   * 4 s, DEC-382 (R3 D)). Each such application then draws a whole tick count from
+   * `durationSeconds` to this. Absent = it always lasts `durationSeconds`.
+   */
+  readonly maxDurationSeconds?: number;
   /** 1 for `refresh`. */
   readonly maxStacks: number | 'structures-per-lane';
   readonly periodic: {
@@ -128,6 +165,8 @@ export type AuthoredStatusEffect = StatusEffectBase & {
 export type StatusEffectDefinition = StatusEffectBase & {
   /** `null` lasts until removed. */
   readonly durationTicks: number | null;
+  /** The longest drawn time (`maxDurationSeconds`), in ticks; absent = no draw. */
+  readonly maxDurationTicks?: number;
   readonly maxStacks: number;
   readonly periodic: {
     readonly everyTicks: number;

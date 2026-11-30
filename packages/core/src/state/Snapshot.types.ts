@@ -10,20 +10,41 @@ import type { TeamState } from './GameState.types';
 import type { Horde } from './Horde.types';
 import type { DuelScore, ScheduledMark } from './MatchState.types';
 import type { MapObjectSnapshot } from '../content/maps/mapObjects.types';
-import type { Polygon } from '../utils/geometry.types';
+import type { Polygon, Rect } from '../utils/geometry.types';
 
 /**
  * One entity as the client sees it. A field is `null` when the entity has no component behind it
- * (no `Transform`, `Health`, `Progression`, `Aether`, `TeamMembership`, `ZoneArea`, `Capturable`,
- * `StatusEffects`, `ProjectileFlight` or `CathedralGemState`), never a made-up default.
+ * (no `Transform`, `Jump`, `Health`, `Progression`, `Aether`, `TeamMembership`, `ZoneArea`,
+ * `Capturable`, `StatusEffects`, `ProjectileFlight`, `Aura` or `CathedralGemState`), never a
+ * made-up default.
  */
 export type EntitySnapshot = {
   readonly mapObjectId?: string;
   /**
-   * A structure built from a map feature: the feature's id (`MapFeature.id`), so a HUD tile binds
-   * to its structure by identity, never by position.
+   * An entity built from a map feature (a structure or a capture zone): the feature's id
+   * (`MapFeatureLink`), so a HUD tile or capture point binds to its entity by identity, never by
+   * position. Absent for an entity built from no feature. One feature may back several entities
+   * (the Cathedral's zone and its gem structure, DEC-233), so a consumer selects by this id
+   * and by the group it reads (`FeatureKeyedGroup`).
    */
   readonly mapFeatureId?: string;
+  /**
+   * `true` while a status makes the entity `hidden` (Veil, DEC-266): an enemy's screen does not
+   * draw it and a click does not pick it; its own side draws it faded. Absent otherwise (set only
+   * when `true`, so no other snapshot changes).
+   */
+  readonly isHidden?: boolean;
+  /**
+   * A Legend's sub-class (spec) id from its roster slot (`RosterSlot.specId`), so the client draws
+   * its sprite sheet (DEC-378 (2)). Left out for every other entity and for a Legend whose slot
+   * names none.
+   */
+  readonly specId?: string;
+  /**
+   * A big boss's body outline in world units (`CombatHitbox`, DEC-381): a click inside it selects
+   * the unit. Left out for every unit that is only its disc.
+   */
+  readonly combatHitbox?: Polygon;
   readonly id: EntityId;
   readonly kind: string;
   readonly family: string;
@@ -36,6 +57,12 @@ export type EntitySnapshot = {
     readonly radius: number;
     readonly facing: { readonly x: number; readonly y: number };
   } | null;
+  /**
+   * The drawn height above the ground in metres, from any lift (today only a Legend's `Jump`,
+   * DEC-390; named for what the view draws, DEC-420): above 0 only in the air; `null` for every
+   * entity that nothing can lift.
+   */
+  readonly elevation: { readonly height: number } | null;
   readonly health: { readonly current: number; readonly max: number } | null;
   /** A Legend's level and XP (`Progression`, DEC-224); `null` for every entity that does not level. */
   readonly progression: ProgressionSnapshot | null;
@@ -43,6 +70,12 @@ export type EntitySnapshot = {
   readonly aether: { readonly current: number; readonly max: number } | null;
   /** The ground a zone covers (`ZoneArea`), as polygons in world units; `null` for non-zones. */
   readonly area: readonly Polygon[] | null;
+  /**
+   * The solid outline of a body placed during the match (an obstacle's `Footprint`: a Shield
+   * Wall), as polygons in world units, so the client can draw it. Absent for every other entity:
+   * a structure and a map object are drawn from the map.
+   */
+  readonly outline?: readonly Polygon[];
   /** A capture point's state (`Capturable`, architecture 07 §7); `null` for every other entity. */
   readonly capture: CaptureSnapshot | null;
   /**
@@ -56,6 +89,13 @@ export type EntitySnapshot = {
    * other entity.
    */
   readonly projectile: ProjectileSnapshot | null;
+  /**
+   * The entity's aura (`Aura`, DEC-315 (4)) in world units: its `radius`, measured beyond the
+   * outline box (DEC-323 (3)), and that `box` (`outlineBoxOf`: the `Footprint` box, or a box of no
+   * size at the centre). `null` for every entity without an aura, or without a box to measure
+   * from. The client draws the field from it, so no radius lives in the client.
+   */
+  readonly aura: { readonly radius: number; readonly box: Rect } | null;
   /** The Cathedral gem's state (`CathedralGemState`, DEC-291, DEC-292); `null` for the rest. */
   readonly gem: GemSnapshot | null;
   /**
@@ -129,6 +169,13 @@ export type GemSnapshot = {
   /** Ticks since the last hit (0 on the tick it was struck), or `null` before the first. */
   readonly ticksSinceHit: number | null;
 };
+
+/**
+ * A group a consumer may read by `EntitySnapshot.mapFeatureId`: at most one entity of a feature
+ * carries it, which core checks (`map-feature-groups-unique`), so the lookup finds one value and
+ * never hides another (DEC-233, DEC-255, DEC-256).
+ */
+export type FeatureKeyedGroup = keyof Pick<EntitySnapshot, 'health' | 'capture'>;
 
 /** A Legend's level and XP as the client sees it (architecture 03 §5, the HUD's XP ring). */
 type ProgressionSnapshot = LevelProgress & {

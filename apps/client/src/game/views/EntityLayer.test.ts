@@ -2,11 +2,18 @@ import type { EntitySnapshot, Snapshot, StatusSnapshot } from '@eternalus/core';
 import { describe, expect, it } from 'vitest';
 
 import { RecordingRenderer } from '../engine/render/RecordingRenderer';
+import type { Renderer } from '../engine/render/Renderer';
 import { createDefaultStatusCueRegistry } from './defaultStatusCueRegistry';
 import { createDefaultViewRegistry } from './defaultViewRegistry';
 import { EntityLayer } from './EntityLayer';
 import type { HealthBarSide } from './HealthBarView.types';
-import { MINI_MAP_LEGEND_GLYPH, MINI_MAP_MOB_GLYPH } from './entityViews.constants';
+import { HIDDEN_UNIT_OPACITY } from './EntityLayer.constants';
+import type { Visibility, VisibilityRule } from './EntityLayer.types';
+import {
+  LEGEND_VISUAL_DIAMETER,
+  MINI_MAP_LEGEND_GLYPH,
+  MINI_MAP_MOB_GLYPH,
+} from './entityViews.constants';
 import {
   HEALTH_BAR_FILL_COLORS,
   HEALTH_BAR_GAP,
@@ -16,6 +23,7 @@ import type { WorldLayer } from './SceneView.types';
 import { StatusCueRegistry } from './StatusCueRegistry';
 import type { StatusCueView } from './StatusCueView.types';
 import type { EntityDrawState, EntityView } from './EntityView.types';
+import { LegendSpriteView } from './LegendSpriteView';
 import { ViewRegistry } from './ViewRegistry';
 import { WINDUP_RING_COLOR, WINDUP_RING_COUNT } from './WindupRingsView.constants';
 
@@ -31,12 +39,14 @@ const unit = (id: string, x: number, y: number, facing = EAST): EntitySnapshot =
   team: 'dark',
   transform: { x, y, radius: 0.4, facing },
   health: null,
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
   statuses: null,
   projectile: null,
+  aura: null,
   gem: null,
   swing: null,
 });
@@ -63,15 +73,43 @@ const snapshot = (tick: number, entities: EntitySnapshot[]): Snapshot => ({
 class SpyView implements EntityView {
   public readonly drawn: EntityDrawState[] = [];
 
-  public constructor(private readonly visibleHeight?: number) {}
-
-  public draw(state: EntityDrawState): number | undefined {
+  public draw(state: EntityDrawState): void {
     this.drawn.push(state);
-    return this.visibleHeight;
   }
 
   public drawMinimap(): void {
     // The main-view tests below record `draw` only.
+  }
+}
+
+/**
+ * A view that marks each draw on the renderer as a `clear` named after the entity (`minimap <id>`
+ * on the mini map), so a test reads the order of bodies and opacity changes from `calls`.
+ */
+class MarkView implements EntityView {
+  public draw(state: EntityDrawState, renderer: Renderer): void {
+    renderer.clear(state.entity.id);
+  }
+
+  public drawMinimap(state: EntityDrawState, renderer: Renderer): void {
+    renderer.clear(`minimap ${state.entity.id}`);
+  }
+}
+
+/** A view that draws nothing and reports a fixed artwork radius, as a drawn sprite does. */
+class TallView implements EntityView {
+  public constructor(private readonly radius: number) {}
+
+  public draw(): void {
+    // The health-bar test below needs only the radius.
+  }
+
+  public drawMinimap(): void {
+    // The health-bar test below needs the main view only.
+  }
+
+  public visualRadiusOf(): number {
+    return this.radius;
   }
 }
 
@@ -100,6 +138,26 @@ const minimapMarks = (layer: EntityLayer): [unknown, number][] =>
   );
 
 describe('EntityLayer', () => {
+  it("hands every view the frame time: the snapshot's tick plus alpha (DEC-398, card PR170 (12))", () => {
+    const spy = new SpyView();
+    const layer = new EntityLayer(
+      new ViewRegistry(spy),
+      new StatusCueRegistry(),
+      () => false,
+      () => null,
+      () => 'shown',
+    );
+    layer.show(
+      snapshot(6, [unit('a', 0, 0)]),
+      snapshot(7, [unit('a', 1, 0), unit('b', 5, 0)]),
+      0.25,
+      null,
+    );
+    layer.draw(new RecordingRenderer());
+
+    expect(spy.drawn.map((state) => state.frameTick)).toEqual([7.25, 7.25]);
+  });
+
   it('interpolates positions between the last two snapshots by alpha', () => {
     const spy = new SpyView();
     const layer = new EntityLayer(
@@ -107,6 +165,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
 
     layer.show(snapshot(1, [unit('a', 0, 0)]), snapshot(2, [unit('a', 10, 4)]), 0.25, null);
@@ -121,6 +180,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
     const placeless = { ...unit('ghost', 0, 0), transform: null };
 
@@ -137,6 +197,79 @@ describe('EntityLayer', () => {
     expect(layer.drawnAt(null)).toBeNull();
   });
 
+  it('gives every entity the moment the frame shows, in ticks: the previous tick plus alpha (DEC-323 (3))', () => {
+    const spy = new SpyView();
+    const layer = new EntityLayer(
+      new ViewRegistry(spy),
+      new StatusCueRegistry(),
+      () => false,
+      () => null,
+      () => 'shown',
+    );
+    const times = (previous: Snapshot | null, current: Snapshot, alpha: number): number[] => {
+      spy.drawn.length = 0;
+      layer.show(previous, current, alpha, null);
+      layer.draw(new RecordingRenderer());
+      return spy.drawn.map(({ time }) => time);
+    };
+    const units = [unit('a', 0, 0), unit('b', 0, 1)];
+
+    expect(times(null, snapshot(0, units), 0.75)).toEqual([0, 0]);
+    expect(times(snapshot(6, units), snapshot(7, units), 0.25)).toEqual([6.25, 6.25]);
+    expect(times(snapshot(6, units), snapshot(7, units), 0.999)[0]).toBeCloseTo(7, 2);
+    expect(times(snapshot(7, units), snapshot(8, units), 0)).toEqual([7, 7]);
+  });
+
+  it('draws what lies on the ground for every entity before any entity, so no unit is tinted (DEC-323 (3))', () => {
+    const order: string[] = [];
+    const grounded: EntityView = {
+      drawGround: ({ entity }) => order.push(`ground ${entity.id}`),
+      draw: ({ entity }) => order.push(`draw ${entity.id}`),
+      drawMinimap: () => undefined,
+    };
+    const layer = new EntityLayer(
+      new ViewRegistry(grounded),
+      new StatusCueRegistry(),
+      () => false,
+      () => null,
+      () => 'shown',
+    );
+
+    layer.show(null, snapshot(1, [unit('tower', 0, 5), unit('north', 0, 1)]), 0, null);
+    layer.draw(new RecordingRenderer());
+
+    expect(order).toEqual(['ground north', 'ground tower', 'draw north', 'draw tower']);
+  });
+
+  it('interpolates a jump height like the position; a new entity starts at its height (DEC-390)', () => {
+    const spy = new SpyView();
+    const layer = new EntityLayer(
+      new ViewRegistry(spy),
+      new StatusCueRegistry(),
+      () => false,
+      () => null,
+      () => 'shown',
+    );
+    const lifted = (id: string, height: number): EntitySnapshot => ({
+      ...unit(id, 0, 0),
+      elevation: { height },
+    });
+
+    layer.show(
+      snapshot(1, [lifted('a', 0.4), unit('mob', 5, 0)]),
+      snapshot(2, [lifted('a', 1.2), unit('mob', 5, 0), lifted('new', 1)]),
+      0.25,
+      null,
+    );
+    layer.draw(new RecordingRenderer());
+
+    expect(spy.drawn.map((state) => [state.entity.id, state.height])).toEqual([
+      ['a', 0.6],
+      ['mob', 0],
+      ['new', 1],
+    ]);
+  });
+
   it('turns the facing between the last two snapshots by alpha, as a unit vector (08 §8)', () => {
     const spy = new SpyView();
     const layer = new EntityLayer(
@@ -144,6 +277,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
 
     layer.show(snapshot(1, [unit('a', 0, 0)]), snapshot(2, [unit('a', 0, 0, SOUTH)]), 0.5, null);
@@ -160,6 +294,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
     const west = { x: -1, y: 0 };
 
@@ -181,6 +316,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
 
     layer.show(snapshot(1, []), snapshot(2, [unit('new', 50, 50)]), 0.5, null);
@@ -196,6 +332,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
     const placeless = { ...unit('ghost', 0, 0), transform: null };
 
@@ -215,6 +352,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
 
     layer.show(snapshot(7, [unit('a', 0, 0)]), snapshot(8, [unit('a', 0, 0)]), 0.5, null);
@@ -230,6 +368,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
     const legend = member('l', 'legend', 10);
 
@@ -256,6 +395,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       (health) => health?.current === 7,
       () => null,
+      () => 'shown',
     );
     const units = [
       member('me', 'legend', 1),
@@ -281,6 +421,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       (entity) => sides[entity.id] ?? null,
+      () => 'shown',
     );
     const foe = {
       ...member('foe', 'mob', 10, 3),
@@ -319,6 +460,7 @@ describe('EntityLayer', () => {
       createDefaultStatusCueRegistry(),
       () => false,
       (entity) => (entity.id === 'foe' ? 'enemy' : null),
+      () => 'shown',
     );
     const vanguard = {
       ...member('vanguard', 'mob', 10),
@@ -357,6 +499,7 @@ describe('EntityLayer', () => {
       cues,
       () => false,
       () => null,
+      () => 'shown',
     );
     const stun = { id: 'stun', ticksActive: 1, ticksLeft: 4 };
     const slow = { id: 'slow', ticksActive: 2, ticksLeft: null };
@@ -376,25 +519,187 @@ describe('EntityLayer', () => {
     expect(cued).toEqual([['a', stun]]);
   });
 
-  it('places the health bar above the height reported by the registered view', () => {
-    const visibleHeight = 3;
+  describe('hidden (Veiled) units (DEC-266)', () => {
+    const VEILED = [{ id: 'invisible', ticksActive: 1, ticksLeft: 100 }];
+
+    /** A hidden unit of `team` at (x, 0), with the Veil status (so a cue would draw for it). */
+    const veiled = (id: string, team: 'light' | 'dark', x: number): EntitySnapshot => ({
+      ...member(id, 'legend', x),
+      team,
+      isHidden: true,
+      statuses: VEILED,
+    });
+
+    /**
+     * A layer over `MarkView`, a cue for the Veil status that marks `cue <id>`, a bar for every
+     * unit, and `visibilityOf`.
+     */
+    const markLayer = (visibilityOf: VisibilityRule): EntityLayer => {
+      const cues = new StatusCueRegistry();
+      cues.register('invisible', {
+        draw: (state, _status, renderer) => {
+          renderer.clear(`cue ${state.entity.id}`);
+        },
+      });
+      return new EntityLayer(
+        new ViewRegistry(new MarkView()),
+        cues,
+        () => false,
+        () => 'enemy',
+        visibilityOf,
+      );
+    };
+
+    /** The marked bodies and cues, opacity changes and health bar tracks of `calls`, in order. */
+    const marks = (renderer: RecordingRenderer): unknown[] =>
+      renderer.calls.flatMap((call) => {
+        if (call.op === 'clear' || call.op === 'withOpacity') return [[call.op, call.args[0]]];
+        return call.op === 'fillPolygon' && call.args[1] === HEALTH_BAR_TRACK_COLOR
+          ? [['bar']]
+          : [];
+      });
+
+    it('leaves out a unit the rule hides, everywhere, and draws a faded one see-through: body, cue, bar and mini map dot', () => {
+      const rule: Record<string, Visibility> = { 'veiled-foe': 'hidden', 'veiled-pal': 'faded' };
+      const layer = markLayer((entity) => rule[entity.id] ?? 'shown');
+      const units = [
+        veiled('veiled-foe', 'dark', 0),
+        veiled('veiled-pal', 'light', 10),
+        member('foe', 'mob', 20),
+      ];
+
+      layer.show(null, snapshot(1, units), 0, null);
+      const renderer = new RecordingRenderer();
+      layer.draw(renderer);
+      const minimap = new RecordingRenderer();
+      layer.drawMinimap(minimap);
+
+      // Each fade wraps one unit's drawing; nothing at all for the hidden foe.
+      expect(marks(renderer)).toEqual([
+        ['withOpacity', HIDDEN_UNIT_OPACITY],
+        ['clear', 'veiled-pal'],
+        ['clear', 'foe'],
+        ['withOpacity', HIDDEN_UNIT_OPACITY],
+        ['clear', 'cue veiled-pal'],
+        ['withOpacity', HIDDEN_UNIT_OPACITY],
+        ['bar'],
+        ['bar'],
+      ]);
+      expect(marks(minimap)).toEqual([
+        ['withOpacity', HIDDEN_UNIT_OPACITY],
+        ['clear', 'minimap veiled-pal'],
+        ['clear', 'minimap foe'],
+      ]);
+      expect(layer.drawnAt('veiled-foe')).toBeNull();
+    });
+
+    it('fades each faded unit on its own, whatever its team', () => {
+      const layer = markLayer((entity) => (entity.isHidden === true ? 'faded' : 'shown'));
+
+      layer.show(
+        null,
+        snapshot(1, [veiled('dark-one', 'dark', 0), veiled('light-one', 'light', 10)]),
+        0,
+        null,
+      );
+      const renderer = new RecordingRenderer();
+      layer.draw(renderer);
+
+      const fade = ['withOpacity', HIDDEN_UNIT_OPACITY];
+      expect(marks(renderer)).toEqual([
+        ...[fade, ['clear', 'dark-one'], fade, ['clear', 'light-one']],
+        ...[fade, ['clear', 'cue dark-one'], fade, ['clear', 'cue light-one']],
+        ...[fade, ['bar'], fade, ['bar']],
+      ]);
+    });
+  });
+
+  it('lifts a bar above the radius its view reports, not the footprint (a drawn sprite)', () => {
     const layer = new EntityLayer(
-      new ViewRegistry(new SpyView(visibleHeight)),
+      new ViewRegistry(new TallView(3)),
       new StatusCueRegistry(),
       () => false,
       () => 'enemy',
+      () => 'shown',
     );
-    layer.show(null, snapshot(1, [member('foe', 'mob', 10)]), 0, null);
+    const foe = {
+      ...member('foe', 'mob', 10),
+      transform: { x: 10, y: 20, radius: 0.5, facing: EAST },
+    };
+    layer.show(null, snapshot(1, [foe]), 0, null);
     const renderer = new RecordingRenderer();
     layer.draw(renderer);
-    const track = renderer.calls.find((call) => call.op === 'fillPolygon');
-    expect(track?.args[0][2]?.y).toBeCloseTo(-visibleHeight - HEALTH_BAR_GAP);
+    const [track] = renderer.calls.flatMap((call) =>
+      call.op === 'fillPolygon' ? [call.args[0]] : [],
+    );
+
+    expect(track?.[2]?.y).toBeCloseTo(20 - 3 - HEALTH_BAR_GAP);
   });
 
-  it('draws the status cues after every unit and before the bars, each bar above its reported height', () => {
-    // The phase/3 merge joins the status cues (DEC-283) and the reported heights in one draw.
+  it("puts a sprite Legend's bar on the sprite top, not on its 2.6 m click radius", () => {
+    // The sprite's top stands 0.9 of its width above the feet (the sheet's data gives it).
+    const sprites = {
+      sizeOf: () => ({ width: LEGEND_VISUAL_DIAMETER, top: LEGEND_VISUAL_DIAMETER * 0.9 }),
+      frameOf: () => ({ atlasId: 'knight-sprites', frame: 0 }),
+    };
+    const layer = new EntityLayer(
+      createDefaultViewRegistry(undefined, new LegendSpriteView(sprites)),
+      new StatusCueRegistry(),
+      () => false,
+      () => 'enemy',
+      () => 'shown',
+    );
+    const foe = {
+      ...member('foe', 'legend', 10),
+      transform: { x: 10, y: 20, radius: 0.75, facing: EAST },
+    };
+    layer.show(null, snapshot(1, [foe]), 0, null);
+    const renderer = new RecordingRenderer();
+    layer.draw(renderer);
+    const [track] = renderer.calls.flatMap((call) =>
+      call.op === 'fillPolygon' ? [call.args[0]] : [],
+    );
+
+    expect(track?.[2]?.y).toBeCloseTo(20 - LEGEND_VISUAL_DIAMETER * 0.9 - HEALTH_BAR_GAP);
+  });
+
+  it("raises a jumping sprite Legend's bar by the interpolated jump height (DEC-390)", () => {
+    const sprites = {
+      sizeOf: () => ({ width: LEGEND_VISUAL_DIAMETER, top: LEGEND_VISUAL_DIAMETER * 0.9 }),
+      frameOf: () => ({ atlasId: 'knight-sprites', frame: 0 }),
+    };
+    const layer = new EntityLayer(
+      createDefaultViewRegistry(undefined, new LegendSpriteView(sprites)),
+      new StatusCueRegistry(),
+      () => false,
+      () => 'enemy',
+      () => 'shown',
+    );
+    const foe = (height: number): EntitySnapshot => ({
+      ...member('foe', 'legend', 10),
+      transform: { x: 10, y: 20, radius: 0.75, facing: EAST },
+      elevation: { height },
+    });
+    // Half way from 1 m to 2 m: the sprite and its bar both stand 1.5 m up.
+    layer.show(snapshot(1, [foe(1)]), snapshot(2, [foe(2)]), 0.5, null);
+    const renderer = new RecordingRenderer();
+    layer.draw(renderer);
+    const [track] = renderer.calls.flatMap((call) =>
+      call.op === 'fillPolygon' ? [call.args[0]] : [],
+    );
+
+    expect(track?.[2]?.y).toBeCloseTo(20 - LEGEND_VISUAL_DIAMETER * 0.9 - 1.5 - HEALTH_BAR_GAP);
+  });
+
+  it('draws the status cues after every unit and before the bars, each bar above its view top', () => {
+    // The phase/3 merge joins the status cues (DEC-283) and the bar heights in one draw; the
+    // train merge (DEC-390) moved the bar height from `draw`'s result to `visualTopOf`.
     const visibleHeight = 3;
-    const spy = new SpyView(visibleHeight);
+    const spy = new (class extends SpyView {
+      public visualTopOf(): number {
+        return visibleHeight;
+      }
+    })();
     const renderer = new RecordingRenderer();
     const barCalls = (): number =>
       renderer.calls.filter((call) => call.op === 'fillPolygon').length;
@@ -410,6 +715,7 @@ describe('EntityLayer', () => {
       cues,
       () => false,
       () => 'enemy',
+      () => 'shown',
     );
     const stun = { id: 'stun', ticksActive: 1, ticksLeft: 4 };
     layer.show(

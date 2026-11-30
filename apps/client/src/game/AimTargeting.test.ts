@@ -3,13 +3,14 @@ import {
   createDefaultGameConfig,
   type EntitySnapshot,
   loadDisplayContent,
+  type PlacedSummon,
   type Snapshot,
 } from '@eternalus/core';
 import { describe, expect, it } from 'vitest';
 
 import type { HudSlotId } from '../bridge/Binding.types';
 import { AimTargeting } from './AimTargeting';
-import type { DashReach } from './Match.types';
+import type { DashReach, SummonPreview } from './Match.types';
 
 const ABILITIES = loadDisplayContent(createDefaultGameConfig().tickRate).abilities;
 const CASTER: EntitySnapshot = {
@@ -24,6 +25,8 @@ const CASTER: EntitySnapshot = {
   aether: null,
   area: null,
   capture: null,
+  aura: null,
+  elevation: null,
   statuses: null,
   projectile: null,
   gem: null,
@@ -67,6 +70,7 @@ describe('AimTargeting', () => {
 
     expect(asked).toEqual([[DRAWN_AT, { x: 1, y: 0 }, 8, 0.5]]);
     expect(target?.origin).toEqual(DRAWN_AT);
+    expect(target?.casterRadius).toBe(0.5);
     expect(target?.direction).toEqual({ x: 1, y: 0 });
     // The dash's own row has no area: the view gets `null`, never a missing field.
     expect(target?.steps[0]?.shape).toBeNull();
@@ -105,6 +109,62 @@ describe('AimTargeting', () => {
 
     expect(slam?.steps.every(({ reach: reached }) => reached === null)).toBe(true);
     expect(onCaster?.direction).toEqual({ x: 0, y: 0 });
+  });
+
+  it('copies the outline the simulation placed into the Shield Wall step (DEC-382, HC-B43 (7), HC-S15)', () => {
+    const asked: unknown[] = [];
+    const placed: PlacedSummon = {
+      outline: [
+        { x: 1, y: 2 },
+        { x: 3, y: 4 },
+        { x: 5, y: 6 },
+      ],
+      isBlocked: true,
+    };
+    const preview: SummonPreview = (corners, origin, direction, distance) => {
+      asked.push([corners, origin, direction, distance]);
+      return placed;
+    };
+    const wall = ABILITIES.find(({ id }) => id === 'shield-wall')?.steps[0]?.shape;
+
+    const target = new AimTargeting(ABILITIES, CASTER.id, undefined, preview).targetOf(
+      snapshotWith('shield-wall'),
+      'ability-1',
+      { x: 100, y: 20 },
+      DRAWN_AT,
+    );
+
+    expect(wall?.kind).toBe('outline');
+    expect(asked).toEqual([
+      [wall?.kind === 'outline' ? wall.corners : null, DRAWN_AT, { x: 1, y: 0 }, 3],
+    ]);
+    expect(target?.steps.map((step) => step.placed)).toEqual([placed]);
+  });
+
+  it('gives a Shield Wall step no outline without the query', () => {
+    const target = new AimTargeting(ABILITIES, CASTER.id).targetOf(
+      snapshotWith('shield-wall'),
+      'ability-1',
+      { x: 100, y: 20 },
+      DRAWN_AT,
+    );
+
+    expect(target?.steps.map((step) => step.placed)).toEqual([null]);
+  });
+
+  it('never asks about, and gives no outline to, a step that places none', () => {
+    const preview: SummonPreview = () => {
+      throw new Error('asked');
+    };
+
+    const dash = new AimTargeting(ABILITIES, CASTER.id, undefined, preview).targetOf(
+      snapshotWith('blade-runner'),
+      'ability-1',
+      { x: 100, y: 20 },
+      DRAWN_AT,
+    );
+
+    expect(dash?.steps.every(({ placed }) => placed === null)).toBe(true);
   });
 
   it('is null with no slot selected (quick cast), no pointer point, no place, an empty slot, an unknown ability or no Legend', () => {

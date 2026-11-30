@@ -19,12 +19,14 @@ const entity = (
   team,
   transform: { x, y, radius, facing: { x: 1, y: 0 } },
   health: { current: 5, max: 5 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
   statuses: null,
   projectile: null,
+  aura: null,
   gem: null,
   swing: null,
 });
@@ -61,6 +63,21 @@ describe('findUnitAt', () => {
     expect(findUnitAt(units, 'player', { x: 10, y: 0 })).toBe('unit');
   });
 
+  it('selects the Greater Boss outside its footprint when the click is inside its outline', () => {
+    const boss = {
+      ...entity('eternal', 'mob', 'neutral', 0, 2.5),
+      definitionId: 'greater-boss',
+      combatHitbox: [
+        { x: -20, y: -10 },
+        { x: 20, y: -10 },
+        { x: 20, y: 10 },
+        { x: -20, y: 10 },
+      ],
+    };
+    expect(findUnitAt([PLAYER, boss], PLAYER.id, { x: 18, y: 0 })).toBe(boss.id);
+    expect(findUnitAt([PLAYER, boss], PLAYER.id, { x: 21, y: 0 })).toBeNull();
+  });
+
   it('skips structures, allies, the attacker, dead units, and units without health', () => {
     const dead = { ...entity('dead', 'mob', 'dark', 0), health: { current: 0, max: 5 } };
     const noHealth = { ...entity('no-health', 'mob', 'dark', 0), health: null };
@@ -74,6 +91,16 @@ describe('findUnitAt', () => {
       noPosition,
     ];
     expect(findUnitAt(units, 'player', { x: 0, y: 0 })).toBeNull();
+  });
+
+  it('skips a hidden (Veiled) enemy, so a click picks the unit drawn behind it (DEC-266)', () => {
+    const veiled: EntitySnapshot = {
+      ...entity('veiled', 'legend', 'dark', 0, 2, 1),
+      isHidden: true,
+    };
+    const units = [PLAYER, entity('behind', 'mob', 'dark', 0, 2, 0), veiled];
+    expect(findUnitAt(units, 'player', { x: 0, y: 0.5 })).toBe('behind');
+    expect(findUnitAt([PLAYER, veiled], 'player', { x: 0, y: 1 })).toBeNull();
   });
 
   it('where discs overlap, the unit drawn on top (largest y; the later one on a tie) wins', () => {

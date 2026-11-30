@@ -7,7 +7,9 @@ import {
   MapPresentationBuilder,
   MemoryLogger,
   NullLogger,
+  type RosterSlot,
   Simulation,
+  type Snapshot,
   type Vec2,
 } from '@eternalus/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -15,17 +17,22 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BridgeEventMap } from '../bridge/events';
 import { MINI_MAP_DESIGN_FRAME, MINI_MAP_RING } from '../bridge/minimapRing';
 import { TypedEventBus } from '../bridge/TypedEventBus';
+import { shapesOf } from './__fixtures__/sheetShapes';
+import { sheetsFor } from './__fixtures__/sheetsFor';
+import { SHIPPED_SPRITE_WIDTHS } from './__fixtures__/spriteWidths';
 import { type PlayerChoice, withPlayer } from './__fixtures__/withPlayer';
 import { Camera } from './engine/Camera';
 import type { Projection } from './engine/input/Projection.types';
 import { FakeFrameScheduler } from './engine/loop/FakeFrameScheduler';
 import { RecordingRenderer } from './engine/render/RecordingRenderer';
+import type { LegendSpriteSheet } from './legendSpriteSheets.types';
+import { CUTSCENE } from './CathedralCutscene.constants';
 import { Match } from './Match';
 import { FOLLOW_VIEW_HEIGHT, FOLLOW_VIEW_WIDTH } from './Match.constants';
 import type { IntentSource } from './Match.types';
 import { HUD_PUBLISH_EVERY_TICKS } from './MatchBridge.constants';
 import { prepareMatchWorld } from './prepareMatchWorld';
-import { AIM_OVERLAY_FILL_COLOR } from './views/AimOverlayView.constants';
+import { AIM_OVERLAY_FILL_COLOR, AIM_REFUSED_COLORS } from './views/AimOverlayView.constants';
 import { WEATHER_MOTION } from './views/BiomeAtmosphereView.constants';
 import { FOCUS_RING_COLOR } from './views/entityViews.constants';
 import { WINDUP_RING_COLOR, WINDUP_RING_COUNT } from './views/WindupRingsView.constants';
@@ -33,6 +40,26 @@ import { WINDUP_RING_COLOR, WINDUP_RING_COUNT } from './views/WindupRingsView.co
 const SEED = 1;
 const ABILITIES = loadDisplayContent(createDefaultGameConfig().tickRate).abilities;
 const PLAYER: PlayerChoice = { legend: 'warrior', team: 'light' };
+/** The player as a Knight (a warrior sub-class), so its snapshot names the Knight's sheet. */
+const KNIGHT_PLAYER: PlayerChoice = { ...PLAYER, specId: 'knight' };
+const KNIGHT_GRID = shapesOf('knight-sprites');
+/** The dark Rover bot, an Oracle (a magus sub-class). */
+const ORACLE_BOT: RosterSlot = {
+  pilot: 'bot',
+  team: 'dark',
+  definitionId: 'magus',
+  role: 'rover',
+  difficulty: 'rover',
+  specId: 'oracle',
+};
+
+/** What a sprite test adds to a match: the sheets, the loaded atlases, the player and the bots. */
+type SpriteSetUp = {
+  readonly legendSheets?: ReadonlyMap<string, LegendSpriteSheet>;
+  readonly atlases?: ConstructorParameters<typeof RecordingRenderer>[0];
+  readonly player?: PlayerChoice;
+  readonly bots?: readonly RosterSlot[];
+};
 
 /**
  * The centre of the HUD minimap ring on the tests' 1280 × 720 canvas (device pixels), from the
@@ -73,7 +100,7 @@ class ScriptedIntent implements IntentSource {
 /** Where a test `Simulation` finds definitions, when a test needs kinds the shipped content lacks. */
 type Content = NonNullable<ConstructorParameters<typeof Simulation>[0]['content']>;
 
-/** A rock (kind `obstacle`, which has no view of its own), alone: no human slot plays on it. */
+/** A rock (kind `obstacle`, drawn by the default view), alone: no human slot plays on it. */
 const CONTENT_WITH_A_ROCK: Content = (() => {
   const definitions = [
     {
@@ -101,33 +128,64 @@ const CONTENT_WITH_A_ROCK: Content = (() => {
 })();
 
 /**
+ * A simulation whose snapshots show every rock as a zone of a kind that no view draws
+ * (`test-zone`): every shipped kind has a view, so only such a kind reaches the default view's
+ * warning.
+ */
+class UnknownKindSimulation extends Simulation {
+  public override snapshot(): Snapshot {
+    const snapshot = super.snapshot();
+    return {
+      ...snapshot,
+      entities: snapshot.entities.map((entity) =>
+        entity.kind === 'obstacle' ? { ...entity, kind: 'test-zone', family: 'zone' } : entity,
+      ),
+    };
+  }
+}
+
+/**
  * A match on seed 1's prepared world, with `PLAYER` the roster's human slot on the world's map
  * (core spawns the human slot at its Stronghold, and the map's hordes and guards spawn too); the
  * simulation gets the world's map objects only `withMapObjects`. With `content`, which lacks the
  * mobs the map's structures spawn, it plays in sim mode instead: no map, so no roster (a roster
  * needs the map).
  */
-const setUp = (content?: Content, withMapObjects = false, playerSpecId: string | null = null) => {
+const setUp = (
+  content?: Content,
+  withMapObjects = false,
+  sprites: SpriteSetUp = {},
+  plannedMatchSeconds?: number,
+  isDeveloperMenuEnabled = false,
+  SimulationType: typeof Simulation = Simulation,
+) => {
+  const { legendSheets, atlases = {}, player = PLAYER, bots = [] } = sprites;
   // No countdown: core's countdown holds all movement, and these tests walk from the start.
-  const config = createDefaultGameConfig({ match: { countdownSeconds: 0 } });
+  const config = createDefaultGameConfig({
+    match: {
+      countdownSeconds: 0,
+      ...(plannedMatchSeconds === undefined ? {} : { plannedMatchSeconds }),
+    },
+  });
   const world = prepareMatchWorld(config, SEED);
   const generated = world.map;
-  const simulation = new Simulation({
+  const simulation = new SimulationType({
     seed: SEED,
     logger: new NullLogger(),
     ...(content === undefined
-      ? { ...withPlayer(config, PLAYER), map: generated }
+      ? { ...withPlayer(config, player, bots), map: generated }
       : { config, content }),
     ...(withMapObjects ? { mapObjects: world.mapObjects } : {}),
   });
   const bus = new TypedEventBus<BridgeEventMap>();
   const scheduler = new FakeFrameScheduler();
-  const renderer = new RecordingRenderer();
+  const renderer = new RecordingRenderer(atlases);
   const camera = new Camera({ x: 0, y: 0 }, FOLLOW_VIEW_WIDTH, FOLLOW_VIEW_HEIGHT);
   const input = new ScriptedIntent();
   const logger = new MemoryLogger();
   const match = new Match({
-    playerSpecId,
+    legendSheets,
+    legendSpriteWidths: SHIPPED_SPRITE_WIDTHS,
     simulation,
     world,
     tickRate: config.tickRate,
@@ -140,7 +198,10 @@ const setUp = (content?: Content, withMapObjects = false, playerSpecId: string |
     // The port as `createBrowserMatch` binds it.
     dashReach: (origin, direction, distance, radius) =>
       simulation.dashReach(origin, direction, distance, radius),
+    summonPreview: (corners, origin, direction, distance) =>
+      simulation.summonPreview(corners, origin, direction, distance),
     observer: { crashed: () => undefined, ended: () => undefined },
+    isDeveloperMenuEnabled,
     // A bus only the tests listen to, at the shipped cadence.
     bridge: {
       bus,
@@ -369,6 +430,43 @@ describe('Match range overlay', () => {
     match.destroy();
   });
 
+  it('asks the simulation where the Shield Wall stands, draws that outline, and draws a refused one in red (DEC-382, HC-B43 (7), HC-S15)', () => {
+    const { match, input, renderer, simulation } = setUp(undefined, false, {
+      player: { legend: 'sentinel', team: 'light' },
+    });
+    const outline = [
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+      { x: 2, y: 5 },
+      { x: 1, y: 5 },
+    ];
+    const blocked = vi
+      .spyOn(simulation, 'summonPreview')
+      .mockReturnValue({ outline, isBlocked: true });
+    match.setCastMode('aim-then-click');
+    input.aim = { x: 40, y: 50 };
+    input.triggered = ['ability-3'];
+    match.tick();
+    input.triggered = [];
+    const fillsIn = (colour: string) =>
+      renderer.calls.filter((call) => call.op === 'fillPolygon' && call.args[1] === colour).length;
+
+    match.render(0);
+    expect(blocked).toHaveBeenCalled();
+    expect([fillsIn(AIM_REFUSED_COLORS.fill), fillsIn(AIM_OVERLAY_FILL_COLOR)]).toEqual([1, 0]);
+    expect(
+      renderer.calls.find(
+        (call) => call.op === 'fillPolygon' && call.args[1] === AIM_REFUSED_COLORS.fill,
+      )?.args[0],
+    ).toEqual(outline);
+
+    blocked.mockReturnValue({ outline, isBlocked: false });
+    renderer.calls.length = 0;
+    match.render(0);
+    expect([fillsIn(AIM_REFUSED_COLORS.fill), fillsIn(AIM_OVERLAY_FILL_COLOR)]).toEqual([0, 1]);
+    match.destroy();
+  });
+
   it('draws no overlay in quick cast, even with a slot pressed', () => {
     const { match, input, renderer } = setUp();
     input.aim = { x: 40, y: 50 };
@@ -427,6 +525,84 @@ describe('Match', () => {
     renderer.calls.length = 0;
     match.render(0);
     expect(fills()).not.toContainEqual(house.shape);
+    match.destroy();
+  });
+  it('stops drawing a tower, its minimap glyph and its banner once the tower entity is gone', () => {
+    const { match, simulation, renderer, map, world } = setUp(undefined, true);
+    const { presentation } = world;
+    match.tick();
+    const tower = match.snapshot.entities.find(
+      (entity) => entity.kind === 'buff-tower' && entity.mapFeatureId !== undefined,
+    );
+    const feature = map.features.find(({ id }) => id === tower?.mapFeatureId);
+    const banner = presentation.scenery.find(
+      (piece) => piece.id === `${feature?.id ?? ''}-fort-banner`,
+    );
+    if (tower === undefined || feature === undefined) throw new Error('Missing tower');
+    if (banner === undefined) throw new Error('Missing banner');
+    const glyphAt = () =>
+      renderer.calls.some((call) => call.op === 'drawGlyph' && call.args[1] === feature.position);
+    const bannerFills = () =>
+      renderer.calls.some((call) => call.op === 'fillPolygon' && call.args[0] === banner.shape);
+    match.render(0);
+    expect(glyphAt()).toBe(true);
+    expect(bannerFills()).toBe(true);
+
+    simulation.enqueueCommand({ type: 'dev-remove-entity', entityId: tower.id });
+    match.tick();
+    renderer.calls.length = 0;
+    match.render(0);
+    expect(glyphAt()).toBe(false);
+    expect(bannerFills()).toBe(false);
+    match.destroy();
+  });
+  it('stops drawing a gate and its minimap glyph once its structure has fallen', () => {
+    const { match, simulation, renderer, map } = setUp(undefined, true);
+    match.tick();
+    const gate = match.snapshot.entities.find(
+      (entity) => entity.kind === 'gate' && entity.mapFeatureId !== undefined,
+    );
+    const feature = map.features.find(({ id }) => id === gate?.mapFeatureId);
+    if (gate === undefined || feature?.footprint === undefined) throw new Error('Missing gate');
+    const { footprint, position } = feature;
+    const drawn = () =>
+      renderer.calls.some(
+        (call) =>
+          (call.op === 'fillPolygon' && call.args[0] === footprint) ||
+          (call.op === 'drawGlyph' && call.args[1] === position),
+      );
+    match.render(0);
+    expect(drawn()).toBe(true);
+
+    simulation.enqueueCommand({ type: 'dev-remove-entity', entityId: gate.id });
+    match.tick();
+    renderer.calls.length = 0;
+    match.render(0);
+    expect(drawn()).toBe(false);
+    match.destroy();
+  });
+  it('stops drawing a gate that falls on the first tick: the first snapshot counts as seen', () => {
+    const { match, simulation, renderer, map } = setUp(undefined, true);
+    const gate = match.snapshot.entities.find(
+      (entity) => entity.kind === 'gate' && entity.mapFeatureId !== undefined,
+    );
+    const feature = map.features.find(({ id }) => id === gate?.mapFeatureId);
+    if (gate === undefined || feature?.footprint === undefined) throw new Error('Missing gate');
+    const { footprint, position } = feature;
+    const drawn = () =>
+      renderer.calls.some(
+        (call) =>
+          (call.op === 'fillPolygon' && call.args[0] === footprint) ||
+          (call.op === 'drawGlyph' && call.args[1] === position),
+      );
+    match.render(0);
+    expect(drawn()).toBe(true);
+
+    simulation.enqueueCommand({ type: 'dev-remove-entity', entityId: gate.id });
+    match.tick();
+    renderer.calls.length = 0;
+    match.render(0);
+    expect(drawn()).toBe(false);
     match.destroy();
   });
   it('queues no attack while the canvas gestures own the press (a minimap click or the explorer)', () => {
@@ -497,6 +673,45 @@ describe('Match', () => {
     const player = match.snapshot.entities.find((entity) => entity.id === match.playerEntityId);
     expect(player).toMatchObject({ kind: 'warrior', family: 'legend', team: 'light' });
     expect(player?.transform).toMatchObject(lightStronghold?.position ?? {});
+  });
+
+  it("follows the developer menu's Follow Legend with no human, and the human first (13 §4)", () => {
+    const { match, bus, simulation, camera, map } = setUp(undefined, false, {}, undefined, true);
+    const human = match.playerEntityId ?? '';
+    // A dark bot Legend at the dark Stronghold, far from the light human.
+    simulation.enqueueCommand({ type: 'dev-spawn-legend', team: 'dark', definitionId: 'warrior' });
+    match.tick();
+    const bot = match.snapshot.entities.find(
+      ({ family, team }) => family === 'legend' && team === 'dark',
+    );
+    const shows = (id: string): boolean => {
+      const at = match.snapshot.entities.find((entity) => entity.id === id)?.transform;
+      return at !== undefined && at !== null && camera.contains(at, map.width, map.height);
+    };
+    const frames = (count: number): void => {
+      for (let frame = 0; frame < count; frame += 1) {
+        match.tick();
+        match.render(0);
+      }
+    };
+    expect(bot).toBeDefined();
+    bus.emit('ui-intent', { kind: 'dev-follow', legendId: bot?.id ?? '' });
+    frames(60);
+    // A human is seated: the camera stays on the human's Legend.
+    expect(match.developerMenu.followedLegendId).toBeNull();
+    expect(shows(human)).toBe(true);
+    expect(shows(bot?.id ?? '')).toBe(false);
+
+    simulation.enqueueCommand({
+      type: 'dev-set-controller',
+      entityId: human,
+      controllerId: 'rover',
+    });
+    frames(120);
+    expect(match.playerEntityId).toBeNull();
+    expect(match.developerMenu.followedLegendId).toBe(bot?.id);
+    expect(shows(bot?.id ?? '')).toBe(true);
+    match.destroy();
   });
 
   it("points the camera at the human slot's Legend from construction, before any tick or frame", () => {
@@ -672,6 +887,36 @@ describe('Match', () => {
   });
 
   it('logs once for each kind it has to draw with the default view', () => {
+    const { match, simulation, logger } = setUp(
+      CONTENT_WITH_A_ROCK,
+      false,
+      {},
+      undefined,
+      false,
+      UnknownKindSimulation,
+    );
+    simulation.enqueueCommand({
+      type: 'dev-spawn',
+      kind: 'obstacle',
+      definitionId: 'rock',
+      team: 'neutral',
+      at: { x: 100, y: 100 },
+      count: 2,
+    });
+    match.tick();
+
+    match.render(0);
+    match.render(0);
+
+    expect(match.snapshot.entities.filter(({ kind }) => kind === 'test-zone')).toHaveLength(2);
+    expect(
+      logger.records.map(({ severityText, scope, body }) => [severityText, scope, body]),
+    ).toEqual([
+      ['WARN', 'client.views', 'No view for kind "test-zone"; drawing the default view.'],
+    ]);
+  });
+
+  it('draws an obstacle outside the map objects (a placed wall) with the default view, logging no warning', () => {
     const { match, simulation, logger } = setUp(CONTENT_WITH_A_ROCK);
     simulation.enqueueCommand({
       type: 'dev-spawn',
@@ -686,9 +931,8 @@ describe('Match', () => {
     match.render(0);
     match.render(0);
 
-    expect(
-      logger.records.map(({ severityText, scope, body }) => [severityText, scope, body]),
-    ).toEqual([['WARN', 'client.views', 'No view for kind "obstacle"; drawing the default view.']]);
+    expect(match.snapshot.entities.filter(({ kind }) => kind === 'obstacle')).toHaveLength(2);
+    expect(logger.records).toEqual([]);
   });
 
   it('draws the lane hordes and other mobs with their own view, logging no default-view warning', () => {
@@ -740,13 +984,121 @@ describe('Match', () => {
     expect(aim?.x).toBeCloseTo(view.x + view.width / 2);
     expect(aim?.y).toBeCloseTo(view.y + view.height / 2);
   });
-});
 
-it('renders the selected Knight through the live match view registry', () => {
-  const { match, renderer } = setUp(undefined, false, 'knight');
-  match.render(0);
-  expect(
-    renderer.calls.filter((call) => call.op === 'drawSprite').map((call) => call.args[0]),
-  ).toContainEqual({ atlasId: 'knight-sprites', frame: 0 });
-  match.destroy();
+  it('renders the selected Knight through the live match view registry', () => {
+    const { match, renderer, logger } = setUp(undefined, false, {
+      legendSheets: sheetsFor('knight'),
+      atlases: KNIGHT_GRID,
+      player: KNIGHT_PLAYER,
+    });
+    match.render(0);
+    expect(
+      renderer.calls.filter((call) => call.op === 'drawSprite').map((call) => call.args[0]),
+    ).toContainEqual({ atlasId: 'knight-sprites', frame: 0 });
+    expect(logger.records.filter(({ severityText }) => severityText === 'WARN')).toEqual([]);
+    match.destroy();
+  });
+
+  it("draws a walk frame of the render's tick once the player's Legend has moved", () => {
+    const { match, renderer, input } = setUp(undefined, false, {
+      legendSheets: sheetsFor('knight'),
+      atlases: KNIGHT_GRID,
+      player: KNIGHT_PLAYER,
+    });
+    input.move = { x: 1, y: 0 };
+    for (let tick = 0; tick < 10; tick += 1) match.tick();
+    renderer.calls.length = 0;
+
+    // Tick 10 plus half a tick is 0.35 s: the 0.84 s walk row has 6 frames, so frame 2 of it.
+    match.render(0.5);
+
+    const drawn = renderer.calls.findLast((call) => call.op === 'drawSprite')?.args[0];
+    const frame = drawn?.frame ?? Number.NaN;
+    expect(drawn?.atlasId).toBe('knight-sprites');
+    // Rows 1 to 4 are the walk rows; row 0 is idle, and frame 0 is where an unset clock stays.
+    expect(Math.floor(frame / 6)).toBeGreaterThanOrEqual(1);
+    expect(Math.floor(frame / 6)).toBeLessThanOrEqual(4);
+    expect(frame % 6).toBe(2);
+    match.destroy();
+  });
+
+  it('draws the selected Knight as a disc, with one WARN, when the renderer has no atlas', () => {
+    const { match, renderer, logger } = setUp(undefined, false, {
+      legendSheets: sheetsFor('knight'),
+      player: KNIGHT_PLAYER,
+    });
+    match.render(0);
+
+    expect(renderer.calls.some((call) => call.op === 'drawSprite')).toBe(false);
+    expect(
+      logger.records.map(({ severityText, scope, attributes }) => [
+        severityText,
+        scope,
+        attributes,
+      ]),
+    ).toEqual([['WARN', 'client.views', { atlasId: 'knight-sprites' }]]);
+    match.destroy();
+  });
+
+  it("draws a bot Legend from its own sub-class's sheet, as the player's from its own", () => {
+    const { match, renderer, logger } = setUp(undefined, false, {
+      legendSheets: sheetsFor('knight', 'oracle'),
+      atlases: shapesOf('knight-sprites', 'oracle-sprites'),
+      player: KNIGHT_PLAYER,
+      bots: [ORACLE_BOT],
+    });
+    match.render(0);
+
+    const atlases = renderer.calls.flatMap((call) =>
+      call.op === 'drawSprite' ? [call.args[0].atlasId] : [],
+    );
+    expect(atlases.sort()).toEqual(['knight-sprites', 'oracle-sprites']);
+    expect(logger.records.filter(({ severityText }) => severityText === 'WARN')).toEqual([]);
+    match.destroy();
+  });
+
+  it("draws a bot Legend whose sheet did not load as a disc, while the player's gets its sprite", () => {
+    const { match, renderer, logger } = setUp(undefined, false, {
+      legendSheets: sheetsFor('knight', 'oracle'),
+      atlases: KNIGHT_GRID,
+      player: KNIGHT_PLAYER,
+      bots: [ORACLE_BOT],
+    });
+    match.render(0);
+
+    const atlases = renderer.calls.flatMap((call) =>
+      call.op === 'drawSprite' ? [call.args[0].atlasId] : [],
+    );
+    expect(atlases).toEqual(['knight-sprites']);
+    expect(
+      logger.records.map(({ severityText, attributes }) => [severityText, attributes]),
+    ).toEqual([['WARN', { atlasId: 'oracle-sprites' }]]);
+    expect(match.snapshot.entities.filter(({ specId }) => specId === 'oracle')).toHaveLength(1);
+    match.destroy();
+  });
+
+  it('keeps a player far from the Cathedral on their own Legend through the eruption (DEC-371 E1)', () => {
+    // A 20 s plan: the gem erupts at 10 s. The player starts at their Stronghold, far from the
+    // Cathedral, so the cut-scene never takes the camera (`CathedralCutscene` tests the near case).
+    const { match, camera, map } = setUp(undefined, false, {}, 20);
+    const { tickRate } = createDefaultGameConfig();
+    const gem = match.snapshot.entities.find(({ kind }) => kind === 'cathedral-gem')?.transform;
+    if (gem == null) throw new Error('No gem');
+    expect(Math.hypot(playerX(match) - gem.x, playerY(match) - gem.y)).toBeGreaterThan(
+      CUTSCENE.nearRadius,
+    );
+    const offPlayer = () => {
+      const view = camera.visibleArea(map.width, map.height);
+      const centre = { x: view.x + view.width / 2, y: view.y + view.height / 2 };
+      return Math.hypot(centre.x - playerX(match), centre.y - playerY(match));
+    };
+    let farthest = 0;
+    for (let tick = 0; tick < (10 + CUTSCENE.holdSeconds) * tickRate; tick += 1) {
+      match.tick();
+      match.render(1);
+      if (tick > tickRate) farthest = Math.max(farthest, offPlayer());
+    }
+
+    expect(farthest).toBeLessThan(FOLLOW_VIEW_WIDTH / 10);
+  });
 });

@@ -5,6 +5,7 @@ import { Health } from '../../components/Health';
 import { WinObjective } from '../../components/WinObjective';
 import { createDefaultGameConfig } from '../../config/defaultGameConfig';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from '../../config/matchPhases';
+import { RUINED_FORT_WALL_DEFINITION } from '../../content/maps/mapObjectDefinitions';
 import { loadDefaultContent } from '../../content/loadDefaultContent';
 import { loadScoring } from '../../content/match/loadScoring';
 import { loadLevelCurves } from '../../content/progression/loadLevelCurves';
@@ -74,6 +75,7 @@ const playOut = (prepare: (state: GameState) => void = () => undefined) => {
       ultimateCharge: ULTIMATE_CHARGE,
     },
     director,
+    ruinWall: RUINED_FORT_WALL_DEFINITION,
   });
   director.start(state);
   const warrior = factory.create('warrior', 'warrior', { position: { x: 0, y: 0 }, team: 'light' });
