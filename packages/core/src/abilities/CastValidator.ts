@@ -24,9 +24,9 @@ import type { CastRejectReason } from './CastValidator.types';
  * (`casting`), the match does not hold units idle, no status forbids casting and the caster is
  * not in the air (`cannot-cast`: the countdown is a freeze, DEC-88; a Legend casts no ability in
  * the air, DEC-420 (4); a basic attack does not come here), the cooldown is over, an ultimate's
- * meter is full (`not-charged`), the aether covers the price, the aim suits the ability's targeting (its
- * `CastTargeting` strategy: a directional cast needs a direction, `no-target`), then each
- * restriction in content order. `slotBlockedBy` runs the same checks without the aim's.
+ * meter is full (`not-charged`), the aether covers the price, the aim suits the ability's
+ * targeting (its `CastTargeting` strategy: a directional cast needs a direction, `no-target`),
+ * then each restriction in content order. `slotBlockedBy` runs the same checks without the aim's.
  * A refused cast spends nothing and starts no cooldown.
  */
 export class CastValidator implements SlotReadiness {

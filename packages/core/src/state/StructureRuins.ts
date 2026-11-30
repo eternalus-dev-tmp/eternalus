@@ -7,9 +7,10 @@ import { wallHitFrom } from './wallHitFrom';
 import type { WorldObjectStore } from './WorldObjectStore';
 
 /**
- * What a dead lane tower's fort becomes (DEC-217 (12), DEC-219 (a)): the tower's own objects and
- * the one fort wall that took the killing hit fall with it; every other wall stands as scenery,
- * with no team and a health pool of its own (`ruinWall`'s), until it is destroyed itself.
+ * What a dead structure's body becomes: a lane tower's fort (DEC-217 (12), DEC-219 (a)), and the
+ * Stronghold's outer walls and throne (DEC-408). The structure's own objects and the one piece that
+ * took the killing hit fall with it; every other piece stands as scenery, with no team and a
+ * health pool of its own (`ruinWall`'s), until it is destroyed itself.
  *
  * `WorldObjectStore` keeps the identity of the objects; this class holds the rule. The struck
  * wall is an estimate from where the killer stands, as `DamageSource` carries no hit point.

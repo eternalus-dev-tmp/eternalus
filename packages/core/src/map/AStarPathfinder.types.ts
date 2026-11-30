@@ -8,3 +8,11 @@ export type AStarLimits = {
   /** A blocked start or goal moves to the nearest open cell at most this many cells away. */
   readonly snapCells: number;
 };
+
+/**
+ * Why a route search answered as it did (`AStarPathfinder.detourWaypoint`). `found`: there is a
+ * way. `sealed`: the search ran out of open ground before its budget, so its stamp marks all the
+ * ground the start can reach. `none`: no search ran (a blocked end with no open cell within
+ * `snapCells`) or the budget ran out.
+ */
+export type RouteOutcome = 'found' | 'sealed' | 'none';

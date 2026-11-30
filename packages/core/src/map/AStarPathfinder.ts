@@ -1,6 +1,6 @@
 import type { Vec2 } from '../utils/geometry.types';
 import type { MutableVec2 } from '../utils/vec2.types';
-import type { AStarLimits } from './AStarPathfinder.types';
+import type { AStarLimits, RouteOutcome } from './AStarPathfinder.types';
 import { CellHeap } from './CellHeap';
 import { CourtExitField } from './CourtExitField';
 import type { ExitWay } from './CourtExitField.types';
@@ -49,8 +49,6 @@ export class AStarPathfinder {
   private goalCell = -1;
   private goalCol = 0;
   private goalRow = 0;
-  /** The last search that ran out of open ground before its budget (`detourWaypoint`); 0: none. */
-  private sealedSearch = 0;
 
   /**
    * @param grid - The walkability grid every search runs over.
@@ -95,18 +93,22 @@ export class AStarPathfinder {
    * whether there is a way. The goal itself when the straight line to it is clear.
    */
   public waypoint(start: Vec2, goal: Vec2, out: MutableVec2): boolean {
+    return this.route(start, goal, out) === 'found';
+  }
+
+  /** The body of `waypoint`; says why there is no way (`RouteOutcome`). */
+  private route(start: Vec2, goal: Vec2, out: MutableVec2): RouteOutcome {
     if (this.grid.isLineClear(start.x, start.y, goal.x, goal.y)) {
       out.x = goal.x;
       out.y = goal.y;
-      return true;
+      return 'found';
     }
     const startCell = this.openCellNear(start);
     const goalCell = this.openCellNear(goal);
-    if (startCell === -1 || goalCell === -1 || this.find(startCell, goalCell) === -1) {
-      return false;
-    }
+    if (startCell === -1 || goalCell === -1) return 'none';
+    if (this.find(startCell, goalCell) === -1) return this.heap.size === 0 ? 'sealed' : 'none';
     this.pull(start, goal, goalCell, out);
-    return true;
+    return 'found';
   }
 
   /**
@@ -117,10 +119,9 @@ export class AStarPathfinder {
    * cell. A search that ran out of budget still answers "no way".
    */
   public detourWaypoint(start: Vec2, goal: Vec2, out: MutableVec2): boolean {
-    const before = this.search;
-    if (this.waypoint(start, goal, out)) return true;
+    const outcome = this.route(start, goal, out);
+    if (outcome !== 'sealed') return outcome === 'found';
     const pocket = this.search;
-    if (pocket === before || this.sealedSearch !== pocket) return false;
     // DEC-436: a stuck unit in a pocket the grid closed heads out of it first, then on round.
     const exitCell = this.openCellNear(start, pocket);
     const goalCell = this.openCellNear(goal);
@@ -211,7 +212,6 @@ export class AStarPathfinder {
       }
       this.expand(cell);
     }
-    if (this.heap.size === 0) this.sealedSearch = this.search;
     return -1;
   }
 

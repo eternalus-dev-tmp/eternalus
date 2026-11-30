@@ -137,7 +137,7 @@ describe('AbilitySystem', () => {
     expect(caster.getComponent(Abilities).slot('ability-1')?.pendingCast).toBeNull();
   });
 
-  it('refuses a cast whose wind-up falls due in the air as cannot-cast, and spends nothing (DEC-420 (4))', () => {
+  it('refuses a cast queued on the ground and run in the air as cannot-cast, and spends nothing (DEC-420 (4))', () => {
     const { caster, log, events, run } = setUp();
     const aether = caster.getComponent(Aether);
     const before = aether.current;

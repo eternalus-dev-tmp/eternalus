@@ -90,14 +90,27 @@ review comments under "Feedback". Answered decisions are recorded in
       builds it: a cast in the air is refused with "Cannot cast". Some abilities have parts that
       come a moment after the press. Built as A: the ability was cast on the ground, so its later
       parts still happen while the Legend is in the air. B: a jump stops the rest of the ability.
+      Today no shipped ability meets this case: only the Fury dash has a later part, and its
+      wind-up stops a jump from starting. So the answer matters only for later abilities.
       Delayed steps (`delayTicks`) run through `AbilitySystem.advance` and `fireDue`, which do not
       ask `CastValidator.blockedBy` again. Keep A, or say B.
 
 - [ ] **HC-Q159 — The Fury dash in the air (DEC-420 (4), #123 step D, 2026-11-30).** The Fury
-      dash is an ability that the Fury status gives (key Q, DEC-420 (7)). Built as A: a Legend in
-      the air cannot use it, and the HUD shows "Cannot cast", as for every other ability. B: the
-      Fury dash is the one ability a Legend can use in the air. The granted slot goes through
-      `CastValidator` like every slot; B needs one exception for that slot. Keep A, or say B.
+      dash is an ability that the Fury status gives (key Q, DEC-420 (7)). Built as A: in the air,
+      pressing Q does nothing, and no message shows (the Fury dash has no slot on the HUD bar).
+      B: pressing Q in the air ends the jump at once (the dash's wind-up holds the Legend in
+      place, and your HC-Q133 answer ends a jump for that), and then the Legend dashes. The
+      granted slot goes through `CastValidator` like every slot; B needs one exception for that
+      slot. Keep A, or say B. (Corrected 2026-11-30, Owner Calls v119: the first text said a
+      "Cannot cast" message shows. It does not.)
+
+- [ ] **HC-Q167 — Gadgets in the air (DEC-420 (4), #123 step D critic, 2026-11-30).** You said a
+      Legend attacks in the air but casts no ability in the air. #123 also refuses gadgets in the
+      air. Today the only gadget is the Zealot's Weapon Swap (key Z). Built as A: in the air, the
+      Zealot cannot swap weapons, and the gadget slot shows "Cannot cast". B: gadgets work in the
+      air, as the basic attack does; abilities stay refused. Gadgets go through
+      `CastValidator.blockedBy` like every slot; B needs one exception for the gadget slots. Keep
+      A, or say B.
 
 - [ ] **HC-B74 — Better than the design, not built, sign-off asked: one place removes a fallen
       wall** (#123 step D merge critic, 2026-11-30). No gameplay number or behaviour changes. When
@@ -130,12 +143,31 @@ review comments under "Feedback". Answered decisions are recorded in
       tower's fort** (#123 step D merge critic, 2026-11-30, built in `a62ea8d2`). After the merge,
       a Legend in the Stronghold's outer court got the inside-building bonus (DEC-324) on the
       palace walls; DEC-324 (3) gives it only from inside the palace. Cause: the Stronghold's outer
-      walls and throne are now parts of the Stronghold (DEC-386 (1)), and two places took every
-      part of a building as a fort wall. Built: one named rule, `content/maps/isFortPiece.ts` (a
-      part with a fort role), used by `WorldObjectStore.buildInterior` and
-      `InteriorAttackStep.buildingOf`, so the next building with parts cannot cause the same bug.
-      Test: `InteriorAttackStep.test.ts` (outer court 100, palace floor 125). Sign off as built,
-      or say "check in each place" (same result today).
+      walls and throne are now parts of the Stronghold (DEC-386 (1)), and
+      `WorldObjectStore.buildInterior` took every part of a building as a fort wall (the merge had
+      already fixed the same cause in `InteriorAttackStep.buildingOf`). Built: one named rule,
+      `content/maps/isFortPiece.ts` (a part with a fort role), used by both places, so the next
+      building with parts cannot cause the same bug. Test: `InteriorAttackStep.test.ts` (outer
+      court 100, palace floor 125). Sign off as built, or say "check in each place" (same result
+      today).
+
+- [ ] **HC-B79 — Better than the design, not built, sign-off asked: a unit leaves a closed
+      pocket on the side of its target** (#123 step D critic, 2026-11-30). DEC-436 lets a stuck
+      unit that the path grid shut in a pocket head out of it first. It takes the nearest open
+      cell outside the pocket, so it can leave on a side away from its target (in the test, it
+      goes north while the target is east). Proposal: one search that starts from every open cell
+      outside the pocket within the snap distance (cost = the distance from the unit). Then the
+      unit takes the exit with the shortest way to its target, and every exit is tried, not only
+      one. Approve (built in its own PR after #123) or drop.
+
+- [ ] **HC-B80 — Better than the design, not built, sign-off asked: a target inside a closed
+      pocket** (#123 step D critic, 2026-11-30). DEC-436 covers a chaser that the path grid shut
+      in a pocket. It does not cover the other case: the target stands in such a pocket, and the
+      chaser is outside. On the match map the chaser's search runs out of its budget before it
+      covers the open ground, so it finds no way and chases straight, as before DEC-436.
+      Proposal: when the chaser's search runs out of budget, also search from the target. If the
+      target's ground is a small closed pocket, the chaser aims at the nearest open cell outside
+      it. Approve (built in its own PR after #123) or drop.
 
 - [ ] **HC-B68 — Better than the design, not built, sign-off asked: three tidy-ups to the
       2-level limit tests (DEC-423)** (critic on `feat/corner-camp-clear-bonus`, 2026-11-27). No

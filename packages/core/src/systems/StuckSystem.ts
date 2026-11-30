@@ -24,9 +24,9 @@ import type { System, SystemContext } from './System.types';
  * straight line, no way, or (for a guard or camp mob) a waypoint outside its leash circle gives it
  * no waypoint, so it chases straight as before. A unit that stands in a pocket the nav grid closed
  * round it (no way out on the grid, though its body got in) first heads out of it (DEC-436). A
- * tower's court is court ground, which A\* walks (`WorldMap.isRoutable`), so a way to a unit inside one goes in by a doorway (DEC-217 (15)); a
- * lane's field runs through it by the west and east doorways (DEC-315, amending owner 2026-11-05,
- * A). Runs
+ * tower's court is court ground, which A\* walks (`WorldMap.isRoutable`), so a way to a unit
+ * inside one goes in by a doorway (DEC-217 (15)); a lane's field runs through it by the west and
+ * east doorways (DEC-315, amending owner 2026-11-05, A). Runs
  * after the positions are resolved and before `PathingSystem`, which steers mobs to the waypoint;
  * bot Legends read it on their next decision. At most `maxPlansPerTick` A\* plans run a tick (11
  * §6, cost control); a unit due one past that keeps it due (`ChaseWatch.isPlanDue`) and plans on a

@@ -60,13 +60,24 @@ describe('AStarPathfinder.detourWaypoint (a stuck unit’s detour, DEC-436)', ()
     expect(finder.detourWaypoint(INSIDE, OUTSIDE, { x: 0, y: 0 })).toBe(false);
   });
 
-  it('gives a walker outside no detour to a goal sealed in the pocket: its own ground is open', () => {
+  it('gives a walker far outside no detour to a goal sealed in the pocket', () => {
     const finder = new AStarPathfinder(pocketGrid(), LIMITS);
-    const tight = new AStarPathfinder(pocketGrid(), { ...LIMITS, maxSearchArea: 400 });
 
-    // The whole map outside the pocket is searched and none of it is a way in.
+    // The whole map outside the pocket is searched and none of it is a way in. No open cell
+    // outside that ground lies within snapCells of the walker, so there is no exit cell.
     expect(finder.detourWaypoint(OUTSIDE, INSIDE, { x: 0, y: 0 })).toBe(false);
+  });
+
+  it('gives a search that runs out of budget no detour, even beside the pocket', () => {
+    const tight = new AStarPathfinder(pocketGrid(), { ...LIMITS, maxSearchArea: 400 });
+    // Open ground west of the pocket: cell (8, 7), 3 cells from the open cell (11, 7) inside it
+    // across the thin wall that blocks column 10.
+    const beside = { x: 17, y: 15 };
+
     // A search that runs out of budget is not a pocket either.
     expect(tight.detourWaypoint(OUTSIDE, INSIDE, { x: 0, y: 0 })).toBe(false);
+    // The walker's start ground is not a pocket; its search only ran out of budget (100 cells,
+    // fewer than the map outside the pocket), so there is no detour through the wall.
+    expect(tight.detourWaypoint(beside, INSIDE, { x: 0, y: 0 })).toBe(false);
   });
 });

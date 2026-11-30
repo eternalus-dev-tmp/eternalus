@@ -480,7 +480,8 @@ called by `PathingSystem` (10 §9). `PathingSystem` reads the mob's `Combat.targ
   a small pocket (it closes every cell a shape touches, so a narrow strip can close at both ends),
   the stuck rule searches again from the nearest open cell outside the pocket, within the snap
   distance, and that cell is the waypoint (`PathQuery.detourWaypoint`, owner, DEC-436); other
-  path searches do not. A chase of a target
+  path searches do not. A target that stands in such a pocket is not covered: the chaser outside
+  finds no way, because its search runs out of budget first. A chase of a target
   with an outline (a map object, or a structure with a `Footprint`: a lane tower's fort, the
   Stronghold's palace, a gate, 07 §13) aims at the nearest point of its outline, the point attack
   reach is measured to (`ReachQuery.aimPointOf`); a mob that stands inside the outline is in reach

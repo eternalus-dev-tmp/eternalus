@@ -448,9 +448,10 @@ ability.
 2. `CommandApplySystem` → `applyCommand`: the actor is alive and owns the slot; the
    `CastValidator` that `Simulation` injects into the handler (ADR 0026 decision 2) checks that
    the ability is built, then cooldown, aether or charge, `casting`, the `cannot-cast` flag on
-   `StatusEffects` and the countdown hold (DEC-88), targeting range and every restriction in
-   order. Failure emits `command-rejected { command, reason }` (the HUD greys the slot with the
-   reason); success sets `pendingCast`.
+   `StatusEffects`, the countdown hold (DEC-88) and the caster not in the air (DEC-420 (4); a
+   basic attack does not pass here), targeting range and every restriction in order. Failure
+   emits `command-rejected { command, reason }` (the HUD greys the slot with the reason);
+   success sets `pendingCast`.
 3. `AbilitySystem` (after `AiSystem`, before `MovementSystem`) walks Legends in id order: for each
    `pendingCast` it checks the cast again with the same `CastValidator` (a cast that now fails
    emits `command-rejected` and spends nothing; ADR 0026 decision 2), spends aether or zeroes
