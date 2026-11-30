@@ -117,7 +117,8 @@ export class Movement {
 
   /**
    * Adds `delta` to the next step only (a knockback). ponytail: a displacement, not 10 §3's
-   * impulse over mass with friction; upgrade when a second pusher (the Sentinel's Slam) lands.
+   * impulse over mass with friction; the forced push (`push`) is a second path beside it until
+   * HC-B65 (DEC-420 (9)) joins the two.
    * It is not velocity: it ignores the top speed and statuses, and `CollisionSystem` sweeps it
    * with the step, so it stops at walls.
    *
@@ -306,9 +307,14 @@ export class Movement {
     return this.forcedStep;
   }
 
-  /** Ends every push under way (a dash or knock-back), for a reset that puts the entity somewhere new. */
+  /**
+   * Ends every push under way (a dash or knock-back) and the push waiting for the next step
+   * (`pushBy`), for a reset that puts the entity somewhere new.
+   */
   public endPushes(): void {
     this.pushes.length = 0;
+    this.waitingPush.x = 0;
+    this.waitingPush.y = 0;
   }
 
   /**

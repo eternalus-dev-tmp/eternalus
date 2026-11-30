@@ -189,14 +189,13 @@ describe('Simulation wall turrets', () => {
     expect(grid?.isWalkableAt(probe.x, probe.y)).toBe(false);
     expect(simulation.dashReach(from, direction, gap, 0.3)).toBeLessThan(gap);
     // The fallen tower's fort follows the fort rule (DEC-217 (12), DEC-219 (a), DEC-408): its own
-    // object (the keep) falls with it and stops blocking; its walls stand alone as ruins.
+    // object (the keep) falls with it and stops blocking; its walls stand alone as ruins. The lethal
+    // hit skipped the pipeline, so no wall took it (`StructureRuins.died`): every piece is a ruin.
     expect(mapObjects.find(({ id }) => id === tower.id)).toMatchObject({ condition: 'destroyed' });
     expect(state.worldObjects?.blockingAt(inFort, 0.5)).toBeNull();
-    expect(
-      mapObjects
-        .filter(({ id }) => id.startsWith(`${tower.id}-fort-`))
-        .map(({ condition }) => condition),
-    ).toContain('ruin');
+    const fortPieces = mapObjects.filter(({ id }) => id.startsWith(`${tower.id}-fort-`));
+    expect(fortPieces.length).toBeGreaterThan(0);
+    expect(fortPieces.map(({ condition }) => condition)).toEqual(fortPieces.map(() => 'ruin'));
   });
 
   it('keeps only its target in its brain, its ammo and aim on the turret, and drops a removed target', () => {

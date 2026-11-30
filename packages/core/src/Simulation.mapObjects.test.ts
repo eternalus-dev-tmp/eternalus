@@ -26,7 +26,7 @@ import type { GameState } from './state/GameState';
 import { ReachQuery } from './state/ReachQuery';
 import { LaneRoutes } from './state/LaneRoutes';
 import type { PlayableTeam } from './teams/teams.types';
-import { isPointInPolygon } from './utils/geometry';
+import { boundsOf, isPointInPolygon } from './utils/geometry';
 import type { Vec2 } from './utils/geometry.types';
 import { countdownTicks } from './config/countdownTicks';
 
@@ -493,6 +493,13 @@ describe('Simulation with a roster and map objects (as the client builds a match
     expect(top.y).toBeLessThan(centre.y);
     expect(grid?.isWalkableAt(top.x, top.y)).toBe(false);
     expect(grid?.isWalkableAt(centre.x, centre.y)).toBe(false);
+    // A dash from 1 m north of the top wall to its middle: the wall cuts it short.
+    const boxOf = (objectId: string) =>
+      boundsOf(mapObjects.find((object) => object.id === objectId)?.footprints.flat() ?? []);
+    const north = { x: top.x, y: boxOf(`${id}-fort-wall-top`).y - 1 };
+    const toTop = top.y - north.y;
+    const south = { x: 0, y: 1 };
+    expect(simulation.dashReach(north, south, toTop, 0.5)).toBeLessThan(toTop);
 
     new DamagePipeline(damageStepsWithoutLaneProgress()).apply(state, towerId, 1_000_000, {
       attackerId: warrior,
@@ -509,6 +516,13 @@ describe('Simulation with a roster and map objects (as the client builds a match
     expect(grid?.isWalkableAt(top.x, top.y)).toBe(true);
     expect(grid?.isWalkableAt(centre.x, centre.y)).toBe(true);
     expect(state.worldObjects?.blockingAt(top, 0.5)).toBeNull();
+    // The collision index drops the fallen pieces too, so the same dash now goes its whole way.
+    expect(simulation.dashReach(north, south, toTop, 0.5)).toBe(toTop);
+    // A dash from 1 m west of a standing ruin to its middle: the ruin still cuts it short.
+    const left = middle(`${id}-fort-wall-left`);
+    const west = { x: boxOf(`${id}-fort-wall-left`).x - 1, y: left.y };
+    const toLeft = left.x - west.x;
+    expect(simulation.dashReach(west, { x: 1, y: 0 }, toLeft, 0.5)).toBeLessThan(toLeft);
     // Every other wall stands, blocks the grid and collision, and has half a wall's health.
     for (const wall of standing) {
       const at = middle(wall);

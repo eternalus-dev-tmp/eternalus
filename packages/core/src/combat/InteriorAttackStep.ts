@@ -1,4 +1,5 @@
 import { Transform } from '../components/Transform';
+import { isFortPiece } from '../content/maps/isFortPiece';
 import type { MapObject } from '../content/maps/mapObjects.types';
 import type { GameState } from '../state/GameState';
 import type { WorldObjectStore } from '../state/WorldObjectStore';
@@ -50,7 +51,7 @@ export class InteriorAttackStep implements DamageStep {
 
   /**
    * The building a hit on `targetId` gets the bonus for: a wall's building, or a lane tower's fort
-   * (the `partOf` of its body's fort wall pieces, `fortWall`); `undefined` for any other target.
+   * (the `partOf` of its body's fort pieces, `isFortPiece`); `undefined` for any other target.
    * The Stronghold's outer walls and throne are `partOf` it too (DEC-386 (1)) but are no fort
    * pieces, so a hit on the Stronghold gets no bonus: only its palace's interior walls count
    * (DEC-324 (3)).
@@ -58,6 +59,6 @@ export class InteriorAttackStep implements DamageStep {
   private static buildingOf(targetId: string, objects: WorldObjectStore): string | undefined {
     const own: MapObject | undefined = objects.objectFor(targetId);
     if (own !== undefined) return own.kind === 'wall' ? own.buildingId : undefined;
-    return objects.bodyOf(targetId).find(({ fortWall }) => fortWall !== undefined)?.partOf;
+    return objects.bodyOf(targetId).find(isFortPiece)?.partOf;
   }
 }

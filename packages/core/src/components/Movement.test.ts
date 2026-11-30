@@ -18,6 +18,18 @@ describe('Movement', () => {
     expect(movement.velocity).toEqual({ x: 1, y: 0 });
   });
 
+  it('ends the waiting push with the pushes under way on endPushes (a reset, LegendReset)', () => {
+    const movement = new Movement(STATS);
+    movement.pushBy({ x: 3, y: -4 });
+    movement.push({ x: 2, y: 0 }, 2);
+
+    movement.endPushes();
+
+    expect(movement.pendingPush).toEqual({ x: 0, y: 0 });
+    expect({ ...movement.takeForcedStep() }).toEqual({ x: 0, y: 0 });
+    expect({ ...movement.takeStep() }).toEqual({ x: 0, y: 0 });
+  });
+
   it('rejects a push that is not finite', () => {
     expect(() => {
       new Movement(STATS).pushBy({ x: Number.NaN, y: 0 });

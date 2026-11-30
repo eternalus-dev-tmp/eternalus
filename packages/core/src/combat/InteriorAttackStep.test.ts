@@ -207,6 +207,58 @@ describe('InteriorAttackStep', () => {
     expect(STEP.adjust(hit(inside.id, stronghold.id), state)).toBe(100);
   });
 
+  it("multiplies a hit on a palace interior wall from inside the palace floor only, not from the Stronghold's outer court (DEC-324 (3), DEC-386 (1))", () => {
+    const state = new GameState(createDefaultGameConfig(), 1);
+    const factory = fixtureFactory();
+    const stronghold = factory.create('obstacle', MAP_OBJECT_DEFINITIONS.rock.id, {
+      position: { x: 50, y: 50 },
+    });
+    state.entities.add(stronghold);
+    // The outer ring and the throne are the Stronghold's body; the palace floor lies inside the ring.
+    const part = (id: string, footprint: Polygon): MapObject => ({
+      id,
+      kind: 'wall',
+      isBlocking: true,
+      partOf: 'palace',
+      footprints: [footprint],
+    });
+    const parts = [
+      part('outer-top', box(0, 0, 100, 2)),
+      part('outer-bottom', box(0, 98, 100, 100)),
+      part('throne', box(48, 48, 52, 52)),
+    ];
+    const world = new WorldObjectStore({
+      objects: [
+        { id: 'palace', kind: 'stronghold', isBlocking: false, footprints: [box(30, 30, 70, 70)] },
+        {
+          id: 'palace-wall',
+          kind: 'wall',
+          isBlocking: true,
+          buildingId: 'palace',
+          footprints: [box(30, 30, 70, 31)],
+        },
+        ...parts,
+      ],
+      factory,
+      entities: state.entities,
+      definitions: MAP_OBJECT_DEFINITIONS,
+      owners: new Map(parts.map(({ id }) => [id, stronghold.id])),
+    });
+    state.worldObjects = world;
+    const wallId = world.snapshot().find(({ id }) => id === 'palace-wall')?.entityId ?? '';
+    const [inCourt, onFloor] = [
+      { x: 10, y: 50 },
+      { x: 50, y: 40 },
+    ].map((position) => {
+      const attacker = factory.create('obstacle', MAP_OBJECT_DEFINITIONS.rock.id, { position });
+      state.entities.add(attacker);
+      return attacker.id;
+    });
+
+    expect(STEP.adjust(hit(inCourt ?? null, wallId), state)).toBe(100);
+    expect(STEP.adjust(hit(onFloor ?? null, wallId), state)).toBe(BONUS);
+  });
+
   it('leaves attackerless hits, and states without map objects, whole', () => {
     const { state, wallOf } = setUp();
     expect(STEP.adjust(hit(null, wallOf('hall-a-wall')), state)).toBe(100);

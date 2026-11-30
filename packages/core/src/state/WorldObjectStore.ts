@@ -14,6 +14,7 @@ import type { WorldObjectRecord, WorldObjectStoreOptions } from './WorldObjectSt
 import type { Polygon, Rect, Vec2 } from '../utils/geometry.types';
 import { doesCircleOverlapPolygon, isCircleInsidePolygon } from '../utils/circlePolygon';
 import { boundsOf, doesShapeStopShot } from '../utils/geometry';
+import { isFortPiece } from '../content/maps/isFortPiece';
 import { courtBoxOf } from './courtBoxOf';
 import { BLOCKING_CELL_SIZE } from './WorldObjectStore.constants';
 
@@ -82,7 +83,8 @@ export class WorldObjectStore {
     this.factory = factory;
     this.entities = entities;
     // The structures whose body holds an object of their own (a lane tower's keep): only it shows
-    // the pool. A body of parts only (the Stronghold's outer walls and throne) shows it on each.
+    // the pool. A body of parts only (the Stronghold's outer walls and throne) shows it on each
+    // (DEC-456: a bar on each part).
     const withOwnObject = new Set<string>();
     for (const { id, partOf } of objects) {
       const ownerId = owners.get(id);
@@ -220,8 +222,8 @@ export class WorldObjectStore {
 
   /**
    * The ground inside the building `buildingId`, as polygons: the floor of its walkable map object
-   * of that id (the Stronghold, the Cathedral) and the court inside the wall band of the walls that
-   * are `partOf` it (a lane tower's fort, DEC-185 B; `courtBoxOf`, so not its doorways, DEC-324
+   * of that id (the Stronghold, the Cathedral) and the court inside the wall band of its fort pieces
+   * (`isFortPiece`: a lane tower's fort, DEC-185 B; `courtBoxOf`, so not its doorways, DEC-324
    * (2)). Empty for an id that is neither. Pure data, no kind
    * test: a building is whatever has a floor or walls under its id. Built once per building, as
    * the damage path asks for it on every wall hit.
@@ -238,8 +240,12 @@ export class WorldObjectStore {
     const floors = this.records.flatMap(({ object }) =>
       object.id === buildingId && !object.isBlocking ? object.footprints : [],
     );
+    // Fort pieces only: the Stronghold's outer walls and throne are `partOf` it too, but its inside
+    // is its palace floor only (DEC-324 (3)).
     const box = courtBoxOf(
-      this.records.flatMap(({ object }) => (object.partOf === buildingId ? [object] : [])),
+      this.records.flatMap(({ object }) =>
+        object.partOf === buildingId && isFortPiece(object) ? [object] : [],
+      ),
     );
     if (box === undefined) return floors;
     const { x, y, width, height } = box;
