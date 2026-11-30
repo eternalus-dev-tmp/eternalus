@@ -595,7 +595,8 @@ and melee guards at the `Stronghold`, per the game doc) are Mobs owned by their 
   default, `home`, is the home structure. `sovereign` is the team's Sovereign, with no radius: the
   throne-room plan uses it, so the Citadel Host stands in the throne room round the King (DEC-72,
   DEC-454, [11](11-game-ai.md) §4.8). The home stays the Stronghold, so the respawn, shrink and
-  fallen-home rules below do not change. A team with no Sovereign falls back to the home. Each anchor is one entry of the registry `GUARD_POST_ANCHORS`
+  fallen-home rules below do not change. A team with no Sovereign has no throne room, so a
+  `sovereign` plan lays out no posts for it. Each anchor is one entry of the registry `GUARD_POST_ANCHORS`
   (`systems/GuardRoster.constants.ts`).
 - A guard's leash is that circle around the structure's edge, not an anchor (MS-36; signed off,
   DEC-163), and its aggro content gives it no grace (DEC-144 E). A guard never takes or keeps a target outside it,

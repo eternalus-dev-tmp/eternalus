@@ -93,7 +93,8 @@ describe('GuardRoster', () => {
 
     expect(guardsOf('spawner-tower', 'light')).toHaveLength(4);
     expect(guardsOf('buff-tower', 'dark')).toHaveLength(6);
-    expect(guardsOf('stronghold', 'light')).toHaveLength(10);
+    // The palace guards only: this map has no King, so no throne room (DEC-454).
+    expect(guardsOf('stronghold', 'light')).toHaveLength(8);
     expect(guardsOf('spawner-tower', 'light').every((id) => id !== null)).toBe(true);
     state.guards.forEach((post) => {
       const gap = Math.hypot(post.postX - post.homeX, post.postY - post.homeY);
@@ -117,8 +118,9 @@ describe('GuardRoster', () => {
       expect(facing.y).toBeCloseTo((postY - homeY) / length, 9);
       guards += 1;
     });
-    // Two Strongholds (10 each), two SpawnerTowers (4 each) and two BuffTowers (6 each).
-    expect(guards).toBe(40);
+    // Two Strongholds (8 palace guards each; no King, so no throne room), two SpawnerTowers (4
+    // each) and two BuffTowers (6 each).
+    expect(guards).toBe(36);
   });
 
   it('respawns a dead guard after the respawn time, only while its structure stands', () => {
@@ -169,8 +171,9 @@ describe('GuardRoster', () => {
       step();
     }
 
-    // One lost SpawnerTower: 6 - 2 light guards, both medium and both heavy guards come back.
-    expect(guardsOf('stronghold', 'light').filter((id) => id !== null)).toHaveLength(8);
+    // One lost SpawnerTower: 6 - 2 light guards and both heavy guards come back (no King, so no
+    // throne-room guards).
+    expect(guardsOf('stronghold', 'light').filter((id) => id !== null)).toHaveLength(6);
   });
 
   it("posts the Stronghold's palace guards round the palace and its throne-room Host round its team's Sovereign (DEC-454)", () => {
@@ -217,10 +220,10 @@ describe('GuardRoster', () => {
       expect(post.leashRadius).toBe(GUARD_LEASH.throneRoom);
       expect(post.gap).toBeLessThanOrEqual(GUARD_LEASH.throneRoom);
     }
-    // The dark team has no Sovereign here: its throne-room Host rings its Stronghold instead.
-    const darkHost = of('dark', 'stronghold-throne-room');
-    expect(darkHost.length).toBe(throneRoom.length);
-    expect(darkHost.every(({ homeRadius }) => homeRadius > 0)).toBe(true);
+    // The dark team has no Sovereign here, so no throne room: its Stronghold gets only its palace
+    // guards (DEC-72, DEC-454).
+    expect(of('dark', 'stronghold-throne-room')).toEqual([]);
+    expect(of('dark', 'stronghold')).toHaveLength(palace.length);
   });
 
   it("respawns each post by its own plan's rule when a home has two plans (DEC-454)", () => {

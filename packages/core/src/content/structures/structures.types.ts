@@ -125,7 +125,7 @@ export type GuardTableEntry = {
 /**
  * What a guard plan's posts stand around and its leash is measured from (DEC-72): the home itself
  * (its edge), or the throne point of its team's Sovereign (radius 0), so a Citadel's Host guards
- * the throne room. A plan with no Sovereign on its team uses its home.
+ * the throne room. A plan with no Sovereign on its team gets no posts.
  */
 export type GuardPostAnchor = 'home' | 'sovereign';
 

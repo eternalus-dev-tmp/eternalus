@@ -21,11 +21,12 @@ const homeAnchor = (home: Entity): PostAnchor => {
 /**
  * What each kind of guard plan anchor puts the posts around (DEC-72): the home, or the throne point
  * of the home team's Sovereign (where it stands when the posts are laid out, at match start), with
- * radius 0. A team with no Sovereign falls back to the home.
+ * radius 0. A team with no Sovereign has no throne room, so a `sovereign` plan gets no posts (null):
+ * the Host guards the King (DEC-72), and DEC-454 puts no other guards round the palace.
  */
 export const GUARD_POST_ANCHORS: PostAnchorRules = {
   home: (_state, home) => homeAnchor(home),
-  sovereign: (state, home, team) => {
+  sovereign: (state, _home, team) => {
     let throne: PostAnchor | undefined;
     state.entities.forEach((entity) => {
       if (
@@ -36,6 +37,6 @@ export const GUARD_POST_ANCHORS: PostAnchorRules = {
         throne = { center: entity.getComponent(Transform).position, radius: 0 };
       }
     });
-    return throne ?? homeAnchor(home);
+    return throne ?? null;
   },
 };

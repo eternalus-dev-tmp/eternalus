@@ -110,7 +110,7 @@ export class GuardRoster {
     }
   }
 
-  /** Lays out the posts of `home`'s plan `planId` for `team`. */
+  /** Lays out the posts of `home`'s plan `planId` for `team`; none when its anchor is missing. */
   private layOutPlan(
     state: GameState,
     home: Structure | Zone,
@@ -119,6 +119,9 @@ export class GuardRoster {
     plan: GuardPlanDefinition,
   ): void {
     const anchor = GUARD_POST_ANCHORS[plan.anchor ?? 'home'](state, home, team);
+    if (anchor === null) {
+      return;
+    }
     this.addPosts(state, {
       home,
       team,

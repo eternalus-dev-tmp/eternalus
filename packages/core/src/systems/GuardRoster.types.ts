@@ -71,5 +71,5 @@ export type PostAnchor = { readonly center: Vec2; readonly radius: number };
  * registry a new kind adds its line to (rule 12).
  */
 export type PostAnchorRules = Readonly<
-  Record<GuardPostAnchor, (state: GameState, home: Entity, team: Team) => PostAnchor>
+  Record<GuardPostAnchor, (state: GameState, home: Entity, team: Team) => PostAnchor | null>
 >;
