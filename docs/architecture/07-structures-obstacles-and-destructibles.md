@@ -62,7 +62,7 @@ export abstract class Structure extends Entity {
 | -------------- | ------------------------------------ | ------------------------------------------------------------------------------------------ | ----------------------------------- |
 | `Stronghold`   | `Spawner`, `Aura`                    | Capital; its death ends the match; spawns initial hordes and later waves                   | MVP                                 |
 | `SpawnerTower` | `Spawner`, `Combat` (self-defence)   | Front line; spawns light hordes every 60 s after the countdown; guards                     | MVP                                 |
-| `BuffTower`    | `Spawner`, `Aura`, `Combat`          | Second line; team buffs, enemy debuff aura (10% health/damage, TUNE); shield source        | MVP                                 |
+| `BuffTower`    | `Spawner`, `Aura`, `Combat`          | Second line; damage aura for allies and against enemies (DEC-315 (4)); shield source       | MVP                                 |
 | `WallSegment`  | none                                 | Ring collider; unbreakable until the rule in §3 passes                                     | MVP                                 |
 | `Gate`         | `GateState`, `Combat` (fire defence) | Opens for allies/hordes, closes otherwise; burns enemies passing through                   | MVP (fire: MVP-if-time)             |
 | `Turret`       | `TurretState`, `Combat`              | Auto-fires bolts; Warrior Legends may take manual control                                  | MVP (manual: MVP-if-time)           |
@@ -451,7 +451,7 @@ Sprint 1.2 (PR #14) ships the `Structure` base, the `Obstacle` class and layered
   `Stronghold`, `SpawnerTower`, `BuffTower` and `Gate`, with `content/structures/structureCatalogue.ts`
   (base health from `balancing.md`) and their registry lines. `Simulation` builds one per map
   feature with a structure definition, in feature id order, carrying the feature's lane
-  (`Structure.laneId`) and id (`Structure.mapFeatureId`, which the snapshot carries as
+  (`Structure.laneId`) and id (a `MapFeatureLink` component, DEC-231; the snapshot carries it as
   `EntitySnapshot.mapFeatureId`, so the HUD structure strip binds each tile to its structure,
   DEC-212). `BreakabilityRule` (§3, without `all-of`) is evaluated by `StructureSystem`,
   which also emits `structure-destroyed`; `BreakabilityStep` blocks damage to unbreakable targets.
@@ -459,21 +459,37 @@ Sprint 1.2 (PR #14) ships the `Structure` base, the `Obstacle` class and layered
   from BuffTowers, the `all-of` rule, the §11 invariants (`BreakabilityMatchesRuleInvariant`,
   `NoPassThroughUnbreakableInvariant`), the gate state machine, damage multipliers, walls,
   turrets and the Cathedral as entities, and clearing a destroyed structure's footprint from
-  `WorldMap`; the main view draws structures from the map layer (`StructureView` draws nothing).
+  `WorldMap`; the main view draws a lane tower's kind marker through `StructureView` (DEC-315) and the other structures from the map layer.
   Minion plan M6 adds `Camp` (forest camps, rule `never`, circle radius 1 `TUNE`, since camp
   features have no footprint); its group is a guard plan (18 §7.1), not a `Spawner` component yet.
+- **BuffTower aura (`feat/map-work-forts-towers`, DEC-315 (4), DEC-318, DEC-323 (3), 2026-11-21).** A
+  `StructureDefinition` may carry `aura` (`radius`, `allyStatusId`, `enemyStatusId`); only
+  `buff-tower` has one (`content/structures/structureCatalogue.ts`). `Structure` adds an `Aura`
+  component that holds the whole definition. `StructureAuraSystem` (after `VeterancySystem`) runs
+  every `STRUCTURE_AURA_CADENCE.everySeconds` (loaded to ticks by `loadStructureAuraCadence`):
+  each living entity with an `Aura` on a playable team gives its ally status
+  (`content/status-effects/towerAuraBuff.ts`) to units of its team and its enemy status
+  (`towerAuraDebuff.ts`) to units of the other playable team inside the radius, measured beyond
+  its outline box (`state/outlineBoxOf`: its `Footprint` box, so the court, the doorways and the walls
+  are at distance 0; a source without a `Footprint` measures from its centre), through the match's
+  one `StatusEffectApplier`. Neutral camp mobs and bosses are neither
+  side and get nothing. The system keeps no state: each pass ends, unit by unit in store order,
+  every aura status that no living source covers now (`remove`; the status's short duration is
+  the backstop). Not built: a max-health change and a Stronghold aura (DEC-315 (4)). The snapshot
+  carries `EntitySnapshot.aura` (`radius` and that `box`; `null` without an `Aura`), and
+  `StructureView.drawGround` draws the field the aura covers while the tower stands: the box grown
+  by the radius with rounded corners, faintly filled and ringed in the team colour, with a few
+  light particles drifting along the ring, under every unit (08 §8).
 - **Minion follow-ups (`fix/minion-stack-followups`, 2026-11-05).** Lane towers and the
   Stronghold also carry a `Footprint` component: the polygons of their map object of the same id
   (a tower's fort, the Stronghold's palace outline), which `Simulation` copies for a definition
   with `hasMapFootprint`. Attack reach to the structure is measured to those outlines, and a chase
   aims at their nearest point, or holds inside them (DEC-234), so a hit on a fort wall is a hit on the tower and melee at the
   palace wall reaches the Stronghold (DEC-185, DEC-185 (D)). The circle `Collider` stays. A lane
-  tower's fort map object, which blocks, is the tower's body: it has no health of its own, so
-  damage to the fort goes to the tower (one pool, DEC-185 (B)). After the tower falls, its fort
-  stays standing as scenery with no health on this branch: the ruins with half-health walls
-  (DEC-217 (12), DEC-219 (a)) are built on a later branch (DEC-219 (d)). Only towers share one pool with their fort
-  (DEC-217 (13)): the Stronghold's palace map object and a gate's map object do not block, so
-  both keep their own health. `Simulation` takes the structure
+  tower's fort map objects, which block, are the tower's body: they have no health of their own,
+  so damage to the fort goes to the tower (one pool, DEC-185 (B)). Only towers share one pool
+  with their fort (DEC-217 (13)): the Stronghold's palace map object and a gate's map object do
+  not block, so both keep their own health. `Simulation` takes the structure
   definitions from one injected source (`SimulationOptions.structures`, default
   `STRUCTURE_DEFINITIONS`) for the structures it builds and for `StructureSystem` (DEC-168 B8).
 - **Gate reach (`feat/gate-reach`, 2026-11-13).** A gate's definition has `hasMapFootprint` too, so
@@ -485,6 +501,38 @@ Sprint 1.2 (PR #14) ships the `Structure` base, the `Obstacle` class and layered
   a body every enemy shot hits (05 §10). `Footprint` and `MapObjectBody` share one `Outline`
   interface (`polygons`, `bounds`, `isWalkOn`; `components/Outline.types.ts`), and
   `EntityStore.outlineOf` returns the one an entity uses, for reach, a chase and a shot alike.
+- **Tower ruins (`feat/tower-ruins-and-routes`, 2026-11-05).** Each of a lane
+  tower's 11 fort wall pieces, its 7 walls and its 4 corner towers (DEC-227 (Q-C), 2026-11-09), is
+  its own `wall` map object, `partOf` the tower (`MapObject.partOf`); the tower's own object of the
+  same id holds its keep, and the tower's `Footprint` is all of them. When the tower dies, its fort
+  becomes ruins (DEC-217 (12), DEC-219 (a)). `StructureRuins` holds that rule, and
+  `MapDestructionSystem` runs it from its `entity-died` and `entity-removed` listeners;
+  `WorldObjectStore` keeps only object identity and destroyed state. The tower's own object and
+  the wall piece that took the killing hit are destroyed (the piece nearest the killer when the
+  hit lands; none when the keep is nearer, or the killer has no position). The system reopens
+  their cells and the court's through `MatchWorld.reopen`; `MatchGrid` (`map/`) holds the rule
+  that stamps the grid and undoes it. Each other piece stands as teamless scenery with half a wall's own health
+  (`RUINED_FORT_WALL_DEFINITION` in `content/maps/mapObjectDefinitions.ts`) and blocks until it is
+  destroyed on its own.
+- **Court routes and fort spacing (`feat/tower-ruins-and-routes`, 2026-11-09).** Routes into and
+  out of a standing tower's court are built (DEC-217 (15)): the court is court ground in the nav
+  grid (06 §6), which lane flow fields treat as blocked and A\* walks, so every route through a
+  court uses its doorways, and a mob in a court leaves by the nearest doorway (10 §9). Court
+  ground needs nav cells thinner than every fort wall piece, so the cells are 2.5 m, down from
+  5 m (DEC-227 (Q-A); the value is `config.map.navCellSize`). Lane towers of one kind stand at
+  least a fort box's diagonal apart along their lane, so their forts do not overlap (DEC-227,
+  06 §3).
+- **Bigger forts, lane through the court (`feat/map-work-forts-towers`, 2026-11-20).** Lane tower
+  forts grow so every way through a court is at least 2 nav cells wide (DEC-315, DEC-185 (A)
+  option (b)), and the lane runs through each fort by its west and east doorways: court ground is
+  routable for the lane flow fields as for A\*, and no lane corridor holds a fort's north or
+  south wall band, so hordes march through the court round the keep (DEC-315, amending DEC-185
+  (A); 06 §6). At the default world a tower's footprint radius follows its fort
+  (`LANE_TOWER_FOOTPRINT_RADIUS`; a larger world stretches the fort, not the radius), and no
+  blocking object of another building (a house, a camp's stones, a lake, a scattered rock or tree)
+  stands in a lane fort's box or its clearance (`laneFortKeepOuts` in `map/fortInWorld.ts`).
+  Generation moves a camp clear of those boxes (`clearCampOfForts`, DEC-318 (BTD4)); the scenery
+  builder still drops a piece that overlaps one, for the one tested layout whose camp cannot move.
 - `ObstacleDefinition` keeps `kind: 'obstacle'` (the entity class) and moves tree/rock/bridge to
   `obstacleType`; `fell` and `minimapGlyph` arrive with felling and the minimap work.
 - **Wall turrets, part 1 (`feat/wall-turrets`, 2026-11-22; §1, §5).** Each `turret` map feature
@@ -554,6 +602,9 @@ and rendering but release their collision footprints.
 
 The Structure family replaces this stand-in in Phase 2 sprint 2.1. Until then a side's map
 objects carry its team (`MapObject.team`), so only the other side can attack them (DEC-121 (a)).
+A Legend's weapon hit takes the structure level rate on a map object whose kind is in
+`STRUCTURE_MAP_OBJECT_KINDS` (DEC-405, 05 §18). Each entry there is dead data once a `structure`
+entity replaces that kind's map objects (`WallSegment` and `Turret`, 07 §1, are the planned ones).
 Blocking footprints already block the pathing grid and a destroyed one reopens its cells; the
 `terrain-changed` event follows in sprint 2.5. The game-loop integration uses `GameState.livingBuffTowerCount(team)`:
 only living `structure` / `buff-tower` entities with the owning team's membership count.
@@ -566,7 +617,9 @@ and a `Capturable` component, one per `capture-point` and `cathedral` map featur
 (`content/zones/`), moved by `CaptureSystem` with the weights and rates of
 `GameConfig.match.capturePoints`. `Simulation` computes each zone's floor from the map alone
 (`map/zoneArea.ts`) instead of taking it as an explicit placement (06): zones come from the map,
-so a replay or a match without map objects rebuilds the same zones. Interim differences:
+so a replay or a match without map objects rebuilds the same zones. Each zone carries its
+feature's `MapFeatureLink` (DEC-231), so the client binds a HUD capture point to its zone by the
+snapshot's `mapFeatureId`, not by position. Interim differences:
 
 - **Zone lock (2026-11-12).** `CaptureSystem` sets `lockedBy` every tick from the zone's guard
   posts: a living guard of a mob in `content/zones/zoneLocks.ts` (the capture point boss) locks
@@ -626,10 +679,38 @@ so a replay or a match without map objects rebuilds the same zones. Interim diff
   feature's definition id; the planned `Cathedral` building (§1) cannot share that id, so its PR
   changes the spawn link (or renames the gem's id, which no save stores yet, ADR 0023). Its
   `CathedralGemState` (the Cathedral's holder from `capture-point-owner-changed`, and its glow) is
-  in the snapshot, and `CathedralGemView` draws it in the holder's colour (DEC-291). The gem system
+  in the snapshot, and `CathedralGemView` draws it in the holder's colour (DEC-291). To find the
+  holder, the gem system takes the capture zone whose area covers the gem's position; the next PR
+  that changes the gem matches the zone by its `MapFeatureLink` instead (DEC-403). The gem system
   is off in a Duel until the follow-up PR builds the owner's Duel design (DEC-346). The `Cathedral`
-  building is not an entity yet: its `Spawner` and `Aura` (§1, §6), the gem's look over time and
-  the summon-greater-boss action are not built.
+  building is not an entity yet: its `Spawner` and `Aura` (§1, §6), and the gem's look over time
+  are not built.
+- **Gem eruption and the Greater Boss (2026-11-22, `feat/cathedral-eruption-boss`).** The
+  `summon-greater-boss` timeline action (12 §3) erupts the gem at mid-game. On the next tick, each in its own
+  pass after `greater-boss-summoned` (03 §Events), `SpawnSystem` fills the Greater Boss's post and
+  `CathedralGemSystem` removes the gem entity (`despawned`); its plinth is the map object the
+  gem carries (`carriedObjectId`), so it is destroyed with the gem and collision, the path grid
+  and the lane fields reopen there (§10). Earlier on that tick, with the other damage systems,
+  `GemEruptionSystem` kills every unit standing in the capture zone the gem stands in, Legends
+  too, as environment damage that credits no one (DEC-371 "BOSS guards").
+  Interim for the Cathedral's `Spawner` (§1, §6): the boss is a guard of the Cathedral capture
+  zone's guard plan (`content/structures/guardPlans.ts`, `cathedral-capture-point`), one post at
+  the zone's centre with `activation: { at: 'gem-eruption' }` (posts that `GuardRoster.activate`
+  fills for the summoned `bossId`) and `respawn: never`; `SpawnSystem` then emits
+  `boss-summoned`. Its leash is balancing.md's 25 m centre zone (`GUARD_LEASH.greaterBossZone`).
+  The boss is a neutral `heavy-mob` definition (`content/mobs/greaterBoss.ts`) on
+  `BossController` with six moves, not doc 04's `GreaterBoss` class (11's implementation status),
+  built by #160 and #164 (DEC-370); its guard post spawns it and its circle is the boss's zone,
+  but it has no movement strategy, so `PathingSystem` does not steer it to the post. It locks the
+  Cathedral's capture while it lives (`ZONE_LOCKING_MOBS`, DEC-371 E4), so no checkpoint is
+  reached and no defenders come. Its health and hit are multiples of the shared
+  `refHealth(level)` and its movement and reach the shared `HEAVY_MOB_BASE`
+  (`content/mobs/bossReference.ts`, DEC-371 E6), as the capture point boss's. Minions deal it a
+  quarter of their hit (`BOSS_MINION_DAMAGE_TAKEN`); its kill lifts the killer's team 2.5 levels
+  and the last hitter 5 (DEC-237, DEC-371 E8, DEC-416, `XP_SOURCES.teamKills`). The blast kills
+  every unit with no kill credit and the cut-scene's reach is 50 m (DEC-415). Every move number
+  is `TUNE`; the questions are in `INBOX.md` (the Greater Boss items). In a Duel the action does
+  nothing (DEC-36), so the gem stays and no boss comes.
 
 **2026-11-09 (`feat/bosses-p3`, corner camp boss, interim; updated 2026-11-17).** DEC-236
 approves corner camps for Phase 3, with the corner boss on `GuardController` as an interim
@@ -694,6 +775,18 @@ throne. From outside, an aim at the floor hits the palace map object. Its fort b
 round the outer ring. (3) The client draws a body object by its own state, not by its building's:
 a standing outer wall keeps its art and its health bar after the palace map object falls, and a
 ruined one keeps its ruins (`SceneryView`, `WorldObjectsView`).
+
+**2026-11-28, merge of PR #98 (`StructureRuins`) with this work (DEC-408).** The interim of (1)
+above ends. When a structure with a body falls, `StructureRuins` retires the body by the fort rule,
+for a lane tower's fort and for the Stronghold's outer walls and throne alike: its own object and
+the piece that took the killing hit fall, and each other piece stands alone as a ruin with health
+of its own (`RUINED_FORT_WALL_DEFINITION`). `WorldObjectStore.removed` no longer marks a
+structure's body a ruin; `standAlone` marks each piece it keeps standing a ruin (the DEC-341 (2)
+merge note, DEC-389), and a turret's pylon still becomes a ruin with its own health (DEC-388). The
+owners still come from `structureBodiesOf`. The pool shows on a structure's own object; a body of
+parts only (the Stronghold) shows it on each part. A Duel drops the pieces of a structure's body
+with their structures (`duelMapObjects`, DEC-348). `Simulation` takes a fallen piece out of the
+static collision index after `MapDestructionSystem` has retired the body.
 
 **2026-11-26, merge of `feat/shots-over-lava` into `feat/palace-stronghold-pool` (Q104-9).** The
 shots-over-lava note above names `Outline.canShotsFlyOver`. The merge replaces it with the

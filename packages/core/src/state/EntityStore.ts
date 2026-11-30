@@ -1,13 +1,16 @@
 import { Abilities } from '../components/Abilities';
 import type { Aim } from '../components/AbilitySlotRuntime.types';
+import { BossMoveCast } from '../components/BossMoveCast';
 import { CathedralGemState } from '../components/CathedralGemState';
 import { ChaseWatch } from '../components/ChaseWatch';
 import { Collider } from '../components/Collider';
 import { Combat } from '../components/Combat';
+import { CombatHitbox } from '../components/CombatHitbox';
 import { ControllerBinding } from '../components/ControllerBinding';
 import { Deploying } from '../components/Deploying';
 import { Footprint } from '../components/Footprint';
 import { Health } from '../components/Health';
+import { Jump } from '../components/Jump';
 import { MapObjectBody } from '../components/MapObjectBody';
 import { Movement } from '../components/Movement';
 import type { Outline } from '../components/Outline.types';
@@ -166,6 +169,21 @@ export class EntityStore {
     return this.entities.get(id)?.findComponent(Movement)?.velocity;
   }
 
+  /**
+   * Records whether the entity's jump key is held (`Jump`, DEC-390). Lets `commands/` jump
+   * without importing `components/`, as `steer` does for movement.
+   *
+   * @returns `false` when the entity is unknown or cannot jump.
+   */
+  public holdJump(id: EntityId, isHeld: boolean): boolean {
+    const jump = this.entities.get(id)?.findComponent(Jump);
+    if (jump === undefined) {
+      return false;
+    }
+    jump.hold(isHeld);
+    return true;
+  }
+
   /** The entity's health as a fraction of its maximum, or `undefined` without `Health`. */
   public healthFractionOf(id: EntityId): number | undefined {
     const health = this.entities.get(id)?.findComponent(Health);
@@ -174,12 +192,20 @@ export class EntityStore {
 
   /**
    * The outline attack reach to `id` is measured to, a chase of it aims at and a shot hits
-   * (`ReachQuery`): its `MapObjectBody`, else its structure `Footprint` (a lane tower's fort, the
-   * Stronghold's outer walls and throne, DEC-185; a gate's outline, DEC-217 (17)). `undefined` for
-   * a body that is only its collider circle, or an unknown id.
+   * (`ReachQuery`): a big boss's body outline where it stands now (`CombatHitbox`, DEC-381), else
+   * its `MapObjectBody`, else its structure `Footprint` (a lane tower's fort, the Stronghold's outer
+   * walls and throne, DEC-185; a gate's outline, DEC-217 (17)). `undefined` for a body that is only
+   * its collider circle, a body shape with no `Transform`, or an unknown id.
    */
   public outlineOf(id: EntityId): Outline | undefined {
     const entity = this.entities.get(id);
+    const hitbox = entity?.findComponent(CombatHitbox);
+    const transform = entity?.findComponent(Transform);
+    if (hitbox !== undefined && transform !== undefined) {
+      // ponytail: a new world outline on each call (a few a tick per attacker of a big boss); 08 §9
+      // says profile first. Upgrade: keep one outline per CombatHitbox, rebuilt when it moves.
+      return hitbox.outlineAt(transform.position, transform.facing);
+    }
     return entity?.findComponent(MapObjectBody) ?? entity?.findComponent(Footprint);
   }
 
@@ -350,6 +376,23 @@ export class EntityStore {
     return (this.entities.get(id)?.findComponent(Abilities)?.slots ?? [])
       .filter(({ abilityId }) => abilityId !== null)
       .map(({ slot }) => slot);
+  }
+
+  /**
+   * Starts the boss's move `moveId`, to land on `landTick` (`BossMoveCast`). Lets `commands/` start
+   * one without importing `components/`, as `steer` does for movement.
+   */
+  public beginBossMove(id: EntityId, moveId: string, landTick: number): void {
+    const entity = this.entities.get(id);
+    if (entity === undefined) {
+      return;
+    }
+    let cast = entity.findComponent(BossMoveCast);
+    if (cast === undefined) {
+      cast = new BossMoveCast();
+      entity.addComponent(cast);
+    }
+    cast.begin(moveId, landTick);
   }
 
   /** Visits every entity in insertion order. Entities removed during the walk are skipped. */

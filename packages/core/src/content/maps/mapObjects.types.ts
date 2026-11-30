@@ -19,6 +19,20 @@ export type MapObjectKind =
   | 'gate';
 
 /**
+ * Which piece of a lane tower's fort a wall object is: the 7 walls by side (the lane gates split
+ * the west and east walls, the south gate splits the south wall) and the 4 corner towers.
+ */
+export type FortWallRole =
+  | 'top'
+  | 'left'
+  | 'left-lower'
+  | 'right'
+  | 'right-lower'
+  | 'bottom-left'
+  | 'bottom-right'
+  | 'corner-tower';
+
+/**
  * What an object's footprint does to a shot (HC-Q89, DEC-345). A map builder sets them; an object
  * without them stops a shot. A unit or a dash collides with the footprint whatever they say.
  */
@@ -38,17 +52,25 @@ type MapObjectFlags = {
 
 /**
  * What a map builder says about an object besides its art: what it does to a shot
- * (`MapObjectFlags`), and the structure it is part of the body of (`MapObject.partOf`).
+ * (`MapObjectFlags`), the structure it is part of the body of (`MapObject.partOf`) and which piece
+ * of a fort it is (`MapObject.fortWall`).
  */
 export type MapObjectTraits = MapObjectFlags & {
   /**
-   * The id of the feature whose structure this object is part of the body of: the Stronghold's
-   * outer walls and its throne (DEC-386 (1)). It blocks (`MapObject.isBlocking`) and has no health
-   * of its own: a hit on it is a hit on the structure (one pool, as a lane tower's fort, DEC-185
-   * B), and it outlives the structure as a ruin that blocks (DEC-341). Its polygons are solid
-   * polygons of the structure's `Footprint` (`structureBodyParts`).
+   * The id of the feature whose structure this object is part of the body of: a wall of a lane
+   * tower's fort, or the Stronghold's outer walls and its throne (DEC-386 (1)). It blocks
+   * (`MapObject.isBlocking`) and has no health of its own while the structure stands: a hit on it
+   * is a hit on the structure (one pool, DEC-185 B), and reach to it is reach to the structure. Its
+   * polygons are solid polygons of the structure's `Footprint` (`structureBodyParts`). When the
+   * structure falls, the piece that took the killing hit falls with it and each other piece stands
+   * alone as a ruin with health of its own (DEC-217 (12), DEC-219 (a), DEC-408; `StructureRuins`).
    */
   readonly partOf?: string;
+  /**
+   * Which piece of its tower's fort a wall that is `partOf` the tower is; read by `fortWallBands`
+   * and `courtBoxOf`.
+   */
+  readonly fortWall?: FortWallRole;
 };
 
 /** Authored ownership: all art of one object changes together when that object is destroyed. */

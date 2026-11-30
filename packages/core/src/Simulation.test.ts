@@ -115,6 +115,7 @@ describe('Simulation', () => {
         transform: { x: 10, y: 20, radius: 0.5, facing: INITIAL_FACING },
         health: { current: 600, max: 600 },
         // Level 1 of the Legend curve: its first step is 110 XP (DEC-190).
+        elevation: { height: 0 },
         progression: { level: 1, xp: 0, xpToNext: 110 },
         // The Warrior's full pool at level 1 (`baseAether`, balancing.md).
         aether: { current: 100, max: 100 },
@@ -122,6 +123,7 @@ describe('Simulation', () => {
         capture: null,
         statuses: [],
         projectile: null,
+        aura: null,
         gem: null,
         swing: null,
       },

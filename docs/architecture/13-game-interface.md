@@ -4,7 +4,7 @@ description: The presentation layer of the client - React screens and HUD, the S
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-25
+last-reviewed: 2026-11-27
 tags: [architecture, ui, react, redux, hud, bridge, input, keybindings, developer-menu]
 paths:
   [
@@ -74,7 +74,7 @@ export type SessionPhase =
   | 'loading' // start-match loading: themed background, assets for the selection screens
   | 'character-select' // 60 s countdown; cancel to 'menu' if nothing selected (owner flow, 2026-10-03)
   | 'pre-launch' // 10 s reveal of the allied team (enemy team top right)
-  | 'match-loading' // waits for the `match` asset group; both rosters shown
+  | 'match-loading' // waits for the `match` group and every Legend's sprite sheet group; both rosters shown
   | 'match'
   | 'results';
 export type MenuRoute = 'main' | 'loadouts' | 'profile' | 'settings' | 'about';
@@ -110,9 +110,9 @@ export class SessionController {
 | `loading`          | `character-select` / `menu`  | selection-screen asset group loaded / cancelled or failed                                                                                                                                                                                                                                                                                                                                                                                                               | loads the selection asset groups (themed background set for the player's team): the `selection` group, the group of the class step's layout and, with the Figma-raster effects, the plate groups ([14](14-persistence-and-resources.md) §11; DEC-52, DEC-54) and shows `LoadingScreen`; the `MatchSetup` draft (seed, config, `playerTeam`) already exists from `menu`                                                                                                                                                                                                                                                                                                                                                             |
 | `character-select` | `pre-launch` / `menu`        | the 60 s `SessionClock` countdown ended after LOCK IN: it always runs the full 60 s, and LOCK IN locks the pick, fills the bots and shows the locked view without ending it (DEC-60, DEC-61) / it ended before LOCK IN, with or without a class: no match starts, and the home screen shows the select-timeout popup (`reason: 'select-timeout'`, DEC-102)                                                                                                              | records the class pick and then the Legend pick, in two steps of one screen (DEC-49; `Recommendation:`, INBOX HC-F1); Back clears the class (`clear-class-selection`); `SessionController` holds the selection and `canConfirmSelection` (`bridge/selectionRules.ts`) decides LOCK IN; starts the countdown through the injected `SessionClock`; LOCK IN locks the pick, gives each bot a Legend of its class from the seed's roster stream and the enemy Rover a copy of the pick (`fillRosters`; DEC-61, DEC-102; the Legend copy is `Recommendation:`), publishes the rosters (`selection-locked`) and shows the locked view (DEC-60); the rosters' classes and `playerTeam` come from the setup built in `menu` (DEC-34, SD-2) |
 | `pre-launch`       | `match-loading`              | 10 s `SessionClock` reveal elapsed                                                                                                                                                                                                                                                                                                                                                                                                                                      | shows the allied team on pedestals and the enemy roster top right; no cancel                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `match-loading`    | `match` / `results` / `menu` | `match` asset group loaded and the match world prepared / the server ended an online Duel during the load (its `match-ended` message; the session publishes `duel-ended`) / either failed, or the Duel's connection was not back within the reconnect window (DEC-349)                                                                                                                                                                                                  | prepares the match world (`prepareWorld`: the map from `setup.seed`) once the `match` group has loaded; on failure logs and returns to `menu` with a banner. The `Match` is created in `match` (DEC-50)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `match-loading`    | `match` / `results` / `menu` | `match` asset group and every Legend's sprite sheet group loaded and the match world prepared / the server ended an online Duel during the load (its `match-ended` message; the session publishes `duel-ended`) / either failed, or the Duel's connection was not back within the reconnect window (DEC-349)                                                                                                                                                            | prepares the match world (`prepareWorld`: the map from `setup.seed`) once the `match` group and every Legend's sprite sheet group (`matchAssetGroups`, DEC-378 (2); a sheet file that fails only warns, and that sheet's Legends are discs) have loaded; on failure logs and returns to `menu` with a banner. The `Match` is created in `match` (DEC-50)                                                                                                                                                                                                                                                                                                                                                                           |
 | `match`            | `results` / `menu`           | the running match's end (the match observer's `ended`, called after the tick whose step emitted `match-ended`), the server ending an online Duel (its `match-ended` message; the session publishes `duel-ended`), `forfeit` / `leave-match`, a Duel connection not back within the reconnect window (`duel-unavailable`; a drop first shows "Reconnecting..." while `DuelSession` retries on its own, DEC-349), a crash (a tick, a frame or the screen throws; DEC-106) | when the match screen's viewport attaches, `createMatch(request, viewport)` builds and starts the match, and its detach destroys it (DEC-50); releases the selection asset groups (`Recommendation:`, the owner's Keep of 2026-10-28, INBOX HC-F9); pauses the match while an overlay is open (single player); after the match's end the world runs on for `RESULTS_DELAY_MS` (DEC-92) (an open overlay does not stop it, DEC-134 (2)), timed on the `SessionClock` so the match is never destroyed inside its own loop frame; `persistence.saveMatchResult(…)` in one unit of work ([14](14-persistence-and-resources.md) §6); `match.destroy()` on exit: 0 listeners, 0 frames                                                   |
-| `results`          | `menu` / `loading`           | the `SessionClock` countdown (`RESULTS_COUNTDOWN_MS`, DEC-78) ends, `continue` skips it, or `navigate` / `start-match` (rematch with the same setup; `canRepeatSetup` (`bridge/matchSetupRules.ts`) allows it after a local match only, `Recommendation:`)                                                                                                                                                                                                              | on entry releases the `match` asset group (the match is already destroyed), loads the `selection` group (the screen reuses the selection art; if it fails to load, the screen shows without it) and starts the countdown; on exit stops both and releases `selection`                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `results`          | `menu` / `loading`           | the `SessionClock` countdown (`RESULTS_COUNTDOWN_MS`, DEC-78; a Duel's `results` has none, DEC-347) ends, `continue` skips it, or `navigate` / `start-match` (rematch with the same setup; `canRepeatSetup` (`bridge/matchSetupRules.ts`) allows it after a local match only, `Recommendation:`)                                                                                                                                                                        | on entry releases the `match` asset group and every Legend's sprite sheet group (the match is already destroyed), loads the `selection` group (the screen reuses the selection art; if it fails to load, the screen shows without it) and starts the countdown; on exit stops both and releases `selection`                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 **The screen-crash exit is not a table edge (DEC-149; DEC-141).** A screen that throws
 (`report-screen-crash`) leaves every phase except `menu` and `match` through one method,
@@ -150,7 +150,7 @@ show comes from content through the store (`contentSlice`, `matchSlice`), never 
 | `AboutScreen`                                                                                                                                                                                                               | `selectCredits` (generated from the manifest's `licence` and `source` fields)                                                                                                                                                                                                                               | none                                                                                             | **MVP**                                                                           |
 | `CharacterSelectScreen` (the class step, then the Legend step, DEC-49, then the locked view after LOCK IN, DEC-60; the class step's layout by data, DEC-52; View Details over the class and Legend steps, DEC-103, DEC-109) | `contentSlice` (classes, Legends, layout), `matchSetupSlice` (team, allies, selection, lock, countdown), `selectAllyTiles`, `assetsSlice` (art URLs)                                                                                                                                                        | `select-class`, `clear-class-selection`, `confirm-selection`                                     | **MVP** (DEC-49)                                                                  |
 | `MatchScreen`                                                                                                                                                                                                               | the open overlay; `selectIsDuel` (the unload guard); the bindings, the aimed slot (`selectAimingSlot`) and `selectIsDuel` again at each key press (`usePauseMenuKey`); renders the `viewport` prop (the only screen that does, so no `Match` exists outside `match`, DEC-50), the HUD and the pause overlay | `open-overlay`, `close-overlay`, `cancel-aim`; `leave-match` (from the pause overlay), `forfeit` | **MVP**                                                                           |
-| `ResultsScreen`                                                                                                                                                                                                             | `selectResultsView` (verdict, status line, rematch: a Duel the other player left is a victory, and says so; a rematch only after a local match), `selectMatchDurationText` (DEC-129), `selectCountdownSeconds('results')` (`matchSetupSlice`)                                                               | `continue` (DEC-78), `navigate`, `start-match` (rematch, after a local match)                    | **MVP**                                                                           |
+| `ResultsScreen`                                                                                                                                                                                                             | `selectResultsView` (verdict, status line, rematch, countdown, and Duel score; a Duel the other player left is a victory; a Duel: no countdown, DEC-347), `selectMatchDurationText` (DEC-129), `selectCountdownSeconds('results')` (`matchSetupSlice`)                                                      | `continue` (DEC-78), `navigate`, `start-match` (rematch, after a local match)                    | **MVP**                                                                           |
 
 | HUD element                                           | Source in the store                                                                                                                                                                                    | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Status                                      |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
@@ -585,6 +585,17 @@ difference is registered in
 
 ## 10. Implementation status
 
+Sim mode (2026-11-13, FR-099): the developer menu's Sim mode section sends `dev-set-controller` (Remove
+human: the human Legend to the bot picked in the Bot select, a lane bot or the Rover, or with "Game
+picks" to the bot role its team lacks, DEC-356; Take control: a typed Legend id to
+`player`, swapping the seat if a human exists, DEC-294). With no human, Follow (client-only, no
+`Command`: a `dev-follow` intent to `DeveloperMenuController`, not §4's `dev-toggle` spectate
+row) makes the camera follow the Legend picked in a select fed from the live snapshot; "None"
+ends it. The menu reads the three controller ids from the `developer-menu` state. `Match` reads the
+human Legend from each snapshot, so with none the HUD player block and the attack clicks stand
+idle, the camera too unless Follow names a Legend, and the match runs on. Not built: `SinglePlayerBrainInvariant` (cited by the sim-mode row of the
+table in section 4); a Legend with no human is not checked for it.
+
 Built (Sprint 1, sessions D and F): the bridge (`bridge/`), the session shell and menu screens,
 and the keybinding and settings stack of §6: `keybindings.ts`, `BindingResolver`, `InputMapper`,
 `KeyboardDevice` and `MouseDevice`, `SettingsController`, `settingsSlice`, `KeyGlyph`, `Prompt`,
@@ -617,8 +628,8 @@ opened by `toggle-developer-menu` (F1). Built controls: spawn mobs (`dev-spawn-m
 entity by id (`dev-remove-entity`), each sent as a `dev-command` intent that `Match` enqueues. The
 mob picker lists the lane minions of core's display content (`DisplayContent.laneMinions`). Core
 refuses `dev-remove-entity` for a Legend in a human seat (`human-legend`): the human is removed
-only in sim mode (the "Add / remove a Legend" row above). Not built: sim mode, `dev-toggle`,
-invariant level, timeline jump, config overrides,
+only in sim mode (the "Add / remove a Legend" row above). Not built: `dev-toggle`, invariant
+level, timeline jump, config overrides,
 and showing core's refusals in the UI. `bridge/events.ts` has no `dev-toggle` yet.
 
 HUD (2026-10-18): the `AbilityBar` cooldown sweep of §3 is the owner's Figma look, a vertical fill
@@ -654,7 +665,9 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   After a select timeout the menu shows the popup `SelectTimeoutNotice` (DEC-102). `MatchScreen`
   holds the HUD and the pause overlay. `ui/App.tsx` registers both in `PHASE_SCREENS`, and only
   `MatchScreen` renders the viewport, so no canvas exists outside `match`.
-- **`Match` lifetime (DEC-50).** `match-loading` loads the `match` group, then calls `prepareWorld`
+- **`Match` lifetime (DEC-50).** `match-loading` loads the `match` group and the sprite sheet
+  group of every Legend in the filled rosters (`game/session/matchAssetGroups.ts`, DEC-378 (2)),
+  then calls `prepareWorld`
   (`game/prepareMatchWorld.ts`: the map from `setup.seed`). In `match`, `MatchState.attachViewport`
   creates the match through the injected factory `createMatch(request, viewport)`
   (`game/createBrowserMatch.ts`, bound only by `main.tsx`), which builds the adapters, `Simulation`,
@@ -702,7 +715,12 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   its end (DEC-92), because the server closes the connection. The scheduled version keeps the
   server stepping and sending the world for the delay, refuses commands, then closes; the client
   uses the local match's delay path, and the delay value has one home that both read. A Duel the
-  other player left still goes to `results` at once. In the browser nothing ends a local match yet: the sovereign (plan task GL-3) is not
+  other player left still goes to `results` at once. A Duel's `results` has no countdown: it stays
+  until the player leaves it (`hasResultsCountdown` in `bridge/matchSetupRules.ts`, read by
+  `ResultsState` and `selectResultsView`), and it names both players with the final kill score:
+  before `duel-ended` the session publishes the names again (`duel-versus`; the Duel's setup cleared
+  them) and the score from the server's last snapshot (`duel-state`), not the HUD's throttled one
+  (DEC-347, SCRUM-449). In the browser nothing ends a local match yet: the sovereign (plan task GL-3) is not
   built. A throw from a tick or a frame during a match stops `GameLoop`, which calls
   `LoopTarget.crashed` once;
   `Match` passes the error and the tick to the request's observer (`crashed`), and the running
@@ -721,9 +739,9 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   IN filled); the session countdowns are one record by kind in `matchSetupSlice`, with one
   action (`countdownChanged`) and one selector (`selectCountdownSeconds(kind)`; DEC-213); §5's
   `capture-state` is now
-  published; `loading-progress` names seven asset groups ([14](14-persistence-and-resources.md)
-  §14); `hud-state` is `{ player }` with no
-  `spectatedLegendId` (no spectate producer yet). The display types live in
+  published; `loading-progress` names the seven shared asset groups and the sprite sheet group
+  family (`sprite-atlas:<asset id>`, one group per sheet; [14](14-persistence-and-resources.md) §14); `hud-state` is `{ player }` with no
+  `spectatedLegendId` (sim mode's Follow moves only the camera; see the sim mode note above). The display types live in
   `bridge/catalogue.types.ts` and `bridge/hud.types.ts`; `bridge/` also gains `selectionRules.ts`,
   `matchSetupRules.ts`, `minimapRing.ts`, `legendNames.ts` and `opponentOf.ts`, and `assetsSlice`. The HUD data is in
   `hudSlice` (the Sprint 1 contract), `matchSlice.clock` is nullable, and `match-setup` resets the
@@ -743,10 +761,18 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   Wall tile, which also stands for the wall segments, sums the health of its members whose health
   is known, today its gates, and shows no data only while none is (DEC-214 (B)); a destroyed gate
   still marks it destroyed (DEC-108). Breakability on the strip is plan task GL-7. Each capture point
-  takes its owner and progress from the zone that stands on its feature's position (PR #64). For
-  either roster, the bridge re-sends each unchanged tile or point, and the last array while nothing
-  in it changes, so the roster selectors return the same value (DEC-221 (3)). Each other field becomes live when
-  core publishes it: abilities (Phase 4, sprints 4.5 and 4.7, through `Snapshot.player`,
+  takes its owner and progress from the zone that names its feature (`EntitySnapshot.mapFeatureId`,
+  core's `MapFeatureLink`; PR #64, DEC-231), never from where the zone stands. One feature may
+  back several entities (the Cathedral's zone and its gem structure), so the bridge indexes
+  the snapshot by feature id through the group each roster reads: health for a tile, capture for
+  a point (DEC-233); at most one entity of a feature carries each group, which core checks
+  (`map-feature-groups-unique`, [15](15-diagnostics-and-runtime-testing.md) §3), and the bridge
+  names the group by core's `FeatureKeyedGroup` (the snapshot's feature-keyed groups), so it reads
+  by feature only a group that check covers (DEC-255, DEC-256). For either roster, the bridge re-sends each unchanged tile or point, and the
+  last array while nothing in it changes, so the roster selectors return the same value
+  (DEC-221 (3)); one `PublishedRoster` (`game/PublishedRoster.ts`) per roster holds the last array
+  and that rule (DEC-222). Each other field becomes live when core publishes it: abilities
+  (Phase 4, sprints 4.5 and 4.7, through `Snapshot.player`,
   [05](05-abilities-weapons-and-loadouts.md) §15).
 - **HUD elements beyond §3's table.** `LevelBadge` (class emblem, XP ring, level), `WeaponPanel`
   (the weapon art at its manifest draw box, and the weapon-level bar, OQ-63), `GadgetBar` (the
@@ -885,6 +911,19 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   Still bound but unhandled: `toggle-perf-overlay` (no overlay exists), `sprint`, `interact`,
   `turret-toggle-control`, `turret-switch-ammo` (`INBOX.md`). `toggle-developer-menu` is handled
   since the developer menu (#107): F1 opens it once `?dev=1` enabled it.
+- **The `hud` settings group (2026-11-27, DEC-410).** `settingsSlice.hud` exists with one field,
+  `shouldShowEveryHit` (W5c: show the damage number of every hit, not only the player's). It is
+  persisted (14 §13 and §14: an optional group, no version bump). The settings screen has no HUD tab, so
+  the toggle sits on the Video tab. `minimapVisible` is not in the group yet (the bullet above).
+  `Match` reads the group through `SettingsController.current`, which the match factories pass in.
+  The factories also pass `isReducedMotion`: the Reduce motion setting or the system's
+  `prefers-reduced-motion` (§7), so the badges stop moving under either.
+
+- **Jump (2026-11-27, DEC-390).** `InputAction` (`bridge/Binding.types.ts`) also has `jump`
+  (Space, held), which the §6.1 table predates. `InputMapper` reports it as `InputIntent.isJumping`, and `PlayerCommands` sends
+  the `jump` command only when the held state changes. `KeyboardDevice` ignores a key pressed
+  inside an open modal dialog ([09](09-hardware-abstraction.md) §11). The label is `Jump` in
+  `ui/strings.ts`.
 
 ## Related
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import { Combat } from '../components/Combat';
 import { Footprint } from '../components/Footprint';
@@ -61,7 +62,7 @@ const timeline = () => {
       state,
       effects: registry,
       targets: new TargetQuery(registry, new AreaHitQuery()),
-      damage: new DamagePipeline(),
+      damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
       statuses: new StatusEffectApplier(STATUSES),
     },
   );
@@ -122,7 +123,7 @@ describe('CastInstance', () => {
         state,
         effects: registry,
         targets: new TargetQuery(registry, new AreaHitQuery()),
-        damage: new DamagePipeline(),
+        damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
         statuses: new StatusEffectApplier(loadStatusEffects(30, 2)),
       },
     ).run(AT_ORIGIN);
@@ -164,7 +165,7 @@ describe('CastInstance', () => {
         state,
         effects: registry,
         targets: new TargetQuery(registry, new AreaHitQuery()),
-        damage: new DamagePipeline(),
+        damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
         statuses: new StatusEffectApplier(loadStatusEffects(30, 2)),
       },
     ).run(AT_ORIGIN);
@@ -198,7 +199,7 @@ describe('CastInstance', () => {
         state,
         effects: registry,
         targets: new TargetQuery(registry, new AreaHitQuery()),
-        damage: new DamagePipeline(),
+        damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
         statuses: new StatusEffectApplier(loadStatusEffects(30, 2)),
       },
     ).run(AT_ORIGIN);
@@ -283,7 +284,7 @@ describe('CastInstance', () => {
           state,
           effects: registry,
           targets: new TargetQuery(registry, new AreaHitQuery()),
-          damage: new DamagePipeline(),
+          damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
           statuses: new StatusEffectApplier(STATUSES),
         },
       ).run(AT_ORIGIN);

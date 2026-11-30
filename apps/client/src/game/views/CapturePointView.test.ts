@@ -32,12 +32,14 @@ const zone = (
   team: 'neutral',
   transform: { x: AT.x, y: AT.y, radius: 28, facing: { x: 1, y: 0 } },
   health: null,
+  elevation: null,
   progression: null,
   aether: null,
   area,
   capture,
   statuses: null,
   projectile: null,
+  aura: null,
   gem: null,
   swing: null,
 });
@@ -55,7 +57,15 @@ const capture = (overrides: Partial<CaptureSnapshot> = {}): CaptureSnapshot => (
 const draw = (entity: EntitySnapshot): RecordingRenderer => {
   const renderer = new RecordingRenderer();
   new CapturePointView().draw(
-    { entity, position: AT, facing: { x: 1, y: 0 }, tick: 0, isFocused: false },
+    {
+      entity,
+      position: AT,
+      facing: { x: 1, y: 0 },
+      tick: 0,
+      isFocused: false,
+      frameTick: 0,
+      time: 0,
+    },
     renderer,
   );
   return renderer;

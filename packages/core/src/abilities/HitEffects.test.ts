@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import { Health } from '../components/Health';
 import { Movement } from '../components/Movement';
@@ -46,7 +47,7 @@ const setUp = (statusId: string) => {
   state.events.on('status-applied', (payload) => applied.push(payload));
   const hits = new HitEffects(
     REGISTRY,
-    new DamagePipeline(),
+    new DamagePipeline(damageStepsWithoutLaneProgress()),
     statuses,
     new TargetQuery(REGISTRY, new AreaHitQuery()),
   );
@@ -277,7 +278,7 @@ describe('HitEffects', () => {
       const before = health.current;
       new HitEffects(
         REGISTRY,
-        new DamagePipeline(),
+        new DamagePipeline(damageStepsWithoutLaneProgress()),
         statuses,
         new TargetQuery(REGISTRY, new AreaHitQuery()),
       ).afterHit(state, caster.id, struck.id);
@@ -303,7 +304,7 @@ describe('HitEffects', () => {
       }
       new HitEffects(
         REGISTRY,
-        new DamagePipeline(),
+        new DamagePipeline(damageStepsWithoutLaneProgress()),
         statuses,
         new TargetQuery(REGISTRY, new AreaHitQuery()),
       ).afterHit(state, caster.id, struck.id);

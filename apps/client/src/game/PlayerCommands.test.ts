@@ -11,6 +11,9 @@ import type {
 } from '@eternalus/core';
 import { describe, expect, it, vi } from 'vitest';
 import { createDefaultViewRegistry } from './views/defaultViewRegistry';
+import { LEGEND_VISUAL_DIAMETER } from './views/entityViews.constants';
+import { LegendSpriteView } from './views/LegendSpriteView';
+import type { ViewRegistry } from './views/ViewRegistry';
 
 import { AbilityCasts } from './AbilityCasts';
 import type { IntentSource } from './Match.types';
@@ -27,6 +30,8 @@ class ScriptedIntent implements IntentSource {
 
   public isMeleeAttacking = false;
 
+  public isJumping = false;
+
   public aim: Vec2 | null = null;
 
   public triggered: readonly AbilitySlot[] = [];
@@ -36,6 +41,7 @@ class ScriptedIntent implements IntentSource {
       move: this.move,
       isAttacking: this.isAttacking,
       isMeleeAttacking: this.isMeleeAttacking,
+      isJumping: this.isJumping,
       aim: this.aim,
       triggered: this.triggered,
     };
@@ -73,12 +79,14 @@ const unit = (id: string, team: Team, x: number, y: number): EntitySnapshot => (
   team,
   transform: { x, y, radius: 1, facing: { x: 1, y: 0 } },
   health: { current: 10, max: 10 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
   statuses: null,
   projectile: null,
+  aura: null,
   gem: null,
   swing: null,
 });
@@ -92,7 +100,7 @@ const snapshotOf = (
   mapObjects: readonly MapObjectSnapshot[] = HOUSE_STATES,
 ) => ({ entities, mapObjects });
 
-const setUp = () => {
+const setUp = (views: ViewRegistry = createDefaultViewRegistry()) => {
   const input = new ScriptedIntent();
   const enqueueCommand = vi.fn<Simulation['enqueueCommand']>();
   const casts = new AbilityCasts({ enqueueCommand }, vi.fn(), {
@@ -104,7 +112,7 @@ const setUp = () => {
     { enqueueCommand },
     { screenToWorld: (point) => point },
     [HOUSE],
-    createDefaultViewRegistry(),
+    views,
     casts,
   );
   const queued = (type: Command['type']): number =>
@@ -146,6 +154,33 @@ describe('PlayerCommands', () => {
       targetId: minion.id,
     });
     expect(commands.attackUnitAt(ACTOR, { x: 2, y: -20 }, snapshot)).toBe(false);
+  });
+
+  it('picks a sprite Legend inside its 2.6 m click circle, not 3 m above its feet (DEC-238)', () => {
+    // The sprite stands about 4.8 m above the feet; its top must not reach the click test.
+    const legendView = new LegendSpriteView({
+      sizeOf: () => ({ width: LEGEND_VISUAL_DIAMETER, top: 4.8 }),
+      frameOf: () => ({ atlasId: 'knight-sprites', frame: 0 }),
+    });
+    const { commands } = setUp(createDefaultViewRegistry(undefined, legendView));
+    const foe = { ...unit('foe', 'dark', 10, 10), family: 'legend' };
+    const snapshot = snapshotOf([PLAYER, foe]);
+
+    expect(commands.attackUnitAt(ACTOR, { x: 10, y: 7 }, snapshot)).toBe(false);
+    expect(commands.attackUnitAt(ACTOR, { x: 10, y: 8 }, snapshot)).toBe(true);
+  });
+
+  it("picks a Sentinel's 13 m sprite inside half its width, 6.5 m (DEC-424)", () => {
+    const legendView = new LegendSpriteView({
+      sizeOf: () => ({ width: 13, top: 12 }),
+      frameOf: () => ({ atlasId: 'colossus-sprites', frame: 0 }),
+    });
+    const { commands } = setUp(createDefaultViewRegistry(undefined, legendView));
+    const foe = { ...unit('foe', 'dark', 10, 10), family: 'legend' };
+    const snapshot = snapshotOf([PLAYER, foe]);
+
+    expect(commands.attackUnitAt(ACTOR, { x: 10, y: 3 }, snapshot)).toBe(false);
+    expect(commands.attackUnitAt(ACTOR, { x: 10, y: 4 }, snapshot)).toBe(true);
   });
 
   it('queues attack-aim only when the held point changes (DEC-184: no target needed)', () => {
@@ -407,5 +442,32 @@ describe('PlayerCommands', () => {
     tick([PLAYER]);
 
     expect([queued('move'), queued('attack-aim')]).toEqual([2, 2]);
+  });
+
+  it('queues jump only when the held state of the jump key changes (DEC-390)', () => {
+    const { input, enqueueCommand, tick } = setUp();
+    tick();
+    input.isJumping = true;
+    tick();
+    tick();
+    input.isJumping = false;
+    tick();
+
+    expect(enqueueCommand.mock.calls.map(([command]) => command)).toEqual([
+      { type: 'jump', actorId: ACTOR, isHeld: true },
+      { type: 'jump', actorId: ACTOR, isHeld: false },
+    ]);
+  });
+
+  it('sends a held jump key again when the Legend returns from a respawn', () => {
+    const { input, queued, tick } = setUp();
+    input.isJumping = true;
+    tick();
+    tick([]);
+    expect(queued('jump')).toBe(1);
+
+    tick([PLAYER]);
+
+    expect(queued('jump')).toBe(2);
   });
 });

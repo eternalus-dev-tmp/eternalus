@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import { Collider } from '../components/Collider';
 import { Health } from '../components/Health';
@@ -83,7 +84,7 @@ const setUp = (shape: StaticCollisionShape, hits?: StepRunner | null) => {
   const target = factory.create('warrior', 'warrior', { position: { x: 30, y: 0 }, team: 'dark' });
   state.entities.add(archer);
   state.entities.add(target);
-  const damage = new DamagePipeline();
+  const damage = new DamagePipeline(damageStepsWithoutLaneProgress());
   const statuses = new StatusEffectApplier(STATUSES);
   const areas = new AreaHitQuery();
   const effects = new HitEffects(REGISTRY, damage, statuses, new TargetQuery(REGISTRY, areas));

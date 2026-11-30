@@ -10,6 +10,7 @@ import { ProjectilePayload } from '../components/ProjectilePayload';
 import { TeamMembership } from '../components/TeamMembership';
 import { Transform } from '../components/Transform';
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import type { HitRunner } from '../state/HitRunner.types';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { MAGUS_BOLT } from '../content/projectiles/magusBolt';
@@ -43,7 +44,11 @@ const BOLT: ProjectileDefinition = { ...MAGUS_BOLT, range: 1000 };
 const projectileSystem = (hits: HitRunner | null = null): ProjectileSystem => {
   const areas = new AreaHitQuery();
   return new ProjectileSystem(
-    createDefaultProjectileImpacts(new DamagePipeline(), hits, areas),
+    createDefaultProjectileImpacts(
+      new DamagePipeline(damageStepsWithoutLaneProgress()),
+      hits,
+      areas,
+    ),
     areas,
   );
 };

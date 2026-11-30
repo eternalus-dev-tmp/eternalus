@@ -18,6 +18,7 @@ import type { BotRosterDefinition } from './teams/botRoster.types';
 import type { StructureDefinition } from './structures/structures.types';
 import { AmmoNeedsTurretRule } from './validation/AmmoNeedsTurretRule';
 import { ArcShotSpeedRule } from './validation/ArcShotSpeedRule';
+import { BodyShapeRule } from './validation/BodyShapeRule';
 import { BotRosterClassRule } from './validation/BotRosterClassRule';
 import { BotRosterDifficultyRule } from './validation/BotRosterDifficultyRule';
 import type {
@@ -37,6 +38,7 @@ import { LevelScalingRule } from './validation/LevelScalingRule';
 import { MomentumWalkSpeedRule } from './validation/MomentumWalkSpeedRule';
 import { PassiveInOptionsRule } from './validation/PassiveInOptionsRule';
 import { PositiveAetherRule } from './validation/PositiveAetherRule';
+import { PositiveSpriteWidthRule } from './validation/PositiveSpriteWidthRule';
 import { PositiveStatsRule } from './validation/PositiveStatsRule';
 import { RoleRatingRangeRule } from './validation/RoleRatingRangeRule';
 import { SecondaryWeaponRule } from './validation/SecondaryWeaponRule';
@@ -67,6 +69,7 @@ export const createDefaultContentRules = (
   new PositiveStatsRule(),
   new MomentumWalkSpeedRule(),
   new PositiveAetherRule(),
+  new PositiveSpriteWidthRule(),
   new KnownLevelCurveRule(curves),
   new LevelScalingRule(),
   new KnownWeaponRule(weapons),
@@ -75,6 +78,7 @@ export const createDefaultContentRules = (
   new KnownAbilityRefsRule(abilities, legends),
   new KitInPoolRule(legends),
   new PassiveInOptionsRule(legends),
+  new BodyShapeRule(),
 ];
 
 /**

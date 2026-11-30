@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DamagePipeline } from './combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from './combat/__fixtures__/damageSteps';
 import { ContentCatalogue } from './content/ContentCatalogue';
 import { XP_SOURCES } from './content/progression/xpSources';
 import { STRUCTURE_DEFINITIONS } from './content/structures/structureCatalogue';
@@ -64,7 +65,7 @@ const pylonMatch = () => {
     destroyed,
     xp,
     byLegend,
-    damage: new DamagePipeline(),
+    damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
     pylon: () => simulation.snapshot().mapObjects?.find(({ id }) => id === feature.id),
   };
 };

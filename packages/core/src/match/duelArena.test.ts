@@ -51,6 +51,18 @@ describe('duelMapObjects', () => {
     expect(duelMapObjects([tree, tower, palaceWall], arena(false, rules))).toEqual([tree]);
   });
 
+  it("drops the pieces of a structure's body, which a Duel does not build (DEC-348, DEC-217 (12))", () => {
+    const tree: MapObject = { id: 'tree', kind: 'tree', footprints, isBlocking: true };
+    const fortWall: MapObject = {
+      ...tree,
+      id: 'tower-fort-wall-top',
+      kind: 'wall',
+      partOf: 'tower',
+    };
+
+    expect(duelMapObjects([tree, fortWall], arena(false))).toEqual([tree]);
+  });
+
   it("makes only the Cathedral's objects of the listed kinds unbreakable (DEC-348)", () => {
     const own: MapObject = { ...wall, id: 'own', kind: 'wall', buildingId: 'cathedral-lane-1' };
     const pew: MapObject = { ...own, id: 'pew', kind: 'furniture' };

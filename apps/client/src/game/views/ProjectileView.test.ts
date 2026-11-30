@@ -46,6 +46,8 @@ const BOLT: EntitySnapshot = {
   aether: null,
   area: null,
   capture: null,
+  aura: null,
+  elevation: null,
   statuses: null,
   projectile: null,
   gem: null,
@@ -71,7 +73,7 @@ const ended = (entity: EntitySnapshot, ending: number): EntitySnapshot => ({
 const draw = (entity: EntitySnapshot): RecordingRenderer => {
   const renderer = new RecordingRenderer();
   new ProjectileView().draw(
-    { entity, position: AT, facing: EAST, tick: 0, isFocused: false },
+    { entity, position: AT, facing: EAST, tick: 0, isFocused: false, frameTick: 0, time: 0 },
     renderer,
   );
   return renderer;
@@ -85,7 +87,15 @@ describe('ProjectileView', () => {
     const renderer = new RecordingRenderer();
 
     new ProjectileView().draw(
-      { entity: BOLT, position: AT, facing: EAST, tick: 0, isFocused: false },
+      {
+        entity: BOLT,
+        position: AT,
+        facing: EAST,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -139,7 +149,15 @@ describe('ProjectileView', () => {
     const renderer = new RecordingRenderer();
 
     new ProjectileView().draw(
-      { entity: { ...BOLT, team: null }, position: AT, facing: EAST, tick: 0, isFocused: false },
+      {
+        entity: { ...BOLT, team: null },
+        position: AT,
+        facing: EAST,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -153,7 +171,15 @@ describe('ProjectileView', () => {
     const renderer = new RecordingRenderer();
 
     new ProjectileView().drawMinimap(
-      { entity: BOLT, position: AT, facing: EAST, tick: 0, isFocused: false },
+      {
+        entity: BOLT,
+        position: AT,
+        facing: EAST,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -356,7 +382,7 @@ describe('ProjectileView', () => {
       const radiusOf = (entity: EntitySnapshot) => {
         const renderer = new RecordingRenderer();
         new ProjectileView().draw(
-          { entity, position: AT, facing: EAST, tick: 0, isFocused: false },
+          { entity, position: AT, facing: EAST, tick: 0, isFocused: false, frameTick: 0, time: 0 },
           renderer,
         );
         const [points, color] = renderer.calls[0]?.args as unknown as [{ x: number }[], string];

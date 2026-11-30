@@ -7,12 +7,14 @@ import type {
   MapObjectCondition,
   MapObjectSnapshot,
 } from '../content/maps/mapObjects.types';
-import type { Entity } from '../entities/Entity';
+import type { ObstacleDefinition } from '../content/obstacles/obstacles.types';
+import type { EntityFactory } from '../entities/EntityFactory';
 import type { EntityStore } from './EntityStore';
 import type { WorldObjectRecord, WorldObjectStoreOptions } from './WorldObjectStore.types';
-import type { Rect, Vec2 } from '../utils/geometry.types';
+import type { Polygon, Rect, Vec2 } from '../utils/geometry.types';
 import { doesCircleOverlapPolygon, isCircleInsidePolygon } from '../utils/circlePolygon';
 import { boundsOf, doesShapeStopShot } from '../utils/geometry';
+import { courtBoxOf } from './courtBoxOf';
 import { BLOCKING_CELL_SIZE } from './WorldObjectStore.constants';
 
 /** Owns placed-object identity and persistent destroyed state after DeathSystem retires entities. */
@@ -20,17 +22,28 @@ export class WorldObjectStore {
   private readonly records: WorldObjectRecord[] = [];
   private readonly entityObjects = new Map<string, MapObject>();
   private readonly destroyed = new Set<string>();
-  /** The ids of the structure bodies that outlive their structure: they block and draw as ruins. */
+  /**
+   * The ids of the map objects that outlive their structure: they block and draw as ruins (a fort
+   * wall that stands alone, DEC-341; a pylon whose turret fell, DEC-388).
+   */
   private readonly ruined = new Set<string>();
+  private readonly factory: EntityFactory;
+  private readonly entities: EntityStore;
 
   /**
-   * A standing structure's id → the indices of the records of the map objects that are its body
-   * (a fort; the Stronghold's outer walls and throne, DEC-386 (1)).
+   * A structure's id → the indexes of the records of the map objects that are its body (a lane
+   * tower's own object and fort walls; the Stronghold's outer walls and throne, DEC-386 (1)).
    */
-  private readonly owned = new Map<string, number[]>();
+  private readonly bodies = new Map<string, readonly number[]>();
 
   /** A standing structure's id → the index of the record of the map object it is mounted on. */
   private readonly mounts = new Map<string, number>();
+
+  /** Map object id → the index of its record. */
+  private readonly indexes = new Map<string, number>();
+
+  /** Building id → its interior (`interiorOf`), built on first use: footprints never change. */
+  private readonly interiors = new Map<string, readonly Polygon[]>();
 
   /**
    * The search grid of `blockingAt`: a cell's key → the indexes of the records whose box touches
@@ -43,16 +56,19 @@ export class WorldObjectStore {
 
   /**
    * Spawns physical objects through the existing registry/factory; terrain has no health entity.
-   * An object named in `owners` gets no entity of its own: its health is its structure's (one pool,
-   * DEC-185 B: a lane tower's fort map object, DEC-217 (13); the Stronghold's outer walls and
-   * throne, DEC-386 (1)), so a hit on it is a hit on the structure. It outlives its structure as a
-   * ruin that still blocks (`removed`).
+   * An object named in `owners` gets no entity of its own: it is part of its structure's body and
+   * shares its one health pool (DEC-185 B: a lane tower's own object and its fort walls, DEC-217
+   * (13); the Stronghold's outer walls and throne, DEC-386 (1)), so a hit on it is a hit on the
+   * structure. The pool shows on the structure's own object; a part (`MapObject.partOf`) shows
+   * none, unless the structure has no own object (the Stronghold), when each part shows it. The body
+   * is the caller's to retire (`destroy`, `standAlone`; `StructureRuins`).
    * An object named in `mounted` (a wall turret's pylon, DEC-388) gets its own entity and health,
    * as any object does, and a structure is mounted on it: see `contentsOf` and `removed`.
+   * An object with no health named in `carriers` is retired with its carrier (`removed`).
    * An `isUnbreakable` object's collider is unbreakable, so it takes no damage.
    *
    * @param options - The objects, how to spawn them, and the structures some of them are bodies
-   *   of or are mounted on.
+   *   of, are mounted on or are carried by.
    */
   public constructor({
     objects,
@@ -61,114 +77,114 @@ export class WorldObjectStore {
     definitions,
     owners = new Map(),
     mounted = new Map(),
+    carriers = new Map(),
   }: WorldObjectStoreOptions) {
+    this.factory = factory;
+    this.entities = entities;
+    // The structures whose body holds an object of their own (a lane tower's keep): only it shows
+    // the pool. A body of parts only (the Stronghold's outer walls and throne) shows it on each.
+    const withOwnObject = new Set<string>();
+    for (const { id, partOf } of objects) {
+      const ownerId = owners.get(id);
+      if (ownerId !== undefined && partOf === undefined) withOwnObject.add(ownerId);
+    }
     for (const object of objects) {
+      this.indexes.set(object.id, this.records.length);
       const definition = definitions[object.kind];
-      const points = object.footprints.flat();
-      const bounds = boundsOf(points);
+      const bounds = boundsOf(object.footprints.flat());
       const owner = entities.get(owners.get(object.id) ?? '');
       const health = owner?.findComponent(Health);
       if (owner !== undefined && health !== undefined) {
-        const indices = this.owned.get(owner.id) ?? [];
-        indices.push(this.records.length);
-        this.owned.set(owner.id, indices);
-        this.records.push({ object, entityId: owner.id, health, bounds });
+        this.bodies.set(owner.id, [...(this.bodies.get(owner.id) ?? []), this.records.length]);
+        const pool = object.partOf === undefined || !withOwnObject.has(owner.id) ? health : null;
+        this.records.push({ object, entityId: owner.id, health: pool, bounds });
         continue;
       }
       if (definition.health === null) {
-        this.records.push({ object, entityId: null, health: null, bounds });
+        const carrierId = carriers.get(object.id);
+        // A carried object is retired with its carrier (`removed`), as an obstacle is with its own.
+        if (carrierId !== undefined) this.entityObjects.set(carrierId, object);
+        this.records.push({ object, entityId: carrierId ?? null, health: null, bounds });
         continue;
       }
-      const position = points.reduce(
-        (sum, p) => ({ x: sum.x + p.x / points.length, y: sum.y + p.y / points.length }),
-        { x: 0, y: 0 },
-      );
-      const entity = factory.create('obstacle', definition.id, { position });
-      entity.addComponent(new MapObjectBody(object));
-      // Stand-in for the Structure family's Team (07 §1, sprint 2.1): own-side attacks are refused.
-      if (object.team !== undefined) entity.addComponent(new TeamMembership(object.team));
-      // A Duel's Cathedral wall (DEC-348): `BreakabilityStep` blocks every hit on it.
-      if (object.isUnbreakable === true) entity.getComponent(Collider).setUnbreakable(true);
-      entities.add(entity);
-      this.entityObjects.set(entity.id, object);
-      const load = this.mount(entities, mounted.get(object.id), entity);
-      this.records.push({
-        object,
-        entityId: entity.id,
-        health: entity.getComponent(Health),
-        bounds,
-        ...(load !== undefined && { mounted: load }),
-      });
+      const record = this.spawn(object, definition, bounds);
+      const load = this.mount(mounted.get(object.id), record.entityId);
+      this.records.push(load === undefined ? record : { ...record, mounted: load });
     }
   }
 
   /**
-   * Links the object entity `body` to the structure `structureId` mounted on it (DEC-388), and gives
-   * it that structure's breakability at spawn; `StructureSystem` keeps the two equal from then on.
-   * Call it before the body's record is pushed.
+   * Links the object entity `bodyId` to the structure `structureId` mounted on it (DEC-388), and
+   * gives it that structure's breakability at spawn; `StructureSystem` keeps the two equal from then
+   * on. Call it before the body's record is pushed.
    *
    * @returns The mounted structure's id and health, or `undefined` when there is none.
    */
   private mount(
-    entities: EntityStore,
     structureId: string | undefined,
-    body: Entity,
+    bodyId: string | null,
   ): WorldObjectRecord['mounted'] {
-    const structure = entities.get(structureId ?? '');
+    const structure = this.entities.get(structureId ?? '');
     const health = structure?.findComponent(Health);
     if (structure === undefined || health === undefined) return undefined;
     this.mounts.set(structure.id, this.records.length);
-    body
-      .findComponent(Collider)
+    this.entities
+      .get(bodyId ?? '')
+      ?.findComponent(Collider)
       ?.setUnbreakable(structure.findComponent(Collider)?.isUnbreakable === true);
     return { entityId: structure.id, health };
   }
 
   /**
-   * Marks only actual retired entities destroyed; a roof toggle never changes this state. Each map
-   * object of a retired structure's body (a lane tower's fort, the Stronghold's outer walls and
-   * throne) stays standing and blocking, with no health left to take: it is a ruin from then on
-   * (DEC-341, HC-Q91; fort pieces become ruins that block, DEC-219 (a), DEC-227 Q-C). For a lane
-   * tower's fort (DEC-219 (a)) and the Stronghold's outer walls and throne (DEC-408) this is an
-   * interim: PR #98's `StructureRuins` brings the fort rule. The pylon a retired wall turret was
-   * mounted on is a ruin too, but keeps its own health (DEC-388).
+   * Marks only actual retired entities destroyed; a roof toggle never changes this state. A
+   * structure's body is the caller's to retire (`destroy`, `standAlone`, 07 §8): a retired
+   * structure id leaves its body as it is (`StructureRuins` holds the fort rule for a lane tower's
+   * fort, DEC-219 (a), and for the Stronghold's outer walls and throne, DEC-408). The pylon a
+   * retired wall turret was mounted on is a ruin from then on, but keeps its own health (DEC-388).
+   * A carried object (the gem's plinth) is destroyed with its carrier.
    */
   public removed(entityId: string): void {
     const object = this.entityObjects.get(entityId);
     if (object !== undefined) this.destroyed.add(object.id);
-    this.leave(this.owned.get(entityId) ?? [], (record) => ({
-      ...record,
-      entityId: null,
-      health: null,
-    }));
-    this.owned.delete(entityId);
     const mount = this.mounts.get(entityId);
-    this.leave(
-      mount === undefined ? [] : [mount],
-      ({ object: body, entityId: id, health, bounds }) => ({
-        object: body,
-        entityId: id,
-        health,
-        bounds,
-      }),
-    );
+    const record = mount === undefined ? undefined : this.records[mount];
+    if (mount !== undefined && record !== undefined) {
+      const { object: body, entityId: id, health, bounds } = record;
+      this.ruined.add(body.id);
+      this.records[mount] = { object: body, entityId: id, health, bounds };
+    }
     this.mounts.delete(entityId);
   }
 
-  /**
-   * Marks the map objects of the records at `indices` ruins and replaces each record with `keep`
-   * of it.
-   */
-  private leave(
-    indices: readonly number[],
-    keep: (record: WorldObjectRecord) => WorldObjectRecord,
-  ): void {
-    for (const index of indices) {
+  /** The map objects of the body of the structure `structureId`, in record order; none for any other id. */
+  public bodyOf(structureId: string): readonly MapObject[] {
+    return (this.bodies.get(structureId) ?? []).flatMap((index) => {
       const record = this.records[index];
-      if (record === undefined) continue;
-      this.ruined.add(record.object.id);
-      this.records[index] = keep(record);
-    }
+      return record === undefined ? [] : [record.object];
+    });
+  }
+
+  /** Destroys `object` for good: it has no entity and no health pool afterwards (its record stays). */
+  public destroy(object: MapObject): void {
+    const index = this.indexes.get(object.id);
+    const record = index === undefined ? undefined : this.records[index];
+    if (index === undefined || record === undefined) return;
+    this.destroyed.add(object.id);
+    this.records[index] = { ...record, entityId: null, health: null };
+  }
+
+  /**
+   * Makes `object` stand on its own: a spawned obstacle entity of `definition`, with a health pool
+   * of its own and no team of its own beyond the object's, in place of the structure it was part of.
+   * It is a ruin from then on: it blocks and draws as ruins until it is destroyed itself (DEC-341
+   * (2), DEC-389).
+   */
+  public standAlone(object: MapObject, definition: ObstacleDefinition): void {
+    const index = this.indexes.get(object.id);
+    const record = index === undefined ? undefined : this.records[index];
+    if (index === undefined || record === undefined) return;
+    this.records[index] = this.spawn(object, definition, record.bounds);
+    this.ruined.add(object.id);
   }
 
   /**
@@ -189,16 +205,51 @@ export class WorldObjectStore {
   /**
    * What falls with the map object `buildingId`, in deterministic placement order: the physical
    * contents of a building, and the structure mounted on the object (a wall turret on its pylon,
-   * DEC-388). A structure's body is not content: it has no health of its own, so a collapse does
-   * not break it (the Stronghold's outer walls and throne stand in its palace, DEC-386 (1)).
+   * DEC-388). A structure's body is not content while the structure stands: it has no health of
+   * its own, so a collapse does not break it (the Stronghold's outer walls and throne stand in its
+   * palace, DEC-386 (1)).
    */
   public contentsOf(buildingId: string): readonly string[] {
     return this.records.flatMap(({ object, entityId, mounted }) => [
-      ...(object.buildingId === buildingId && entityId !== null && !this.owned.has(entityId)
+      ...(object.buildingId === buildingId && entityId !== null && !this.bodies.has(entityId)
         ? [entityId]
         : []),
       ...(object.id === buildingId && mounted !== undefined ? [mounted.entityId] : []),
     ]);
+  }
+
+  /**
+   * The ground inside the building `buildingId`, as polygons: the floor of its walkable map object
+   * of that id (the Stronghold, the Cathedral) and the court inside the wall band of the walls that
+   * are `partOf` it (a lane tower's fort, DEC-185 B; `courtBoxOf`, so not its doorways, DEC-324
+   * (2)). Empty for an id that is neither. Pure data, no kind
+   * test: a building is whatever has a floor or walls under its id. Built once per building, as
+   * the damage path asks for it on every wall hit.
+   */
+  public interiorOf(buildingId: string): readonly Polygon[] {
+    const cached = this.interiors.get(buildingId);
+    if (cached !== undefined) return cached;
+    const interior = this.buildInterior(buildingId);
+    this.interiors.set(buildingId, interior);
+    return interior;
+  }
+
+  private buildInterior(buildingId: string): readonly Polygon[] {
+    const floors = this.records.flatMap(({ object }) =>
+      object.id === buildingId && !object.isBlocking ? object.footprints : [],
+    );
+    const box = courtBoxOf(
+      this.records.flatMap(({ object }) => (object.partOf === buildingId ? [object] : [])),
+    );
+    if (box === undefined) return floors;
+    const { x, y, width, height } = box;
+    const court: Polygon = [
+      { x, y },
+      { x: x + width, y },
+      { x: x + width, y: y + height },
+      { x, y: y + height },
+    ];
+    return [...floors, court];
   }
 
   /** Persistent destroyed identifiers, including walkable rubble left by retired entities. */
@@ -288,9 +339,10 @@ export class WorldObjectStore {
       point.y - radius > bounds.y + bounds.height ||
       !object.isBlocking ||
       this.destroyed.has(object.id) ||
-      // A structure's body (a fort, the Stronghold's outer walls and throne) outlives the
-      // structure (`removed`), so only an object's own death counts.
-      (health?.isDead === true && !this.owned.has(entityId ?? '')) ||
+      // A structure's body (a fort, the Stronghold's outer walls and throne) stands until its
+      // objects are retired (`destroy`, `standAlone`), which rewrites every body record, so only an
+      // object's own death counts.
+      (health?.isDead === true && !this.bodies.has(entityId ?? '')) ||
       object.passages?.some((shape) => isCircleInsidePolygon(point, radius, shape)) === true
     )
       return false;
@@ -318,5 +370,27 @@ export class WorldObjectStore {
         mountedHealth: { current: mounted.health.current, max: mounted.health.max },
       }),
     }));
+  }
+
+  /** Spawns `object` as an obstacle of `definition` at its footprints' centroid. */
+  private spawn(
+    object: MapObject,
+    definition: ObstacleDefinition,
+    bounds: Rect,
+  ): WorldObjectRecord {
+    const points = object.footprints.flat();
+    const position = points.reduce(
+      (sum, p) => ({ x: sum.x + p.x / points.length, y: sum.y + p.y / points.length }),
+      { x: 0, y: 0 },
+    );
+    const entity = this.factory.create('obstacle', definition.id, { position });
+    entity.addComponent(new MapObjectBody(object));
+    // Stand-in for the Structure family's Team (07 §1, sprint 2.1): own-side attacks are refused.
+    if (object.team !== undefined) entity.addComponent(new TeamMembership(object.team));
+    // A Duel's Cathedral wall (DEC-348): `BreakabilityStep` blocks every hit on it.
+    if (object.isUnbreakable === true) entity.getComponent(Collider).setUnbreakable(true);
+    this.entities.add(entity);
+    this.entityObjects.set(entity.id, object);
+    return { object, entityId: entity.id, health: entity.getComponent(Health), bounds };
   }
 }

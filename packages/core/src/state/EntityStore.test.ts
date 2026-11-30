@@ -5,6 +5,7 @@ import { Collider } from '../components/Collider';
 import { Combat } from '../components/Combat';
 import { Deploying } from '../components/Deploying';
 import { Health } from '../components/Health';
+import { Jump } from '../components/Jump';
 import { Movement } from '../components/Movement';
 import { StatusEffects } from '../components/StatusEffects';
 import { loadDefaultContent } from '../content/loadDefaultContent';
@@ -219,6 +220,21 @@ describe('EntityStore', () => {
     expect(store.velocityOf('nobody')).toBeUndefined();
   });
 
+  it('holds the jump key of an entity that has Jump and refuses one that does not', () => {
+    const store = storeWith('still');
+    const jumper = new Walker('jumper', 'walker-definition');
+    jumper.spawn({});
+    jumper.addComponent(new Jump());
+    store.add(jumper);
+
+    expect(store.holdJump('jumper', true)).toBe(true);
+    expect(jumper.getComponent(Jump).isHeld).toBe(true);
+    expect(store.holdJump('jumper', false)).toBe(true);
+    expect(jumper.getComponent(Jump).isHeld).toBe(false);
+    expect(store.holdJump('still', true)).toBe(false);
+    expect(store.holdJump('nobody', true)).toBe(false);
+  });
+
   it("reads an entity's team and whether it is alive", () => {
     const store = storeWith('dummy');
     const minion = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(30)).create(
@@ -382,6 +398,19 @@ describe('EntityStore', () => {
     expect(bar.slot('ability-2')?.pendingCast).toBe(aim);
     expect(store.queueCast('dummy', 'ability-2', aim)).toBe(false);
     expect(store.queueCast('nobody', 'ability-2', aim)).toBe(false);
+  });
+
+  it('gives no outline for a body shape that has no Transform, and does not throw', () => {
+    const store = new EntityStore();
+    const factory = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(30));
+    const boss = factory.create('heavy-mob', 'greater-boss', {
+      team: 'neutral',
+      position: { x: 100, y: 100 },
+    });
+    store.add(boss);
+    expect(store.outlineOf(boss.id)?.polygons).toHaveLength(1);
+    boss.removeComponent(Transform);
+    expect(store.outlineOf(boss.id)).toBeUndefined();
   });
 
   it('reads health as a fraction', () => {

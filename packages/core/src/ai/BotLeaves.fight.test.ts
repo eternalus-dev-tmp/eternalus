@@ -64,14 +64,17 @@ class Body extends Entity {
   }
 }
 
-/** A `fight` turn: the bot at (40, 20), the enemy 10 m east, and `collisions` between them. */
+/**
+ * A `fight` turn: the bot at (40, 20), the enemy 10 m east, and `collisions` between them. The grid
+ * keeps the 5 m cells these headings were written for (the default is 2.5 m since DEC-227 (Q-A)).
+ */
 const fightTurn = (attack: UnitAttack, collisions: CollisionQuery | null): BotTurn => {
   const space = new SpaceIndex(BLOCKED_LANE_MAP.width, BLOCKED_LANE_MAP.height, 2);
   space.begin(2);
   space.add('bot', 40, 20);
   space.add('enemy', 50, 20);
   space.commit();
-  const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(BLOCKED_LANE_MAP), {
+  const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(BLOCKED_LANE_MAP, 5), {
     space,
     paths: null,
     collisions,
@@ -203,6 +206,7 @@ const siegeTurn = (attack: UnitAttack, collisions: CollisionQuery | null): BotTu
     x: 50,
     y: 20,
     radius: 1,
+    box: { x: 50, y: 20, width: 0, height: 0 },
     startingHealth: 3000,
     progress: 60,
     frontProgress: 55,
@@ -289,6 +293,10 @@ const fightThroughHandlers = (collisions: CollisionQuery) => {
   const handlers = createDefaultCommandHandlers({
     rover: { controllerId: 'rover', profileId: 'rover', memory: {} },
     cast: allReady,
+    player: 'player',
+    missingRole: () => ({ controllerId: 'rover', profileId: 'rover', memory: {} }),
+    pickedBot: () => undefined,
+    bossTelegraphTicks: {},
   });
   for (const command of turn.commands) {
     applyCommand(command, handlers, { state, factory });

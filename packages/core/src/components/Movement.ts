@@ -52,6 +52,10 @@ export class Movement {
   /** The momentum rule, or `undefined` for a unit that turns at once and keeps its speed. */
   private readonly momentum: Momentum | undefined;
 
+  private readonly waitingPush: MutableVec2 = { x: 0, y: 0 };
+
+  private readonly currentStep: MutableVec2 = { x: 0, y: 0 };
+
   /**
    * Creates a stopped movement component from a unit's movement profile.
    *
@@ -101,6 +105,45 @@ export class Movement {
   /** The direction the entity wants to move in: a unit vector, or zero when it wants to stop. */
   public get heading(): Vec2 {
     return this.currentHeading;
+  }
+
+  /**
+   * The push waiting for the next `takeStep` (a knockback, `pushBy`), or zero. Not a forced push
+   * (`push`, `forcedPushes`): the two ways to push stay apart until DEC-420 (9) joins them.
+   */
+  public get pendingPush(): Vec2 {
+    return this.waitingPush;
+  }
+
+  /**
+   * Adds `delta` to the next step only (a knockback). ponytail: a displacement, not 10 §3's
+   * impulse over mass with friction; upgrade when a second pusher (the Sentinel's Slam) lands.
+   * It is not velocity: it ignores the top speed and statuses, and `CollisionSystem` sweeps it
+   * with the step, so it stops at walls.
+   *
+   * @throws Error when `delta` is not a finite vector.
+   */
+  public pushBy(delta: Vec2): void {
+    if (!Number.isFinite(delta.x) || !Number.isFinite(delta.y)) {
+      throw new Error(
+        `Movement push must be finite, got (${String(delta.x)}, ${String(delta.y)}).`,
+      );
+    }
+    this.waitingPush.x += delta.x;
+    this.waitingPush.y += delta.y;
+  }
+
+  /**
+   * This tick's step: `base` (the velocity by default; an airborne entity's takeoff velocity,
+   * DEC-390) plus the pending push, which it uses up. Read it, but do not keep it: the next call
+   * reuses it.
+   */
+  public takeStep(base: Vec2 = this.currentVelocity): Vec2 {
+    this.currentStep.x = base.x + this.waitingPush.x;
+    this.currentStep.y = base.y + this.waitingPush.y;
+    this.waitingPush.x = 0;
+    this.waitingPush.y = 0;
+    return this.currentStep;
   }
 
   /**

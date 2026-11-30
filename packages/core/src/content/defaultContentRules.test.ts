@@ -9,6 +9,7 @@ import {
 import { LEGEND_CLASSES } from './legends/legendCatalogue';
 import { LEGEND_SPECS } from './legends/specs/legendSpecCatalogue';
 import { ORACLE } from './legends/specs/oracle';
+import { BodyShapeRule } from './validation/BodyShapeRule';
 import { ContentValidator } from './validation/ContentValidator';
 import { DefaultWeaponAllowedRule } from './validation/DefaultWeaponAllowedRule';
 import { KebabCaseIdRule } from './validation/KebabCaseIdRule';
@@ -24,6 +25,7 @@ import { PassiveInOptionsRule } from './validation/PassiveInOptionsRule';
 import { PositiveAetherRule } from './validation/PositiveAetherRule';
 import { PositiveStatsRule } from './validation/PositiveStatsRule';
 import { RoleRatingRangeRule } from './validation/RoleRatingRangeRule';
+import { PositiveSpriteWidthRule } from './validation/PositiveSpriteWidthRule';
 import { SecondaryWeaponRule } from './validation/SecondaryWeaponRule';
 import { SpecClassExistsRule } from './validation/SpecClassExistsRule';
 import { SpecWeaponAllowedRule } from './validation/SpecWeaponAllowedRule';
@@ -38,6 +40,7 @@ describe('createDefaultContentRules', () => {
       PositiveStatsRule,
       MomentumWalkSpeedRule,
       PositiveAetherRule,
+      PositiveSpriteWidthRule,
       KnownLevelCurveRule,
       LevelScalingRule,
       KnownWeaponRule,
@@ -46,6 +49,7 @@ describe('createDefaultContentRules', () => {
       KnownAbilityRefsRule,
       KitInPoolRule,
       PassiveInOptionsRule,
+      BodyShapeRule,
     ]);
   });
 

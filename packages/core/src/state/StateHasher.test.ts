@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { Abilities } from '../components/Abilities';
 import type { CastInProgress } from '../components/Abilities.types';
 import { Aether } from '../components/Aether';
+import { BossMoveCast } from '../components/BossMoveCast';
 import { Capturable } from '../components/Capturable';
 import { CathedralGemState } from '../components/CathedralGemState';
 import { Collider } from '../components/Collider';
 import { Health } from '../components/Health';
 import { Loadout } from '../components/Loadout';
+import { Jump } from '../components/Jump';
+import { MapFeatureLink } from '../components/MapFeatureLink';
 import { Movement } from '../components/Movement';
 import { ChaseWatch } from '../components/ChaseWatch';
 import { Combat } from '../components/Combat';
@@ -15,6 +18,7 @@ import { CombatClock } from '../components/CombatClock';
 import { LastEnemyHit } from '../components/LastEnemyHit';
 import { ProjectileFlight } from '../components/ProjectileFlight';
 import { ProjectilePayload } from '../components/ProjectilePayload';
+import { LastLegendHits } from '../components/LastLegendHits';
 import { Progression } from '../components/Progression';
 import { TeamMembership } from '../components/TeamMembership';
 import { Transform } from '../components/Transform';
@@ -24,6 +28,7 @@ import { Vision } from '../components/Vision';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { CAPTURE_POINT } from '../content/zones/capturePoint';
 import { Entity } from '../entities/Entity';
+import type { Legend } from '../entities/Legend';
 import { CapturePoint } from '../entities/zones/CapturePoint';
 import { SeededRandom } from '../utils/SeededRandom';
 import { fnv1a } from '../utils/fnv1a';
@@ -513,6 +518,42 @@ describe('StateHasher', () => {
     expect(hasher.hash(stateWithSoldier().state)).toBe(before);
   });
 
+  it('changes while a push waits, and is back to before once the step uses it up', () => {
+    const { state, soldier } = stateWithSoldier();
+    const before = hasher.hash(state);
+    const movement = soldier.getComponent(Movement);
+
+    movement.pushBy({ x: 1, y: 0 });
+    expect(hasher.hash(state)).not.toBe(before);
+    movement.takeStep();
+    expect(hasher.hash(state)).toBe(before);
+  });
+
+  it('changes when a boss starts a move, with its move and landing tick, and again when it lands', () => {
+    const { state, soldier } = stateWithSoldier();
+    const before = hasher.hash(state);
+
+    state.entities.beginBossMove(soldier.id, 'slam', 10);
+    const waiting = hasher.hash(state);
+    expect(waiting).not.toBe(before);
+    state.entities.beginBossMove(soldier.id, 'sweep', 10);
+    expect(hasher.hash(state)).not.toBe(waiting);
+    state.entities.beginBossMove(soldier.id, 'slam', 11);
+    expect(hasher.hash(state)).not.toBe(waiting);
+    state.entities.beginBossMove(soldier.id, 'slam', 10);
+    expect(hasher.hash(state)).toBe(waiting);
+    soldier.getComponent(BossMoveCast).clear();
+    expect(hasher.hash(state)).not.toBe(waiting);
+  });
+
+  it('hashes an entity the same with or without a map-feature link: setup the replay carries (DEC-231)', () => {
+    const { state: plain } = stateWithSoldier();
+    const { state: linked, soldier } = stateWithSoldier();
+    soldier.addComponent(new MapFeatureLink('light-stronghold'));
+
+    expect(hasher.hash(linked)).toBe(hasher.hash(plain));
+  });
+
   it('changes when only a granted minion level differs, the level capped (DEC-258)', () => {
     const { state, soldier } = stateWithSoldier();
     const veterancy = new Veterancy();
@@ -574,7 +615,7 @@ describe('StateHasher', () => {
     soldier.addComponent(watch);
     const watched = hasher.hash(state);
 
-    watch.headFor(5, 6, 2, 0);
+    watch.headFor(5, 6, 2, 0, 0);
 
     expect(watched).not.toBe(bare);
     expect(hasher.hash(state)).not.toBe(watched);
@@ -594,6 +635,16 @@ describe('StateHasher', () => {
     expect(clocked).not.toBe(bare);
     expect(dealt).not.toBe(clocked);
     expect(hasher.hash(state)).not.toBe(dealt);
+  });
+
+  it('changes once the gem erupts, and not before', () => {
+    const { state } = stateWithSoldier();
+    const before = hasher.hash(state);
+    expect(hasher.hash(state)).toBe(before);
+
+    state.match.eruptGem('greater-boss');
+
+    expect(hasher.hash(state)).not.toBe(before);
   });
 
   it('changes with a last enemy hit and with each of its fields (DEC-346)', () => {
@@ -702,6 +753,65 @@ describe('StateHasher', () => {
     combat.recordSwing({ atTick: 3, direction: { x: 1, y: 0 }, radius: 3, arcDegrees: 90 });
 
     expect(hasher.hash(state)).toBe(before);
+  });
+
+  it("changes with a team's last Legend hitter, with which Legend, and with each team (DEC-416)", () => {
+    const { state, soldier } = stateWithSoldier();
+    const bare = hasher.hash(state);
+    const hits = new LastLegendHits();
+    soldier.addComponent(hits);
+    hits.record('light', 'entity-7');
+    const light = hasher.hash(state);
+    hits.record('light', 'entity-8');
+    const byAnother = hasher.hash(state);
+
+    hits.record('dark', 'entity-9');
+
+    expect(light).not.toBe(bare);
+    expect(byAnother).not.toBe(light);
+    expect(hasher.hash(state)).not.toBe(byAnother);
+  });
+
+  it('changes when only the levels a waiting Legend is owed differ (DEC-371 E8a)', () => {
+    // A flat share's XP is unbounded, so its `levels` alone tells two owed shares apart.
+    const owedLevels = (levels: number): number => {
+      const state = new GameState(createDefaultGameConfig(), 1);
+      const soldier = new Soldier('entity-1', 'soldier-definition');
+      soldier.spawn({});
+      state.respawns.add(soldier as unknown as Legend, 'light', 300);
+      state.respawns.owe(soldier.id, {
+        cause: 'team-kill',
+        victimId: 'entity-8',
+        victimTeam: 'neutral',
+        xp: Number.POSITIVE_INFINITY,
+        levels,
+      });
+      return hasher.hash(state);
+    };
+
+    expect(owedLevels(5)).not.toBe(owedLevels(2.5));
+  });
+
+  it('hashes a jump only while its key is held or it flies, then with each field (DEC-390)', () => {
+    const { state, soldier } = stateWithSoldier();
+    const bare = hasher.hash(state);
+    const jump = new Jump();
+    soldier.addComponent(jump);
+    const grounded = hasher.hash(state);
+    jump.hold(true);
+    const held = hasher.hash(state);
+    jump.takeOff({ x: 1, y: 0 });
+    const flying = hasher.hash(state);
+    jump.advance({ airTicks: 5, peakHeight: 1 });
+    const higher = hasher.hash(state);
+
+    jump.reset();
+
+    expect(grounded).toBe(bare);
+    expect(held).not.toBe(grounded);
+    expect(flying).not.toBe(held);
+    expect(higher).not.toBe(flying);
+    expect(hasher.hash(state)).toBe(bare);
   });
 
   it('differs between seeds', () => {

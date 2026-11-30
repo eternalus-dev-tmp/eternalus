@@ -14,12 +14,14 @@ const dummy = (team: EntitySnapshot['team']): EntitySnapshot => ({
   team,
   transform: { x: 10, y: 20, radius: 0.4, facing: { x: 1, y: 0 } },
   health: { current: 100, max: 100 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
   statuses: null,
   projectile: null,
+  aura: null,
   gem: null,
   swing: null,
 });
@@ -33,7 +35,15 @@ describe('DefaultEntityView', () => {
     const renderer = new RecordingRenderer();
 
     new DefaultEntityView().draw(
-      { entity: dummy('dark'), position: AT, facing: EAST, tick: 0, isFocused: false },
+      {
+        entity: dummy('dark'),
+        position: AT,
+        facing: EAST,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -46,7 +56,15 @@ describe('DefaultEntityView', () => {
     const renderer = new RecordingRenderer();
 
     new DefaultEntityView().draw(
-      { entity: dummy('light'), position: AT, facing: EAST, tick: 0, isFocused: true },
+      {
+        entity: dummy('light'),
+        position: AT,
+        facing: EAST,
+        tick: 0,
+        isFocused: true,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -59,11 +77,27 @@ describe('DefaultEntityView', () => {
     const view = new DefaultEntityView();
 
     view.draw(
-      { entity: dummy('neutral'), position: AT, facing: EAST, tick: 0, isFocused: false },
+      {
+        entity: dummy('neutral'),
+        position: AT,
+        facing: EAST,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
     view.draw(
-      { entity: dummy(null), position: AT, facing: EAST, tick: 0, isFocused: false },
+      {
+        entity: dummy(null),
+        position: AT,
+        facing: EAST,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -77,7 +111,15 @@ describe('DefaultEntityView', () => {
     const renderer = new RecordingRenderer();
 
     new DefaultEntityView().drawMinimap(
-      { entity: dummy('dark'), position: AT, facing: EAST, tick: 0, isFocused: false },
+      {
+        entity: dummy('dark'),
+        position: AT,
+        facing: EAST,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 

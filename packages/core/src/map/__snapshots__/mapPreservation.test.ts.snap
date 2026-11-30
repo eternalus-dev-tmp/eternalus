@@ -4,10 +4,10 @@ exports[`Map scenery and collision preservation > pins scenery and all collision
 {
   "campCount": 16,
   "camps": 1046433,
-  "collision": 2389347368,
-  "scenery": 219979318,
+  "collision": 2360062838,
+  "scenery": 15762234,
   "towerCount": 12,
-  "towers": 4007111981,
+  "towers": 3378114263,
 }
 `;
 
@@ -15,10 +15,10 @@ exports[`Map scenery and collision preservation > pins scenery and all collision
 {
   "campCount": 16,
   "camps": 1526505567,
-  "collision": 699150290,
-  "scenery": 3902104180,
+  "collision": 2656327059,
+  "scenery": 3436238871,
   "towerCount": 12,
-  "towers": 4007111981,
+  "towers": 3378114263,
 }
 `;
 
@@ -26,9 +26,9 @@ exports[`Map scenery and collision preservation > pins scenery and all collision
 {
   "campCount": 16,
   "camps": 3798105403,
-  "collision": 2151906519,
-  "scenery": 3028244282,
+  "collision": 355395030,
+  "scenery": 3431856637,
   "towerCount": 12,
-  "towers": 4007111981,
+  "towers": 3378114263,
 }
 `;

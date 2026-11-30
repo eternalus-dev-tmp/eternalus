@@ -6,6 +6,7 @@ import { ProjectileFlight } from '../components/ProjectileFlight';
 import { TeamMembership } from '../components/TeamMembership';
 import { Transform } from '../components/Transform';
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { loadProjectiles } from '../content/projectiles/loadProjectiles';
@@ -88,7 +89,7 @@ const setUp = (wallAtX: number | null = null) => {
     new IdGenerator(1000),
     WEAPONS,
   );
-  const damage = new DamagePipeline();
+  const damage = new DamagePipeline(damageStepsWithoutLaneProgress());
   // Friendly fire is off in the pipeline, so the on-hit steps show who a blast really struck.
   const struck: string[] = [];
   const hits: HitRunner = { afterHit: (_state, _attacker, targetId) => struck.push(targetId) };

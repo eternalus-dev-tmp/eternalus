@@ -27,6 +27,10 @@ const setUp = (kit: AbilityKit = TEST_KIT) => {
   const handlers = createDefaultCommandHandlers({
     rover: { controllerId: 'rover', profileId: 'rover', memory: {} },
     cast: validator,
+    player: 'player',
+    missingRole: () => ({ controllerId: 'rover', profileId: 'rover', memory: {} }),
+    pickedBot: () => undefined,
+    bossTelegraphTicks: {},
   });
   const rejected: string[] = [];
   state.events.on('command-rejected', ({ reason }) => rejected.push(reason));

@@ -17,13 +17,13 @@ import type { ScoringRules } from './ScoringRule.types';
  * listeners subscribe when `Scoring` is built, and the tick scorers fold in list order.
  */
 export const createDefaultScoringRules = (
-  { weights, assistWindowTicks, minuteTicks }: ScoringOptions,
+  { weights, bossIds, assistWindowTicks, minuteTicks }: ScoringOptions,
   events: GameEvents,
 ): ScoringRules => ({
   hits: { legend: new LegendHitRule(), structure: new StructureHitRule() },
   deaths: {
     legend: new LegendDeathRule(weights, assistWindowTicks, events),
-    mob: new MobDeathRule(weights.minionKill),
+    mob: new MobDeathRule(weights.minionKill, bossIds),
   },
   listeners: [
     new StructureDestroyedRule(weights.structureDestroyed),

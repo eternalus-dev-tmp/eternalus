@@ -5,6 +5,7 @@ import { GrantedSlotMatchesStatusInvariant } from './invariants/GrantedSlotMatch
 import { HealthWithinBoundsInvariant } from './invariants/HealthWithinBoundsInvariant';
 import { GuardWithinLeashInvariant } from './invariants/GuardWithinLeashInvariant';
 import { HordeMembershipConsistentInvariant } from './invariants/HordeMembershipConsistentInvariant';
+import { MapFeatureGroupsUniqueInvariant } from './invariants/MapFeatureGroupsUniqueInvariant';
 import { LevelMatchesXpInvariant } from './invariants/LevelMatchesXpInvariant';
 import { NoCastWhileNotReadyInvariant } from './invariants/NoCastWhileNotReadyInvariant';
 import { NoDeathWithoutKillerInvariant } from './invariants/NoDeathWithoutKillerInvariant';
@@ -45,6 +46,7 @@ export class DefaultInvariantRunner extends InvariantRunner {
         new GrantedSlotMatchesStatusInvariant(),
         new WeaponInHandMatchesCombatInvariant(),
         new CaptureProgressBoundsInvariant(),
+        new MapFeatureGroupsUniqueInvariant(),
         new PhaseMonotonicInvariant(phaseOrder, terminalPhases),
       ],
       debug,

@@ -1,4 +1,5 @@
 import { DamagePipeline } from '../../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../../combat/__fixtures__/damageSteps';
 import { StatusEffectApplier } from '../../combat/StatusEffectApplier';
 import { StatusEffects } from '../../components/StatusEffects';
 import { Transform } from '../../components/Transform';
@@ -43,7 +44,12 @@ export const castSteps = (
   state: GameState,
   casterId: EntityId,
   effects: readonly AbilityEffectSpec[],
-  { aim, level = 1, scaling = {}, damage = new DamagePipeline() }: CastOptions = {},
+  {
+    aim,
+    level = 1,
+    scaling = {},
+    damage = new DamagePipeline(damageStepsWithoutLaneProgress()),
+  }: CastOptions = {},
 ): void => {
   const registry = testAbilityRegistry(
     [

@@ -5,7 +5,7 @@ import { NullLogger } from '../../diagnostics/NullLogger';
 import { Simulation } from '../../Simulation';
 import type { EntityId } from '../../state/EntityStore.types';
 import { TWO_LANE_MAP } from '../../state/__fixtures__/twoLaneMap';
-import { UNARMED_STRUCTURES } from '../../__fixtures__/hordeMatches';
+import { MARCHING_ONLY, UNARMED_STRUCTURES } from '../../__fixtures__/hordeMatches';
 import { stepPastCountdown } from '../__fixtures__/stepPastCountdown';
 
 /**
@@ -22,6 +22,9 @@ const match = (seed = 5) => {
     map: TWO_LANE_MAP,
     // Unarmed towers: this test is about the swap, not the tower's orbs (DEC-302).
     structures: UNARMED_STRUCTURES,
+    // Marching-only minions: a lane minion now takes a target within its 8.625 m leash (DEC-323
+    // (2)), so a dark minion on its way past would kill the dummy before the bow does.
+    content: MARCHING_ONLY,
     roster: [
       { pilot: 'human', team: 'dark', definitionId: 'warrior', role: 'rover', specId: 'assassin' },
     ],

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { Collider } from '../components/Collider';
 import { Footprint } from '../components/Footprint';
 import { Health } from '../components/Health';
@@ -63,7 +64,7 @@ const setUp = () => {
   };
   const stronghold = spawn('stronghold', 'stronghold', { x: 15, y: 0 }, 'dark');
   stronghold.addComponent(new Footprint([PALACE_FLOOR], { isWalkOn: true }));
-  const damage = new DamagePipeline();
+  const damage = new DamagePipeline(damageStepsWithoutLaneProgress());
   const areas = new AreaHitQuery();
   const systems = [
     new MovementSystem(),

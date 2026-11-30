@@ -20,6 +20,7 @@ import { TurretAmmoRule } from './state/TurretAmmoRule';
 import type { GameEventMap } from './state/GameEvents.types';
 import { TRAINING_DUMMY } from './content/mobs/trainingDummy';
 import { DamagePipeline } from './combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from './combat/__fixtures__/damageSteps';
 import {
   config,
   MAP,
@@ -104,7 +105,7 @@ describe('Simulation wall turrets', () => {
     const pylonId = pylonOf()?.entityId ?? '';
     // One hit on each body, through the damage pipeline as a real hit lands (a sweep hits both).
     const source = { attackerId: warriorId, kind: 'weapon', definitionId: 'test' } as const;
-    const damage = new DamagePipeline();
+    const damage = new DamagePipeline(damageStepsWithoutLaneProgress());
     damage.apply(state, turretId, 100, source);
     run(1);
     const afterTurretHit = pylonOf();
@@ -187,8 +188,15 @@ describe('Simulation wall turrets', () => {
     expect(state.worldObjects?.blockingAt(probe, 0.3)).toBe(feature.id);
     expect(grid?.isWalkableAt(probe.x, probe.y)).toBe(false);
     expect(simulation.dashReach(from, direction, gap, 0.3)).toBeLessThan(gap);
-    expect(mapObjects.find(({ id }) => id === tower.id)).toMatchObject({ condition: 'ruin' });
-    expect(state.worldObjects?.blockingAt(inFort, 0.5)).toBe(tower.id);
+    // The fallen tower's fort follows the fort rule (DEC-217 (12), DEC-219 (a), DEC-408): its own
+    // object (the keep) falls with it and stops blocking; its walls stand alone as ruins.
+    expect(mapObjects.find(({ id }) => id === tower.id)).toMatchObject({ condition: 'destroyed' });
+    expect(state.worldObjects?.blockingAt(inFort, 0.5)).toBeNull();
+    expect(
+      mapObjects
+        .filter(({ id }) => id.startsWith(`${tower.id}-fort-`))
+        .map(({ condition }) => condition),
+    ).toContain('ruin');
   });
 
   it('keeps only its target in its brain, its ammo and aim on the turret, and drops a removed target', () => {

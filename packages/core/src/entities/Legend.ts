@@ -2,6 +2,7 @@ import { Abilities } from '../components/Abilities';
 import { Aether } from '../components/Aether';
 import { Loadout } from '../components/Loadout';
 import type { HeldWeapon } from '../components/Loadout.types';
+import { Jump } from '../components/Jump';
 import { Progression } from '../components/Progression';
 import type { LegendDefinition } from '../content/legends/legends.types';
 import { attacksByMode } from '../content/units/attacksByMode';
@@ -15,9 +16,20 @@ import type { BasicAttack } from './Unit.types';
 
 /** Abstract base for entities of the `legend` family. */
 export abstract class Legend extends Unit {
+  private spec: string | null = null;
+
   /** Always `'legend'`. */
   public override get family(): string {
     return 'legend';
+  }
+
+  /**
+   * The Legend (spec) of its class that its roster slot names (`RosterSlot.specId`), or `null`
+   * when the slot names none. It gives no stats, but its kit, passive and weapons (DEC-387). The
+   * snapshot carries it, so the client draws the Legend's sprite (DEC-378 (2)).
+   */
+  public get specId(): string | null {
+    return this.spec;
   }
 
   /**
@@ -36,8 +48,9 @@ export abstract class Legend extends Unit {
    * Installs `Loadout` (the weapons it holds: the start weapon, its spec's (DEC-387) else its
    * class's default, and the spec's second weapon) first, so the unit components arm `Combat` with
    * the weapon in hand; then the unit components, then the legend-only `Aether` (MP) pool,
-   * `Progression` (XP and level) and `Abilities` (the ability bar, from the kit and the spec's
-   * artifacts, and the passive, `passiveOf`). Mobs and structures have none.
+   * `Progression` (XP and level), `Abilities` (the ability bar, from the kit and the spec's
+   * artifacts, and the passive, `passiveOf`) and `Jump` (DEC-390). Mobs and structures have none.
+   * Keeps the spec the context names.
    *
    * @throws Error when the context names a Legend spec but has no spec source, or a spec that
    *   does not exist or is of another class; or when it has no weapon source, or a weapon has no
@@ -58,6 +71,7 @@ export abstract class Legend extends Unit {
     );
     super.installComponents(context);
 
+    this.spec = spec?.id ?? null;
     this.addComponent(new Aether(definition.baseAether));
     // The id is checked at content load (`KnownLevelCurveRule`); `ProgressionSystem` resolves it.
     this.addComponent(new Progression(definition.levelCurveId));
@@ -66,6 +80,7 @@ export abstract class Legend extends Unit {
     this.addComponent(
       new Abilities(kitOf(spec, definition), passiveOf(spec, definition), spec?.artifacts),
     );
+    this.addComponent(new Jump());
   }
 
   /**

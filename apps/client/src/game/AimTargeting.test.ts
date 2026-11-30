@@ -24,6 +24,8 @@ const CASTER: EntitySnapshot = {
   aether: null,
   area: null,
   capture: null,
+  aura: null,
+  elevation: null,
   statuses: null,
   projectile: null,
   gem: null,

@@ -20,8 +20,9 @@ export abstract class MapDecorationBuilder {
   /**
    * Assigns physical ownership explicitly while the object's art is authored.
    *
-   * @param traits - What a shot does over the object (`MapObjectFlags`) and the structure it is
-   *   part of the body of (`partOf`); none for most objects.
+   * @param traits - What a shot does over the object (`MapObjectFlags`), the structure it is part
+   *   of the body of (`partOf`) and which piece of that fort it is (`fortWall`); none for most
+   *   objects.
    */
   protected beginObject(id: string, kind: MapObjectKind, traits: MapObjectTraits = {}): void {
     this.object = { id, kind, isFootprint: false, ...traits };

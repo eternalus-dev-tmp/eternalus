@@ -31,7 +31,11 @@ export type SimulationOptions = {
   readonly seed: number;
   /** Where core's log records go. */
   readonly logger: Logger;
-  /** The tick's systems in execution order; the `DefaultSystemPipeline` when omitted. */
+  /**
+   * The tick's systems in execution order; the `DefaultSystemPipeline` when omitted. Custom
+   * systems replace all of it: without a `MapDestructionSystem` among them, a destroyed map
+   * object leaves no ruins and does not reopen the grid.
+   */
   readonly systems?: readonly System[];
   /** Invariant settings for the default pipeline; `RELEASE_DEBUG_CONFIG` when omitted. */
   readonly debug?: DebugConfig;
@@ -88,8 +92,9 @@ type RosterSlotBase = {
   readonly role: BotRole;
   /**
    * The Legend (spec) of that class whose kit, passive and start weapon it equips (DEC-198, plan
-   * arch call 1, amending ADR 0018 point 2; DEC-387); absent = the class's `defaultKit`,
-   * `defaultPassiveId` (`passiveOf`, DEC-361) and weapon.
+   * arch call 1, amending ADR 0018 point 2; DEC-387, ADR 0026 (PR #123)); absent = the class's
+   * `defaultKit`, `defaultPassiveId` (`passiveOf`, DEC-361) and weapon. The Legend keeps it and its
+   * snapshot names it, so the client draws its sprite (DEC-378 (2)).
    */
   readonly specId?: string;
 };

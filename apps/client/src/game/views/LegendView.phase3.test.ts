@@ -25,10 +25,12 @@ const WARRIOR: EntitySnapshot = {
   team: 'light',
   transform: { x: 0, y: 0, radius: 0.5, facing: { x: 0, y: 1 } },
   health: { current: 600, max: 600 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
+  aura: null,
   gem: null,
   statuses: null,
   projectile: null,
@@ -44,7 +46,15 @@ describe('LegendView', () => {
     const renderer = new RecordingRenderer();
 
     new LegendView().draw(
-      { entity: WARRIOR, position: AT, facing: SOUTH, tick: 0, isFocused: false },
+      {
+        entity: WARRIOR,
+        position: AT,
+        facing: SOUTH,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -72,7 +82,15 @@ describe('LegendView', () => {
     const renderer = new RecordingRenderer();
 
     new LegendView().draw(
-      { entity: WARRIOR, position: AT, facing: SOUTH, tick: 0, isFocused: true },
+      {
+        entity: WARRIOR,
+        position: AT,
+        facing: SOUTH,
+        tick: 0,
+        isFocused: true,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -87,7 +105,15 @@ describe('LegendView', () => {
     const view = new LegendView();
 
     view.drawMinimap(
-      { entity: WARRIOR, position: AT, facing: SOUTH, tick: 0, isFocused: false },
+      {
+        entity: WARRIOR,
+        position: AT,
+        facing: SOUTH,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 

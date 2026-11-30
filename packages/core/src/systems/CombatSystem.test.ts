@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Combat } from '../components/Combat';
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { Footprint } from '../components/Footprint';
 import { Health } from '../components/Health';
 import { Movement } from '../components/Movement';
@@ -63,7 +64,12 @@ const setUp = (collisions: CollisionQuery | null = null) => {
   const attack = (target: Entity) => state.entities.setAttackTarget(warrior.id, target.id);
   /** A combat system on a fresh damage pipeline, firing with this world's factory. */
   const combatSystem = (reach: CombatSystemOptions['reach'] = new ReachQuery()): CombatSystem =>
-    new CombatSystem({ damage: new DamagePipeline(), factory, areas: new AreaHitQuery(), reach });
+    new CombatSystem({
+      damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
+      factory,
+      areas: new AreaHitQuery(),
+      reach,
+    });
   return { state, warrior, spawn, context, attack, combatSystem };
 };
 
@@ -512,7 +518,7 @@ const firstHit = (kind: string, definitionId: string): { amount: number; source:
 
   state.entities.setAttackTarget(attacker.id, dummy.id);
   new CombatSystem({
-    damage: new DamagePipeline(),
+    damage: new DamagePipeline(damageStepsWithoutLaneProgress()),
     factory,
     areas: new AreaHitQuery(),
     reach: new ReachQuery(),

@@ -1,3 +1,4 @@
+import { Aura } from '../../components/Aura';
 import { Collider } from '../../components/Collider';
 import { Combat } from '../../components/Combat';
 import { ControllerBinding } from '../../components/ControllerBinding';
@@ -15,7 +16,8 @@ import { SpawnContextReader } from '../SpawnContextReader';
  * Cathedral. Installs `Transform`, `Health`, `TeamMembership` and a static `Collider` from a
  * `StructureDefinition` (with its `canShotsFlyOver`, a forest camp), a `ControllerBinding` when the
  * definition names a controller (a turret or a lane tower), as `Unit` does, and a `TurretState` and
- * `Combat` when it names ammo. Concrete structures and their extra components arrive in Phase 2.
+ * `Combat` when it names ammo; `EntityFactory` adds a `MapFeatureLink` when it is built from a map
+ * feature. Concrete structures and their extra components arrive in Phase 2.
  *
  * @see docs/architecture/07-structures-obstacles-and-destructibles.md (The Structure family)
  */
@@ -27,8 +29,6 @@ export abstract class Structure extends Entity {
   public readonly family: EntityFamily = 'structure';
 
   private lane: string | null = null;
-
-  private feature: string | null = null;
 
   /**
    * @param id - Unique id of this entity instance.
@@ -48,14 +48,6 @@ export abstract class Structure extends Entity {
   }
 
   /**
-   * The map feature this structure was built from (`MapFeature.id`), or `null` for one spawned
-   * without a feature. The snapshot carries it, so the HUD binds a tile to its structure.
-   */
-  public get mapFeatureId(): string | null {
-    return this.feature;
-  }
-
-  /**
    * Installs the structure components from a placed spawn context.
    *
    * @throws Error when the context is not a placed context for this structure's definition.
@@ -64,7 +56,6 @@ export abstract class Structure extends Entity {
     const reader = new SpawnContextReader(this);
     const { definition, position, team } = reader.placed<StructureDefinition>(context);
     this.lane = reader.laneId(context);
-    this.feature = reader.mapFeatureId(context);
 
     this.addComponent(new Transform(position, definition.footprintRadius));
     this.addComponent(new Health(definition.baseHealth));
@@ -84,6 +75,9 @@ export abstract class Structure extends Entity {
     }
     if (definition.ammo !== undefined) {
       this.installAmmo(context, definition.ammo);
+    }
+    if (definition.aura !== undefined) {
+      this.addComponent(new Aura(definition.aura));
     }
   }
 

@@ -13,9 +13,9 @@ import type { GameState } from '../GameState';
  * spawns keep `entity-1`, `entity-2`, …, then indexes them. As in `Simulation.spawnStructures`, the
  * structures and their bodies come from `structureBodiesOf`, and each structure gets its body's
  * `Footprint` (`Footprint.ofBody`): its feature's map object of the same id in `mapObjects` when
- * its definition `hasMapFootprint` (a lane tower's fort, a gate), blocking or not, and the objects
- * that are `partOf` it (the Stronghold's outer walls and throne, DEC-386 (1)).
- * Turrets carry the shipped ammo.
+ * its definition `hasMapFootprint` (a lane tower's keep, a gate), blocking or not, and the objects
+ * that are `partOf` it (a lane tower's fort walls; the Stronghold's outer walls and throne, DEC-386
+ * (1)). Turrets carry the shipped ammo.
  */
 export const spawnMapStructures = (
   state: GameState,
@@ -35,10 +35,11 @@ export const spawnMapStructures = (
     mapObjects,
     STRUCTURE_DEFINITIONS,
   )) {
-    const { definitionId, position, team, laneId } = feature;
+    const { id, definitionId, position, team, laneId } = feature;
     const structure = factory.create(STRUCTURE_DEFINITIONS.get(definitionId).kind, definitionId, {
       position,
       team,
+      mapFeatureId: id,
       ...(laneId !== undefined && { laneId }),
     });
     const footprint = Footprint.ofBody(own, parts);

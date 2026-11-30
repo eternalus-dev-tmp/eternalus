@@ -16,6 +16,8 @@ export type SettingsSliceState = {
   readonly video: { readonly fullscreen: boolean; readonly renderScale: number };
   readonly accessibility: { readonly reduceMotion: boolean; readonly colourBlindMode: boolean };
   readonly gameplay: { readonly castMode: CastMode };
+  /** What the match shows: `shouldShowEveryHit` shows every hit's damage number (W5c, DEC-410). */
+  readonly hud: { readonly shouldShowEveryHit: boolean };
 };
 
 /** A change to some of the non-binding settings, as the settings screen sends it. */
@@ -24,6 +26,7 @@ export type SettingsPatch = {
   readonly video?: Partial<SettingsSliceState['video']>;
   readonly accessibility?: Partial<SettingsSliceState['accessibility']>;
   readonly gameplay?: Partial<SettingsSliceState['gameplay']>;
+  readonly hud?: Partial<SettingsSliceState['hud']>;
 };
 
 // Bindings start empty: the defaults live in game/input/keybindings.ts, which bridge/ may not
@@ -35,6 +38,7 @@ const initialState: SettingsSliceState = {
   accessibility: { reduceMotion: false, colourBlindMode: false },
   // No rule names a default cast mode: quick cast, the one that needs no extra click (DEC-209 (3)).
   gameplay: { castMode: 'quick' },
+  hud: { shouldShowEveryHit: false },
 };
 
 /** Settings and keybindings, replaced whole each time the game publishes them. */
@@ -60,5 +64,6 @@ export const settingsSlice = createSlice({
     selectVideo: (state) => state.video,
     selectAccessibility: (state) => state.accessibility,
     selectGameplay: (state) => state.gameplay,
+    selectHud: (state) => state.hud,
   },
 });

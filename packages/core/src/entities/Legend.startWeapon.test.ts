@@ -4,6 +4,7 @@ import { createDefaultAbilityRegistry } from '../abilities/defaultAbilityRegistr
 import { HitEffects } from '../abilities/HitEffects';
 import { TargetQuery } from '../abilities/TargetQuery';
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import { Combat } from '../components/Combat';
 import { Health } from '../components/Health';
@@ -54,7 +55,7 @@ const setUp = (definitionId: string, specId: string | null) => {
   const target = factory.create('warrior', 'warrior', { position: { x: 1, y: 0 }, team: 'dark' });
   state.entities.add(attacker);
   state.entities.add(target);
-  const damage = new DamagePipeline();
+  const damage = new DamagePipeline(damageStepsWithoutLaneProgress());
   const statuses = new StatusEffectApplier(STATUSES);
   const registry = createDefaultAbilityRegistry(loadAbilities(CONFIG.tickRate), CONFIG.tickRate);
   const areas = new AreaHitQuery();

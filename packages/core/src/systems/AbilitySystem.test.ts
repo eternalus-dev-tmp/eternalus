@@ -11,6 +11,7 @@ import { CastValidator } from '../abilities/CastValidator';
 import { createDefaultAbilityRegistry } from '../abilities/defaultAbilityRegistry';
 import { TargetQuery } from '../abilities/TargetQuery';
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import { Abilities } from '../components/Abilities';
 import { Aether } from '../components/Aether';
@@ -52,7 +53,7 @@ const setUp = () => {
   const system = new AbilitySystem(
     registry,
     new CastValidator(registry),
-    new DamagePipeline(),
+    new DamagePipeline(damageStepsWithoutLaneProgress()),
     new StatusEffectApplier(STATUSES),
     new TargetQuery(registry, new AreaHitQuery()),
   );
@@ -269,7 +270,7 @@ describe('AbilitySystem', () => {
     const system = new AbilitySystem(
       registry,
       new CastValidator(registry),
-      new DamagePipeline(),
+      new DamagePipeline(damageStepsWithoutLaneProgress()),
       new StatusEffectApplier(STATUSES),
       new TargetQuery(registry, new AreaHitQuery()),
     );

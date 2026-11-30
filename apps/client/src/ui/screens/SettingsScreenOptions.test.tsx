@@ -11,6 +11,7 @@ function render(tab: 'gameplay' | 'audio' | 'video' | 'accessibility'): string {
       video: { fullscreen: true, renderScale: 0.75 },
       accessibility: { reduceMotion: true, colourBlindMode: false },
       gameplay: { castMode: 'aim-then-click' },
+      hud: { shouldShowEveryHit: true },
     },
   });
 }
@@ -38,6 +39,12 @@ describe('SettingsScreenOptions', () => {
     expect(html).toMatch(/<option value="quick">Quick cast[^<]*<\/option>/);
     expect(html).toMatch(
       /<option value="aim-then-click" selected="">Aim, then click[^<]*<\/option>/,
+    );
+  });
+
+  it('shows the "every hit" damage numbers toggle on the Video tab (W5c, DEC-410)', () => {
+    expect(render('video')).toMatch(
+      /Damage numbers for every hit<\/span><input type="checkbox" checked=""/,
     );
   });
 
