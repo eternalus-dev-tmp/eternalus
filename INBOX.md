@@ -112,6 +112,14 @@ review comments under "Feedback". Answered decisions are recorded in
       `CastValidator.blockedBy` like every slot; B needs one exception for the gadget slots. Keep
       A, or say B.
 
+- [ ] **HC-Q169 — Berserk: faster to full speed too (DEC-382 R5, #150 join on #123 step D,
+      2026-11-30).** You said Berserk gives the Sentinel +20% top speed, and it also speeds up 20%
+      faster. A Legend speeds up in two parts: fast to walk speed, then slowly to full speed (the
+      momentum ramp). Built as A: Berserk makes both parts 20% faster, so the Sentinel reaches
+      full speed sooner. B: only the fast part to walk speed is 20% faster; the slow ramp to full
+      speed stays as it is. `Momentum.drive`'s `accelerationScale` multiplies both rates; B
+      scales only the fast part. Keep A, or say B.
+
 - [ ] **HC-B74 — Better than the design, not built, sign-off asked: one place removes a fallen
       wall** (#123 step D merge critic, 2026-11-30). No gameplay number or behaviour changes. When
       a tower or a wall falls, two parts of the code remove it: `MapDestructionSystem` opens the
