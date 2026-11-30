@@ -13,7 +13,10 @@ export type PersistenceDeps = Pick<
 > & {
   /** Gets the WARN record of each quarantined record and the ERROR record of a fallback. */
   readonly logger: Logger;
-  /** Gets `persistence-status` `degraded` when storage falls back to memory, so the UI can tell the player. */
+  /**
+   * Gets `persistence-status` `degraded` when storage falls back to memory, so the UI can tell the
+   * player.
+   */
   readonly bus: Pick<TypedEventBus<BridgeEventMap>, 'emit'>;
 };
 
@@ -23,7 +26,8 @@ export type PersistenceDeps = Pick<
  * storage continues on a `MemoryStorageAdapter` and the switch is logged at ERROR
  * `client.persistence`, so it becomes an error report: the session runs, but nothing is saved past
  * it. The switch also emits `persistence-status` `degraded` on `bus`, with the failure's `kind` as
- * `detail`, so the player sees a notice (DEC-447). The records are built here because `data/` imports core types only (14 §1).
+ * `detail`, so the player sees a notice (DEC-447). The records are built here because `data/`
+ * imports core types only (14 §1).
  */
 export function createPersistence({
   logger,

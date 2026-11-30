@@ -1,6 +1,9 @@
 /* The "progress will not be saved" line (DEC-447), fixed above every screen. The bottom-left
    corner keeps it off the select screens' banner title (62:145) and below their Esc Back prompt
-   (58:328, stage y 971 to 996). Recommendation: the corner is the recorder's choice (DEC-447). */
+   (58:328, stage y 971 to 996). Recommendation: the corner is the recorder's choice (DEC-447).
+   Limit (from these numbers, not rendered): in a window under about 690 px tall (1280 × 720,
+   or 1366 × 768 with browser bars), the notice touches or covers that prompt by up to ~5 px.
+   Owner Calls card HC-Q163 asks where the notice goes. */
 .notice {
   position: fixed;
   bottom: var(--space-3);

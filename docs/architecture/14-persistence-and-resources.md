@@ -563,17 +563,19 @@ transaction; on `versionchange` the connection closes. Open failures are a `Stor
 `PersistenceController` wraps its adapter in `FallbackStorageAdapter`: when `open` fails, the
 fallback's `reportError` writes an ERROR `client.persistence` record, as §10 says, which becomes
 an error report, and storage continues on `MemoryStorageAdapter`, so nothing is saved past the
-session. `blocked` falls back at once (DEC-448 keeps it). The owner chose ERROR for this record (DEC-418 (3)).
-`createPersistence` lives in `game/` because it builds log records, and `data/` imports core
-types only (§1). The `degraded` state of §10 is built in the client, not as §2's
+session. `blocked` falls back at once (DEC-448 keeps it). The owner chose ERROR for this record
+(DEC-418 (3)). `createPersistence` lives in `game/` because it builds log records, and `data/`
+imports core types only (§1). The `degraded` state of §10 is built in the client, not as §2's
 `PersistenceController.status`: the fallback's `reportError` also emits `persistence-status`
-(`degraded`, with the failure's `StorageError` kind as `detail`) on the bus, `bridge/slices/persistenceSlice.ts` moves from `ready` to `degraded`, and
-`ui/screens/PersistenceNotice.tsx` shows "Your progress will not be saved this session" in
-every session phase but the match (DEC-447). Every open failure shows this one text; §10's own
-texts for `version` and `blocked` are not built. A `versionchange` (another tab upgrades the
-database) closes the connection, so later saves reject, but nothing reports `degraded` and no
-notice shows: §4's "reload to continue" detail is not built. §12's contract suite and the adapter's own cases (reads and writes, upgrade, newer version, blocked, abort,
-`versionchange`) run against `fake-indexeddb` (DEC-354 (4)), one fresh `IDBFactory` per test.
+(`degraded`, with the failure's `StorageError` kind as `detail`) on the bus,
+`bridge/slices/persistenceSlice.ts` moves from `ready` to `degraded`, and
+`ui/screens/PersistenceNotice.tsx` shows "Your progress will not be saved this session" in every
+session phase but the match (DEC-447). Every open failure shows this one text; §10's own texts for
+`version` and `blocked` are not built. A `versionchange` (another tab upgrades the database) closes
+the connection, so later saves reject, but nothing reports `degraded` and no notice shows: §4's
+"reload to continue" detail is not built. §12's contract suite and the adapter's own cases (reads
+and writes, upgrade, newer version, blocked, abort, `versionchange`) run against `fake-indexeddb`
+(DEC-354 (4)), one fresh `IDBFactory` per test.
 
 ADR 0028 (DEC-298) registers contributor-confirmed art using attachmentReferenceId and the user-authorised-art licence. hasAssetProvenance checks each reference against its documented record. Sprite atlases use the `sprite-atlas` asset type and the sprite sheet group family of §11 (DEC-398, card PR170 (9)): each sheet is its own group, `sprite-atlas:<asset id>`, and the whole family sits in one manifest file (`legendSpriteAssets.ts`) and one folder (`assets/match/legends/`).
 

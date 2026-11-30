@@ -14,7 +14,9 @@ const { persistence: text } = STRINGS;
  * persistence status is `degraded`, that is, after storage fell back to memory (architecture 14
  * §10). It is not a dialog, so the player can go on. The notice appears already holding its line,
  * so a screen reader gets the line through the app's one live region (`useLiveRegion`, DEC-286
- * (4)), not through a region of its own.
+ * (4)), not through a region of its own. This works when storage falls back after the region
+ * mounted. When storage fails before the first render, the region and the line can mount in one
+ * task, and a screen reader may then not read the line (architecture 13 §7).
  */
 export function PersistenceNotice(): ReactElement | null {
   const status = useAppSelector(persistenceSlice.selectors.selectPersistenceStatus);

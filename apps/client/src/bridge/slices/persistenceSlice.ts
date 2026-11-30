@@ -1,11 +1,6 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
-/**
- * Whether the player's progress is being saved (architecture 13 §5, 14 §2 and §10, column
- * "Status shown by `persistenceSlice`"). Only `ready` and `degraded` are built; `opening` waits for
- * the full `PersistenceController.status` (plan phase 5).
- */
-export type PersistenceStatus = 'ready' | 'degraded';
+import type { PersistenceStatus } from '../events';
 
 /** The persistence status the UI reads. */
 type PersistenceSliceState = {

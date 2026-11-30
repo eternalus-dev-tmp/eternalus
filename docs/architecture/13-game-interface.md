@@ -833,9 +833,10 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   2026-11-30 (DEC-443 to DEC-446):** content now gives descriptions (`detailDescriptions`, beside
   `detailNames`), and View Details shows each row's description under its name; the step panels
   show names only, as their frames do. A Legend's View Details has a fifth row, its exact weapon
-  proficiency (DEC-445), and a Legend's `detailDescriptions` holds only that row. Ten texts are agent drafts that Sam edits before a release (DEC-443,
-  `INBOX.md`). The rows of a Legend's ultimate and abilities 1 to 3 still show no description:
-  PR #123 (`feat/ability-framework`) fills them from the ability content.
+  proficiency (DEC-445), and a Legend's `detailDescriptions` holds only that row. Ten texts are
+  agent drafts that Sam edits before a release (DEC-443, `INBOX.md`). The rows of a Legend's
+  ultimate and abilities 1 to 3 still show no description: PR #123 (`feat/ability-framework`) fills
+  them from the ability content.
 - **Developer chrome and pause.** The developer flag is the `?dev=1` query only, because
   `settings.developer.menuEnabled` does not exist yet. The free camera, the overview, the explorer
   toolbar and the map legend start shown with it, or are shown by the hotkey of DEC-105

@@ -33,9 +33,9 @@ Phase 3 / sprint 3 · feat/loadout-per-legend (PR #179) · sholtzman + Claude Co
     owner's words; placement is asked on cards HC-Q163 and HC-Q165. Doc 14 notes the
     `versionchange` gap. `INBOX.md` (A) and CD-41 name the Magus "5 seconds" text. The Sentinel
     draft links its fear to Mountain Fall. Comments that said "the owner's words" or "the
-    owner's list" for reworded text now say "reworded after DEC-63". The DEC-431 note in the
-    DEC-356 row has its **Appended** marker. `main.tsx` says why the store listens before storage
-    opens. The `InfoPanelDetails` TSDoc names the fifth row.
+    owner's list" for reworded text now say "reworded after DEC-63" or "DEC-63's examples, as a
+    list". The DEC-431 note in the DEC-356 row has its **Appended** marker. `main.tsx` says why
+    the store listens before storage opens. The `InfoPanelDetails` TSDoc names the fifth row.
   - Rejected, with reasons in the PR body: P1, P2, P3, C8 (n5), the C10 spacing item and n4.
   - Test evidence: 7 deliberate breaks (2 for the live region, 3 for the event, 2 for the
     Legend descriptions). Each one turned its test red, and each file was restored.

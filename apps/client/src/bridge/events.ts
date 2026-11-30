@@ -19,7 +19,6 @@ import type {
   StructureStatus,
 } from './hud.types';
 import type { LoadoutsSliceState } from './slices/loadoutsSlice';
-import type { PersistenceStatus } from './slices/persistenceSlice';
 import type { SettingsPatch, SettingsSliceState } from './slices/settingsSlice';
 
 /** Every session phase, in flow order (architecture 13 §2). */
@@ -224,6 +223,13 @@ export type MatchClock = {
   readonly seconds: number;
   readonly countdown: number | null;
 };
+
+/**
+ * Whether the player's progress is being saved (architecture 13 §5, 14 §2 and §10, column
+ * "Status shown by `persistenceSlice`"). Only `ready` and `degraded` are built; `opening` waits for
+ * the full `PersistenceController.status` (plan phase 5).
+ */
+export type PersistenceStatus = 'ready' | 'degraded';
 
 /** Every message on the bridge bus, keyed by event name. */
 export type BridgeEventMap = {
