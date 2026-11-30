@@ -123,6 +123,7 @@ describe('Simulation', () => {
         combat: { weaponId: 'raptor-talons' },
         area: null,
         capture: null,
+        aura: null,
         gem: null,
       },
     ]);

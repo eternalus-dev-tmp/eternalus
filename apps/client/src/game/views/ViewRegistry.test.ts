@@ -20,6 +20,7 @@ const entity = (kind: string, family: string): EntitySnapshot => ({
   combat: null,
   area: null,
   capture: null,
+  aura: null,
   gem: null,
 });
 

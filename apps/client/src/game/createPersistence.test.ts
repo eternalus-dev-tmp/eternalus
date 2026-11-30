@@ -16,6 +16,7 @@ const SETTINGS: PersistedSettings = {
   audio: { master: 0.5, music: 0.25, effects: 1 },
   video: { fullscreen: true, renderScale: 1 },
   accessibility: { reduceMotion: true, colourBlindMode: false },
+  hud: { shouldShowEveryHit: true },
 };
 
 function deps(adapter: StorageAdapter, logger: Logger): PersistenceDeps {

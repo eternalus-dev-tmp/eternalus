@@ -1,10 +1,9 @@
 import type { GameState } from '../state/GameState';
-import type { Loadout } from '../loadout/Loadout.types';
 import type { PlayableTeam } from '../teams/teams.types';
 import type { Vec2 } from '../utils/geometry.types';
 import type { Entity } from './Entity';
 import type { EntityFactory } from './EntityFactory';
-import type { ControllerSpawn } from './EntityFactory.types';
+import type { Placement } from './EntityFactory.types';
 import { Legend } from './Legend';
 
 /**
@@ -27,25 +26,24 @@ export class LegendSpawner {
   }
 
   /**
-   * Spawns the Legend of `definitionId` at `position` on `team`, with `controller` when it is a
-   * bot's (none for the human's), and the human's saved `loadout` when present. Announces it with
-   * `entity-spawned`. Call `refusal` first.
+   * Spawns the Legend of `definitionId` at `position` on `team`, with `extras.controller` when it
+   * is a bot's (none for the human's), `extras.specId` when its slot names a spec and
+   * `extras.loadout` when the human has a saved loadout, and announces it with `entity-spawned`.
+   * Call `refusal` first.
    */
   public spawn(
     state: GameState,
     definitionId: string,
     team: PlayableTeam,
     position: Vec2,
-    controller?: ControllerSpawn,
-    loadout?: Loadout,
+    extras: Pick<Placement, 'controller' | 'specId' | 'loadout'> = {},
   ): Entity {
     const { kind } = this.factory.definitions.get(definitionId);
     const entity = this.factory.create(kind, definitionId, {
       position,
       team,
       ...state.world?.startFacing(team, position),
-      ...(controller !== undefined && { controller }),
-      ...(loadout !== undefined && { loadout }),
+      ...extras,
     });
     state.entities.add(entity);
     state.events.emit('entity-spawned', { entityId: entity.id, kind: entity.kind, team });

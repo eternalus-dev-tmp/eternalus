@@ -13,6 +13,7 @@ const SETTINGS: PersistedSettings = {
   audio: { master: 1, music: 1, effects: 1 },
   video: { fullscreen: false, renderScale: 1 },
   accessibility: { reduceMotion: false, colourBlindMode: false },
+  hud: { shouldShowEveryHit: false },
 };
 
 function controller(adapter: StorageAdapter = new MemoryStorageAdapter()): PersistenceController {

@@ -33,6 +33,7 @@ import { createCoreCatalogue } from './game/content/coreCatalogue';
 import { PLACEHOLDER_PLAYER_NAME } from './game/content/placeholderSetup';
 import { createBrowserDuelMatch } from './game/createBrowserDuelMatch';
 import { createBrowserMatch, type BrowserMatchDeps } from './game/createBrowserMatch';
+import { legendSpriteWidthsOf } from './game/legendSpriteWidthsOf';
 import { createMatchSeed } from './game/createMatchSeed';
 import { createPersistence } from './game/createPersistence';
 import { readDeveloperFlags } from './game/developerFlags';
@@ -163,13 +164,17 @@ const catalogue = createCoreCatalogue({
 }).load();
 // The Duel server's address (ADR 0016): read here only, like every other build-time setting.
 const duelServerUrl: unknown = import.meta.env.VITE_DUEL_SERVER_URL;
+const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const browserMatchDeps: BrowserMatchDeps = {
   resources,
   window,
   document,
   gameConfig,
+  // Each class's sprite width (core content, DEC-424): the sprites and the player's camera.
+  legendSpriteWidths: legendSpriteWidthsOf(displayContent.legends),
   bus: eventBus,
   settings,
+  prefersReducedMotion: () => reducedMotionQuery.matches,
   clock: sessionClock,
   sinks: pageSinks,
 };

@@ -120,4 +120,10 @@ describe('SpawnContextReader', () => {
     expect(reader.loadout({ loadout: { ...loadout, specId: 7 } })).toBeNull();
     expect(reader.loadout({})).toBeNull();
   });
+
+  it('reads the Legend spec a context names, or null', () => {
+    expect(reader.specId({ specId: 'oracle' })).toBe('oracle');
+    expect(reader.specId({ specId: 7 })).toBeNull();
+    expect(reader.specId({})).toBeNull();
+  });
 });

@@ -199,6 +199,8 @@ assist, checkpoint, camp and boss XP and potency scaling remain, so the box stay
 destroying team; a dead Legend is paid on respawn once GL-12 exists). The curve and the Legend
 kill and structure numbers follow DEC-190. They are not final and can change after the soak
 metric "Legend level at 10 and 20 minutes".
+**Status (2026-11-26, `feat/legend-level-damage`):** basic-attack potency is built (DEC-380 (2):
+`Progression.potency`, `BasicAttackLevelStep`); ability potency remains.
 
 **Success metric:** a bot-vs-bot match ends with every Legend at a level consistent with its
 XP events (asserted by an invariant), and loadout validation rejects 100% of a fixture set of

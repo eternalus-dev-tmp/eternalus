@@ -21,6 +21,7 @@ const BINDINGS = record('bindings', {
 const AUDIO = record('audio', { master: 1, music: 0.5, effects: 0 });
 const VIDEO = record('video', { fullscreen: false, renderScale: 1 });
 const ACCESSIBILITY = record('accessibility', { reduceMotion: true, colourBlindMode: false });
+const HUD = record('hud', { shouldShowEveryHit: true });
 
 function reasonFor(group: SettingsGroup, value: unknown): string | null {
   const checked = validateSettingsGroupDto(group, value, KNOWN_ACTIONS);
@@ -28,9 +29,12 @@ function reasonFor(group: SettingsGroup, value: unknown): string | null {
 }
 
 describe('validateSettingsGroupDto', () => {
-  it.each([BINDINGS, AUDIO, VIDEO, ACCESSIBILITY])('accepts a well-formed $group record', (dto) => {
-    expect(validateSettingsGroupDto(dto.group, dto, KNOWN_ACTIONS)).toEqual({ ok: true, dto });
-  });
+  it.each([BINDINGS, AUDIO, VIDEO, ACCESSIBILITY, HUD])(
+    'accepts a well-formed $group record',
+    (dto) => {
+      expect(validateSettingsGroupDto(dto.group, dto, KNOWN_ACTIONS)).toEqual({ ok: true, dto });
+    },
+  );
 
   it('accepts a keyboard chord with modifier keys (DEC-105)', () => {
     const chord = {
@@ -118,6 +122,13 @@ describe('validateSettingsGroupDto', () => {
       'accessibility',
       { ...ACCESSIBILITY, value: { ...ACCESSIBILITY.value, reduceMotion: 'yes' } },
       'accessibility.reduceMotion: invalid value',
+    ],
+    ['a hud value that is not an object', 'hud', { ...HUD, value: 3 }, 'hud: not an object'],
+    [
+      'a non-boolean hud toggle',
+      'hud',
+      { ...HUD, value: { shouldShowEveryHit: 'yes' } },
+      'hud.shouldShowEveryHit: invalid value',
     ],
   ] as const)('rejects %s and names the field', (_case, group, value, reason) => {
     expect(reasonFor(group, value)).toBe(reason);

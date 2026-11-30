@@ -25,6 +25,8 @@ export type PersistedSettings = {
   readonly audio: { readonly master: number; readonly music: number; readonly effects: number };
   readonly video: { readonly fullscreen: boolean; readonly renderScale: number };
   readonly accessibility: { readonly reduceMotion: boolean; readonly colourBlindMode: boolean };
+  /** W5c, DEC-410. A profile saved before it has no `hud` record and loads the default (DEC-125). */
+  readonly hud: { readonly shouldShowEveryHit: boolean };
 };
 
 /** A settings group: one `settings` store record per profile and group (architecture 14 §7). */
@@ -36,6 +38,7 @@ type SettingsGroupValues = {
   readonly audio: PersistedSettings['audio'];
   readonly video: PersistedSettings['video'];
   readonly accessibility: PersistedSettings['accessibility'];
+  readonly hud: PersistedSettings['hud'];
 };
 
 /** The `settings` store record, one per profile and group, keyed `[profileId, group]`. */
@@ -131,6 +134,11 @@ const GROUP_SPECS: { readonly [G in SettingsGroup]: GroupSpec<G> } = {
       groupProblem('accessibility', value, { reduceMotion: isBoolean, colourBlindMode: isBoolean }),
     pack: ({ accessibility }) => accessibility,
     unpack: (accessibility) => ({ accessibility }),
+  },
+  hud: {
+    problem: (value) => groupProblem('hud', value, { shouldShowEveryHit: isBoolean }),
+    pack: ({ hud }) => hud,
+    unpack: (hud) => ({ hud }),
   },
 };
 

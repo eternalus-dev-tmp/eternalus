@@ -58,6 +58,7 @@ const GEM: EntitySnapshot = {
   combat: null,
   area: null,
   capture: null,
+  aura: null,
   gem: null,
 };
 

@@ -167,6 +167,7 @@ describe('GameState', () => {
           combat: null,
           area: null,
           capture: null,
+          aura: null,
           gem: null,
         },
         {
@@ -183,6 +184,7 @@ describe('GameState', () => {
           combat: null,
           area: null,
           capture: null,
+          aura: null,
           gem: null,
         },
       ],

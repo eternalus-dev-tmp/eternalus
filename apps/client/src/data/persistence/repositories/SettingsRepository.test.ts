@@ -11,6 +11,7 @@ const SETTINGS: PersistedSettings = {
   audio: { master: 0.8, music: 0.5, effects: 1 },
   video: { fullscreen: true, renderScale: 1 },
   accessibility: { reduceMotion: false, colourBlindMode: true },
+  hud: { shouldShowEveryHit: true },
 };
 
 function record<G extends SettingsGroup>(
@@ -49,7 +50,7 @@ function readRaw(adapter: MemoryStorageAdapter, store: string, key: StorageKey):
   return adapter.transaction([store], 'readonly', (tx) => tx.get(store, key));
 }
 
-const GROUPS = ['bindings', 'audio', 'video', 'accessibility'] as const;
+const GROUPS = ['bindings', 'audio', 'video', 'accessibility', 'hud'] as const;
 
 describe('SettingsRepository', () => {
   it('loads what it saved', async () => {
@@ -65,6 +66,7 @@ describe('SettingsRepository', () => {
     ['audio', SETTINGS.audio],
     ['video', SETTINGS.video],
     ['accessibility', SETTINGS.accessibility],
+    ['hud', SETTINGS.hud],
   ] as const)(
     'stores the %s group as a versioned record at [profileId, group]',
     async (group, value) => {
@@ -115,22 +117,23 @@ describe('SettingsRepository', () => {
     expect(await repository.load('p1')).toEqual({});
   });
 
-  it('keeps the default of a group that is missing and loads the others', async () => {
-    const { adapter, repository } = await setup();
-    await repository.save('p1', SETTINGS);
-    await adapter.transaction([SETTINGS_STORE], 'readwrite', (tx) =>
-      tx.delete(SETTINGS_STORE, ['p1', 'video']),
-    );
+  it.each(['video', 'hud'] as const)(
+    'keeps the default of a missing %s group and loads the others (a save from before hud, DEC-410)',
+    async (missing) => {
+      const { adapter, repository } = await setup();
+      await repository.save('p1', SETTINGS);
+      await adapter.transaction([SETTINGS_STORE], 'readwrite', (tx) =>
+        tx.delete(SETTINGS_STORE, ['p1', missing]),
+      );
 
-    const loaded = await repository.load('p1');
+      const loaded = await repository.load('p1');
 
-    expect(loaded).toEqual({
-      bindings: SETTINGS.bindings,
-      audio: SETTINGS.audio,
-      accessibility: SETTINGS.accessibility,
-    });
-    expect('video' in loaded).toBe(false);
-  });
+      expect(loaded).toEqual(
+        Object.fromEntries(Object.entries(SETTINGS).filter(([group]) => group !== missing)),
+      );
+      expect(missing in loaded).toBe(false);
+    },
+  );
 
   it.each([
     ['a bad shape', { ...record('audio', SETTINGS.audio), value: 'loud' }],
@@ -149,6 +152,7 @@ describe('SettingsRepository', () => {
         bindings: SETTINGS.bindings,
         video: SETTINGS.video,
         accessibility: SETTINGS.accessibility,
+        hud: SETTINGS.hud,
       });
       expect(await readRaw(adapter, SETTINGS_STORE, ['p1', 'audio'])).toBeUndefined();
       expect(await readRaw(adapter, SETTINGS_STORE, ['p1', 'video'])).toBeDefined();

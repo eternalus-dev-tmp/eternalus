@@ -17,6 +17,7 @@ const entity = (id: string, x: number, isGem: boolean): EntitySnapshot => ({
   combat: null,
   area: null,
   capture: null,
+  aura: null,
   gem: isGem ? { holder: 'neutral', glowTicksLeft: 0, glowHits: 0, ticksSinceHit: null } : null,
 });
 
