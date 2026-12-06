@@ -3868,25 +3868,6 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     (11) approved, "One source" (question dialog): the capture court comes from the capture
     fort's drawn wall box, inset by the wall thickness, in the tidy PR.
 
-- [ ] **HC-Q157 — How many guards stand in the throne room? (`feat/king`, PR #178; Owner Calls
-      v113).** Outside the palace stand 6 light and 2 heavy guards (2 fewer light for each lost
-      SpawnerTower). In the throne room stand the 2 medium guards of DEC-455. (A) Keep only the 2
-      medium guards inside: 10 guards per Stronghold, no new numbers **[built as the stand-in]**.
-      (B) 6 light, 2 medium and 2 heavy inside: 18 guards per Stronghold, and the 8 extra units
-      count against each team's unit cap **[recommended]**. (C) Other numbers. B or C changes one
-      table (`content/structures/guardPlans.ts`, `stronghold-throne-room`), the King test's
-      guard set and the DEC-455 row.
-- [ ] **HC-Q160 — How big is the King's throne room? (`feat/king`, PR #178; critic 81 S3 and S8;
-      Owner Calls v116).** The King and his throne-room guards stay inside a circle round the
-      throne. Today the circle has a 10 m radius, so the room is 20 m across. Card HC-Q153 said
-      "10 m across", which was wrong. The Citadel floor art has its own throne-room box, but the
-      game rules do not read it, and `05-map.md` says the room's bounds come from that box. (A)
-      Keep the circle 20 m across; the art box is art only, and 05-map and 11 §4.8 change to say
-      so **[recommended, as built]**. (B) Make the circle 10 m across (5 m from the throne). (C)
-      Make the room follow the art box; the game then computes the room once at match start
-      from the map data. The value stays as built until you answer
-      (`GUARD_LEASH.throneRoom` in `content/structures/guardLeash.ts`;
-      `BUILDING_GEOMETRY.palace.throne.room` in `content/maps/buildingGeometry.ts`).
 - [ ] **HC-B77 — The King: better than the design, not built, for sign-off (DEC-139; `feat/king`,
       PR #178, critic 81 items B1 to B4, B6, B7, N10).** Approve each part to schedule it, or say
       no. None of them changes what the player sees.
@@ -3894,7 +3875,7 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     (`throneStandingPoint` in `Simulation`), the King's controller (its first decision) and the
     throne-room guard anchor (`GUARD_POST_ANCHORS.sovereign`). They agree only because the
     countdown holds the King still. Compute the room once at spawn (centre and radius) and keep it
-    on the King. With HC-Q160 (C), this is also the one source of the bounds.
+    on the King. With DEC-461, this is also the one source of the room's bounds.
   - (2) Move casters in a neutral module. Boss content imports the King's profiles to build
     `MOVE_CASTERS`. A `content/ai/moveCasters.ts` file lists every caster, and `BOSS_MOVES` and
     `loadBossTelegraphTicks` read it.
@@ -4234,6 +4215,15 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
       searches, and DEC-240 makes one failed search up to 4 times dearer. Evidence:
       `eternalus-agent-work/tower-ruins-and-routes/astar-finding-2026-11-10.md`.
 
+- [ ] **Build DEC-461: the throne room follows the drawn hall shape (2026-12-06)** — Owner: the
+      GAME-LOOP-AND-POST-GAME session chain, a follow-up PR on top of `feat/king` (PR #178),
+      branch `feat/king-throne-room`. The game computes the throne room once at match start
+      from the Citadel map data (`BUILDING_GEOMETRY.palace.throne.room`, placed on the map as
+      the throne point is). The King's zone and the throne-room guards' leash then use that
+      room, in place of the circle of 10 m from the throne point (`GUARD_LEASH.throneRoom`).
+      HC-B77 (1) goes in the same PR: the room is computed once at spawn and kept on the King.
+      Update architecture 07 §6, 11 §4.8, 15 §3 and 18 §7. Close this item when its PR merges.
+
 ## Feedback
 
 - [ ] Answered below questions, or called out in section header.
@@ -4258,6 +4248,15 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     - This should actively be planned for, but is not yet a hard requirement (not until sprint 3)
 
 ## Done
+
+- 2026-12-06 — **Your answers HC-Q157 and HC-Q160: the throne room holds 6 light, 2 medium and
+  2 heavy guards, and it follows the drawn hall shape (DEC-460, DEC-461)** (`feat/king`, PR
+  #178): the throne-room group has 6 light, 2 medium and 2 heavy guards, so a Stronghold has 18
+  guards (HC-Q157 B). They count against their team's unit cap. A lost SpawnerTower takes guards
+  only from the palace group. The throne room will follow the art box of the Citadel's throne
+  hall (HC-Q160 C). A follow-up PR builds it (`feat/king-throne-room`; the item "Build
+  DEC-461" above). Until then, the room stays a circle of 10 m from the throne point.
+  Decisions: DEC-460, DEC-461.
 
 - 2026-11-30 — **HC-S8, HC-S9 and HC-S10: the GL-3 items of the match-director critic are
   closed** (`feat/king`, PR #178). HC-S8: the timeline rules already read only `enter-phase`

@@ -4,7 +4,7 @@ description: Dated record of every product-owner decision taken through INBOX.md
 audience: [humans, agents]
 status: active
 owner: sholtzman
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-06
 tags: [reference, decisions, game-design, inbox]
 related:
   [
@@ -20,6 +20,21 @@ related:
 overridden by the product owner. Decisions arrive through `INBOX.md`; once implemented they are
 recorded here (newest batch first) and the affected docs are updated or linked. Precedence:
 ADRs > this log > the reference docs > the source transcriptions.
+
+## Batch 2026-12-06 (Owner Calls v125: the King's throne room)
+
+The owner's answers of 2026-12-06 to Owner Calls v125, pasted in chat to the session
+PR-REVIEW-COORDINATION-76 at about 21:18Z (verbatim file:
+`eternalus-agent-work/owner-answers-2026-12-06/answers-v125.md`; the page:
+`eternalus-agent-work/owner-calls-2026-11-20/owner-calls-v125.html`). The batch is DEC-459 to
+DEC-479 (`dec-assignments-v125.md` beside the answers). Each row lands with the PR that builds it.
+DEC-460 and DEC-461 answer the King cards HC-Q157 and HC-Q160. DEC-460 is built on `feat/king`
+(PR #178) on 2026-12-06.
+
+| ID      | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Docs changed                                                                        |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| DEC-460 | **The throne room holds 6 light, 2 medium and 2 heavy guards** (HC-Q157). Card "How many guards stand in the throne room?" ("What the player sees (as built after your HC-Q152 answer): outside the palace stand 6 light and 2 heavy guards, as before (each lost Spawner Tower still removes 2 light)."): the owner chose "B: 6 light, 2 medium, 2 heavy inside (18 per Stronghold) (recommended)". What was built: the throne-room plan `stronghold-throne-room` has 6 light, 2 medium and 2 heavy guards (`content/structures/guardPlans.ts`, `TUNE`). With the 8 palace guards, a Stronghold has 18 guards. The throne-room guards count against their team's unit cap, as every team guard does (`GuardRoster`). The card names no shrink rule for the throne-room group, so it has none: a lost SpawnerTower still takes 2 light guards from the palace group only. This replaces the "2 medium guards" part of DEC-455. The other DEC-455 numbers stand. | `balancing.md`                                                                      |
+| DEC-461 | **The throne room follows the drawn hall shape** (HC-Q160). Card "How big is the King's throne room?" ("What the player sees: the King and his 2 throne-room guards stay inside a circle round the throne. The guards chase an intruder only inside this circle. Today the circle has a 10 m radius, so the room is 20 m across."): the owner chose "C: follow the drawn hall shape". To build: the game computes the throne room once at match start from the Citadel map data. The source is the art box `BUILDING_GEOMETRY.palace.throne.room`, placed on the map as the throne point is. The King's zone and the throne-room guards' leash then use that room. A follow-up PR on top of `feat/king` (branch `feat/king-throne-room`) builds it, together with HC-B77 (1). Until it lands, the room stays a circle of 10 m from the throne point (`GUARD_LEASH.throneRoom`). `05-map.md` already says that the room comes from the art box.                  | none yet; architecture 07 §6, 11 §4.8, 15 §3 and 18 §7 change with the follow-up PR |
 
 ## Batch 2026-11-28 (Owner Calls v112: the King's guards and numbers)
 

@@ -132,7 +132,7 @@ describe('the King (DEC-72)', () => {
     );
   });
 
-  it('keeps the palace guards outside the palace and a second guard group in his throne room (DEC-454)', () => {
+  it('keeps the palace guards outside the palace and a second guard group of 6 light, 2 medium and 2 heavy in his throne room (DEC-454, DEC-460)', () => {
     const { state, throne } = setUp();
     type Post = { mobId: string; home: Vec2; post: Vec2; homeRadius: number };
     const palace: Post[] = [];
@@ -155,7 +155,10 @@ describe('the King (DEC-72)', () => {
       expect(gap(home, throne)).toBeGreaterThan(GUARD_LEASH.throneRoom);
       expect(gap(post, home)).toBeGreaterThanOrEqual(homeRadius);
     }
-    expect(new Set(throneRoom.map(({ mobId }) => mobId))).toEqual(new Set(['medium-guard']));
+    const counts: Record<string, number> = {};
+    for (const { mobId } of throneRoom) counts[mobId] = (counts[mobId] ?? 0) + 1;
+    expect(counts).toEqual({ 'light-guard': 6, 'medium-guard': 2, 'heavy-guard': 2 });
+    expect(palace.length + throneRoom.length).toBe(18);
     for (const { home, post } of throneRoom) {
       expect(gap(home, throne)).toBe(0);
       expect(gap(post, throne)).toBeLessThanOrEqual(GUARD_LEASH.throneRoom);

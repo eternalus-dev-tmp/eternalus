@@ -111,9 +111,14 @@ export const GUARD_PLANS: Readonly<Record<string, AuthoredGuardPlan>> = {
   // room round the Sovereign: its posts ring the throne point and its leash is the throne room.
   'stronghold-throne-room': {
     home: 'stronghold',
-    // TUNE: provisional, DEC-455 (HC-Q153 A): 2 medium guards. No reference gives a light or heavy
-    // count for the throne room: owner card HC-Q157.
-    table: [{ mobId: 'medium-guard', count: 2 }],
+    // TUNE: DEC-460 (HC-Q157 B, owner 2026-12-06): "6 light, 2 medium, 2 heavy inside (18 per
+    // Stronghold)". The owner named no shrink rule for this group, so a lost SpawnerTower takes
+    // guards only from the palace plan.
+    table: [
+      { mobId: 'light-guard', count: 6 },
+      { mobId: 'medium-guard', count: 2 },
+      { mobId: 'heavy-guard', count: 2 },
+    ],
     anchor: 'sovereign',
     leashRadius: GUARD_LEASH.throneRoom,
     postGap: GUARD_LEASH.throneRoomPostRing,

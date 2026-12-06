@@ -176,6 +176,33 @@ describe('GuardRoster', () => {
     expect(guardsOf('stronghold', 'light').filter((id) => id !== null)).toHaveLength(6);
   });
 
+  it('keeps every throne-room guard when a SpawnerTower falls: only the palace group shrinks (DEC-460)', () => {
+    const { state, step } = guarded({}, { x: -20, y: 0 });
+    step();
+    state.entities.forEach((entity) => {
+      const isLight = state.entities.teamOf(entity.id) === 'light';
+      const isGuard = state.guards.slotOf(entity.id) !== undefined;
+      if ((entity.kind === 'spawner-tower' || isGuard) && isLight) {
+        entity.getComponent(Health).applyDamage(1e6);
+      }
+    });
+    for (let tick = 0; tick < 121 * TICK_RATE; tick += 1) {
+      step();
+    }
+    const livingOn = (planId: string) => {
+      let living = 0;
+      state.guards.forEach((post) => {
+        if (post.team === 'light' && post.planId === planId && post.guardId !== null) living += 1;
+      });
+      return living;
+    };
+
+    expect(livingOn('stronghold')).toBe(6);
+    expect(livingOn('stronghold-throne-room')).toBe(
+      GUARD_PLANS['stronghold-throne-room']?.table.reduce((sum, { count }) => sum + count, 0),
+    );
+  });
+
   it("posts the Stronghold's palace guards round the palace and its throne-room Host round its team's Sovereign (DEC-454)", () => {
     const { state, step } = guarded({}, { x: -20, y: 0 });
     step();
