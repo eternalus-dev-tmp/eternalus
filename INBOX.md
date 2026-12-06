@@ -331,8 +331,8 @@ Reply inline (`Decision: …`).
       (16) Built, please confirm (same review): the hurt cue's animation uses the frame time that
       every unit drawing already gets. Before, the drawing code kept a second copy of that time.
       (17) Owner Calls HC-Q171: since DEC-429, the slam and sweeps can hit a player up to about
-      20 m outside the boss's zone. The beam and the charge stop at the zone edge. Today the code
-      keeps this (option A on the card).
+      20 m outside the boss's zone. The beam and the charge stop at the zone edge. **Answered by
+      DEC-482 (2026-12-06): A, keep it.** The code already does this.
       **DEC-429 (2026-11-27):** the 4 m of (2) and the 6 m of (4) count from the boss's drawn body,
       not its centre.
 

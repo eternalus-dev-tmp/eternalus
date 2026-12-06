@@ -71,7 +71,8 @@ export class BossMoveSystem implements System {
 
   /**
    * The living non-neutral units whose centres are within `radius` of the body of `bossId`, which
-   * stands at `at` (`EntityStore.gapFromBody`, DEC-429), in id order.
+   * stands at `at` (`EntityStore.gapFromBody`, DEC-429), in id order. Not cut to the boss's zone: a
+   * slam or a sweep hits a unit outside it too (DEC-482). The strip moves cut it (`unitsAlong`).
    */
   private unitsHit(
     state: GameState,

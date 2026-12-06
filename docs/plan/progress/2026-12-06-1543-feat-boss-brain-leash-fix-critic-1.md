@@ -39,3 +39,6 @@ Post-presentation Â· feat/boss-brain (PR #187, base `phase/post-presentation`) Â
   command handler tests pass (16 files, 125 tests); the client view tests pass (31 files, 182
   tests). The full `npm run check` result is in the PR comment.
 - Next step: full check, critic loop 2 on this fix, then the push script to the coordinator.
+- Added 2026-12-06 (E7-BOSS-BRAIN-16): the owner answered HC-Q171 with A (keep it), DEC-482. The
+  decisions log has the row, FR-045 has a note, `INBOX.md` brain item (17) is marked answered, and
+  `BossMoveSystem.unitsHit` cites it. No behaviour change.

@@ -13,7 +13,8 @@ export type BossMoveLanding = {
   readonly facing: Vec2;
   /**
    * The living non-neutral units whose centres are within `radius` of the boss's body: its drawn
-   * outline, not its centre (`EntityStore.gapFromBody`, DEC-429), in id order.
+   * outline, not its centre (`EntityStore.gapFromBody`, DEC-429), in id order, inside or outside
+   * the boss's zone (DEC-482).
    */
   readonly unitsWithin: (radius: number) => readonly EntityId[];
   /** Hits `targetId` for `damage` from the boss's move, through the damage pipeline. */
