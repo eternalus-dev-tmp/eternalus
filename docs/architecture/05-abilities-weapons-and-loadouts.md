@@ -465,9 +465,10 @@ casterId, abilityId, slot }`; then it advances every live `CastInstance` (wind-u
    channel interruption when an `interruptedBy` status is present) and ticks every `EffectZone`
    (its `onTick` children) through the same effects. `AetherRegenSystem` runs right after it, so
    a cast pays before the tick's refill (ADR 0026 decision 6). While a cast is in progress (steps
-   still wait), its caster does not take off: `JumpSystem`, after `AbilitySystem`, reads the
-   caster's casts in progress, so a held jump key jumps on the tick the last step fires (DEC-465).
-   An ability whose result lasts (a placed wall) ends its cast when it places the object.
+   still wait, DEC-465) or a push still moves the caster (a dash or a knock-back, DEC-481), the
+   caster does not take off: `JumpSystem`, after `AbilitySystem`, reads both, so a held jump key
+   jumps on the first tick free of both. An ability whose result lasts (a placed wall) ends its
+   cast when it places the object.
 4. Effects mutate components and the pipeline; deaths resolve in `DeathSystem`; nothing here calls
    another system.
 
@@ -1381,9 +1382,8 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
     is in the air (a Legend attacks in the air but casts no ability there, DEC-420 (4); a passive is
     not a cast), but for a gadget (DEC-474) and a dash (DEC-466, `CastValidator.canCastInAir`; only
     `DashEffect` sets `isCasterMotion`, no teleport is built). `JumpSystem` lifts no Legend whose
-    cast still has steps to fire (`Abilities.castsInProgress`, DEC-465); after a dash's last step the
-    Legend still slides for the dash's time, and that slide does not hold the jump (card HC-Q170
-    asks the owner). `casting` means another cast of the same Legend waits this tick; a directional
+    cast still has steps to fire (`Abilities.castsInProgress`, DEC-465) or that forced motion still
+    moves (`Movement.isForced`: a dash's slide or a knock-back, DEC-481). `casting` means another cast of the same Legend waits this tick; a directional
     cast aimed at the caster is `no-target`. Due ticks are built (the delayed steps bullet below);
     `castTicks`, channels and `EffectZone`s are not. A dash's path and its hits are resolved when
     its step fires, and its `onEnd` steps run then at the path's end while the caster is still on

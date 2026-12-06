@@ -124,7 +124,7 @@ review comments under "Feedback". Answered decisions are recorded in
     Built in #123 (`CastValidator`). The note on the same card ("gadget" to "relic") is DEC-475,
     built in its own PR after #123.
 
-- [ ] **HC-Q170 — A jump during a dash (DEC-465, #123, 2026-12-06).** A dash (Blade Runner, the
+- [x] **HC-Q170 — A jump during a dash (DEC-465, #123, 2026-12-06).** A dash (Blade Runner, the
       Fury dash) moves the Legend for 0.3 s after it starts. Your DEC-465 note says no jump until
       the ability is complete. Built as A: the dash counts as complete when it starts to move the
       Legend, so a held jump key can start a jump during those 0.3 s, and the dash goes on in the
@@ -133,6 +133,8 @@ review comments under "Feedback". Answered decisions are recorded in
       `Abilities.castsInProgress`; a dash's cast ends when its step fires, and the move is
       `Movement.push` forced motion. B is one more check in `JumpSystem` (`Movement.isForced`).
       Keep A, or say B.
+  - **Answered 2026-12-06 by DEC-481** (Owner Calls page v127): "B: no jump until the dash stops
+    moving (recommended)". Built in #123 (`JumpSystem`); a knock-back also holds the jump.
 
 - [ ] **HC-B74 — Better than the design, not built, sign-off asked: one place removes a fallen
       wall** (#123 step D merge critic, 2026-11-30). No gameplay number or behaviour changes. When

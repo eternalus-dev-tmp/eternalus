@@ -12,8 +12,9 @@ import type { System, SystemContext } from './System.types';
  * countdown) or a status holds the entity in place (`cannot-move`, a stun), nothing takes off and
  * a jump in the air ends at once: the Legend drops straight down (DEC-420, HC-Q127 C). A slow
  * does not change a jump in the air. Nothing takes off while one of its casts is in progress
- * (`Abilities.castsInProgress`: steps still wait), so a held key jumps on the tick the cast's last
- * step fires (DEC-465). Runs after `AbilitySystem`, so this tick's casts count, and before
+ * (`Abilities.castsInProgress`: steps still wait, DEC-465) or while a push still moves it
+ * (`Movement.isForced`: a dash or a knock-back, DEC-481), so a held key jumps on the first tick
+ * free of both. Runs after `AbilitySystem`, so this tick's casts and pushes count, and before
  * `MovementSystem`, which moves an airborne entity by its takeoff velocity.
  *
  * A jump has no cooldown and no cost (DEC-420, HC-Q125 A); bots send no `jump` command, so only
@@ -41,7 +42,14 @@ export class JumpSystem implements System {
       jump.advance(this.arc);
       const movement = entity.findComponent(Movement);
       const isCasting = (entity.findComponent(Abilities)?.castsInProgress.length ?? 0) > 0;
-      if (jump.isAirborne || !jump.isHeld || movement === undefined || isCasting) {
+      // DEC-481: no takeoff while a push (a dash or a knock-back) still moves the entity.
+      if (
+        jump.isAirborne ||
+        !jump.isHeld ||
+        movement === undefined ||
+        isCasting ||
+        movement.isForced
+      ) {
         return;
       }
       jump.takeOff(movement.velocity);

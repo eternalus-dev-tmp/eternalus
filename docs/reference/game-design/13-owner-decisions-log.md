@@ -21,6 +21,17 @@ overridden by the product owner. Decisions arrive through `INBOX.md`; once imple
 recorded here (newest batch first) and the affected docs are updated or linked. Precedence:
 ADRs > this log > the reference docs > the source transcriptions.
 
+## Batch 2026-12-06 (Owner Calls v127: #123, a jump during a dash)
+
+The owner's answer of 2026-12-06 on the Owner Calls page v127 to card HC-Q170, pasted in chat to
+the session PR-REVIEW-COORDINATION-77 at about 21:46Z (verbatim file:
+`eternalus-agent-work/owner-answers-2026-12-06/answers-v127.md`). The card came from the DEC-465
+build in #123 (`feat/ability-framework`). Number given by the coordinator (same file).
+
+| ID      | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DEC-481 | **No jump starts while a dash or a knock-back still moves the Legend** (answers Owner Calls card HC-Q170; changes the DEC-465 reading for a dash). Verbatim: "B: no jump until the dash stops moving (recommended)". What was built: `JumpSystem` also refuses a takeoff while forced motion moves the Legend (`Movement.isForced`), cited `DEC-481`. A dash and a knock-back are the same forced motion, so a knock-back also holds the jump, as the card said. A held jump key jumps on the first tick after the push stops. The interim one-step knockback push (`Movement.pushBy`, the Greater Boss) is not forced motion and does not hold the jump. Tests: `JumpSystem.test.ts`, `scenarios/jump.test.ts`. |
+
 ## Batch 2026-12-06 (Owner Calls v125: #123, abilities in the air and jumps during a cast)
 
 The owner's answers of 2026-12-06 on the Owner Calls page v125 to cards HC-Q158, HC-Q159, HC-Q167

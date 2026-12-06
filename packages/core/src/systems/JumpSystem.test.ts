@@ -138,6 +138,23 @@ describe('JumpSystem', () => {
     expect(jump.isAirborne).toBe(true);
   });
 
+  it('lifts nothing while a push (a dash or a knock-back) moves it, and lifts once it stops (DEC-481)', () => {
+    const { context, dummy, jump } = setUp();
+    const movement = dummy.getComponent(Movement);
+    movement.push({ x: 2, y: 0 }, 2);
+    const system = new JumpSystem(ARC);
+    jump.hold(true);
+
+    system.update(context);
+    movement.takeForcedStep();
+    system.update(context);
+    expect(jump.isAirborne).toBe(false);
+
+    movement.takeForcedStep(); // the push's last share: it stops
+    system.update(context);
+    expect(jump.isAirborne).toBe(true);
+  });
+
   it.each<
     readonly [string, (setup: { context: SystemContext; dummy: Entity }, isOn: boolean) => void]
   >([

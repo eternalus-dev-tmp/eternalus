@@ -66,6 +66,43 @@ describe('a Legend in the air (DEC-420 (4): attacks, dashes and gadgets yes, oth
     expect(play(true)).not.toBe(play(false));
   });
 
+  it('jumps only once Blade Runner stops moving the Legend (DEC-481)', () => {
+    const { sim, ids, cast, run, entity, at } = abilityMatch([
+      { kind: 'warrior', team: 'light', at: { x: 50, y: 50 } },
+    ]);
+    const id = ids[0] ?? '';
+    cast(id, 'ability-1', { x: 60, y: 50 });
+    sim.enqueueCommand({ type: 'jump', actorId: id, isHeld: true });
+
+    run(9); // the 0.3 s dash: 9 ticks, the key held all the time
+    const end = at(id);
+    const heightAtEnd = entity(id)?.elevation?.height;
+    run(2); // the takeoff, then a tick in the air
+
+    expect(end.x).toBeCloseTo(58, 5);
+    expect(heightAtEnd).toBe(0);
+    expect(entity(id)?.elevation?.height).toBeGreaterThan(0);
+  });
+
+  it('jumps only once a knock-back stops moving the Legend (DEC-481)', () => {
+    const { sim, ids, cast, run, entity, at } = abilityMatch([
+      { kind: 'magus', team: 'light', at: { x: 50, y: 50 } },
+      { kind: 'warrior', team: 'dark', at: { x: 52, y: 50 } },
+    ]);
+    const [magus, warrior] = [ids[0] ?? '', ids[1] ?? ''];
+    cast(magus, 'ability-1', { x: 50, y: 50 }); // Shockwave: a knock-back, no stun
+    sim.enqueueCommand({ type: 'jump', actorId: warrior, isHeld: true });
+
+    run(8); // the knock-back's 0.25 s travel: 8 ticks, the key held all the time
+    const end = at(warrior);
+    const heightAtEnd = entity(warrior)?.elevation?.height;
+    run(2); // the takeoff, then a tick in the air
+
+    expect(end.x).toBeCloseTo(54.5, 5); // 2.5 m: a Warrior has the knock-back's base mass
+    expect(heightAtEnd).toBe(0);
+    expect(entity(warrior)?.elevation?.height).toBeGreaterThan(0);
+  });
+
   it('still lands a basic attack in the air', () => {
     const { sim, ids, run, entity, lost } = abilityMatch(SPAWNS);
     const [light, dark] = ids;

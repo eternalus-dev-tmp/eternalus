@@ -615,7 +615,8 @@ not block units yet (above), so a jump passes through units as a walk does. A st
 ends a jump in the air at once; a slow does not change it (DEC-420). A dash cast in the air
 (DEC-466) is forced motion: it moves the Legend on top of its takeoff velocity, the Legend stays in
 the air, and the takeoff velocity does not change. No jump starts while one of the Legend's casts
-is in progress (DEC-465, 05 §7). The snapshot group is
+is in progress (DEC-465, 05 §7) or while forced motion (a dash or a knock-back) moves it (DEC-481);
+the one-step knockback push above does not hold a jump. The snapshot group is
 `elevation: { height }`, named for what the view draws (DEC-420).
 
 ## Related
