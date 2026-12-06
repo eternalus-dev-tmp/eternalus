@@ -13,7 +13,7 @@ export type {
   InputIntent,
 } from './commands/Command.types';
 export { ConfigValidationError } from './config/ConfigValidationError';
-export { createDefaultGameConfig } from './config/defaultGameConfig';
+export { createDefaultGameConfig, GEM_ERUPTION_ENTRY_ID } from './config/defaultGameConfig';
 export type {
   DeepPartial,
   GameConfig,
@@ -41,6 +41,7 @@ export type {
   LegendSpecDefinition,
   RoleRatings,
 } from './content/legends/specs/legendSpecs.types';
+export type { ControllerId } from './content/ai/ai.types';
 export { DUEL_RULES } from './content/duel/duelRules';
 export { loadDisplayContent } from './content/loadDisplayContent';
 export type { DisplayContent } from './content/loadDisplayContent';
@@ -58,6 +59,7 @@ export type {
   MinimapColourRole,
   MinimapGlyph,
   MinimapGlyphShape,
+  BiomeKind,
 } from './content/maps/maps.types';
 export type { VerdictLines } from './content/narrative/verdictLines.types';
 export type { BotRole, BotRosterDefinition, EnemyRoverRule } from './content/teams/botRoster.types';
@@ -98,6 +100,8 @@ export type { LegendStats, TeamStats } from './state/ScoringState.types';
 export type {
   CaptureSnapshot,
   EntitySnapshot,
+  FeatureKeyedGroup,
+  GemSnapshot,
   MatchSnapshot,
   Snapshot,
 } from './state/Snapshot.types';
@@ -133,4 +137,5 @@ export type { MatchNavigation } from './map/MatchPathfinderFactory.types';
 export type { MapObject, MapObjectKind, MapObjectSnapshot } from './content/maps/mapObjects.types';
 export { findBuildingAt } from './map/findBuildingAt';
 export { findMapObjectAt } from './map/findMapObjectAt';
+export { findGemAt } from './state/findGemAt';
 export { findUnitAt } from './state/findUnitAt';

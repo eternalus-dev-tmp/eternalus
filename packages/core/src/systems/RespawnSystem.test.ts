@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Aether } from '../components/Aether';
 import { Combat } from '../components/Combat';
+import { LastEnemyHit } from '../components/LastEnemyHit';
 import { Movement } from '../components/Movement';
 import { StatusEffects } from '../components/StatusEffects';
 import { loadStatusEffects } from '../content/status-effects/loadStatusEffects';
@@ -20,7 +21,7 @@ import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
 import { EntityFactory } from '../entities/EntityFactory';
 import { Legend } from '../entities/Legend';
 import { Unit } from '../entities/Unit';
-import { WorldMap } from '../map/WorldMap';
+import { MatchGrid } from '../map/MatchGrid';
 import { TWO_LANE_MAP } from '../state/__fixtures__/twoLaneMap';
 import { GameState } from '../state/GameState';
 import { MatchWorld } from '../state/MatchWorld';
@@ -41,10 +42,7 @@ const BOT = {
 
 const setUp = (isWithMap = true) => {
   const world = isWithMap
-    ? new MatchWorld(
-        TWO_LANE_MAP,
-        WorldMap.fromDefinition(TWO_LANE_MAP, 2, () => false),
-      )
+    ? new MatchWorld(MatchGrid.build(TWO_LANE_MAP, [], { cellSize: 2, features: {} }))
     : null;
   const state = new GameState(CONFIG, 1, world);
   const weapons = loadWeapons(CONFIG.tickRate);
@@ -289,6 +287,18 @@ describe('RespawnSystem', () => {
     expect(legend.getComponent(Movement).velocity).toEqual({ x: 0, y: 0 });
     expect(legend.getComponent(Combat).targetId).toBeNull();
     expect(legend.getComponent(Progression)).toMatchObject({ xp: 250, level: 3 });
+  });
+
+  it("forgets the last enemy hit of the Legend's earlier life, so that hit earns no gem kill (DEC-346)", () => {
+    const match = setUp();
+    const legend = addLegend(match);
+    legend.addComponent(new LastEnemyHit('entity-99', match.state.tick));
+    kill(match, legend.id);
+
+    for (let tick = 0; tick <= DELAY; tick += 1) match.step();
+
+    expect(match.state.entities.has(legend.id)).toBe(true);
+    expect(legend.findComponent(LastEnemyHit)).toBeUndefined();
   });
 
   it('brings a Legend back even when its team filled the unit cap meanwhile', () => {

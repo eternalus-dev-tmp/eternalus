@@ -37,6 +37,11 @@ export class MatchCamera implements Projection {
     this.explorer = new MapExplorer(map);
   }
 
+  /** Whether the player camera, rather than a free or panned view, is active. */
+  public get isPlayerFollowing(): boolean {
+    return this.isFollowing && !this.isExploring;
+  }
+
   /** The drawing area's width in device pixels (0 before the first resize). */
   public get screenWidth(): number {
     return this.drawWidth;
@@ -76,6 +81,17 @@ export class MatchCamera implements Projection {
     if (this.isFollowing && target !== null) {
       this.camera.track(target, CAMERA_SMOOTHING);
     }
+  }
+
+  /**
+   * Eases the camera towards `target` for a cut-scene (`CathedralCutscene`), at `smoothing` per
+   * frame. The free view closes and following stays on, so the camera eases back to the player
+   * once the cut-scene ends.
+   */
+  public focusOn(target: WorldPoint, smoothing: number): void {
+    this.isExploring = false;
+    this.isFollowing = true;
+    this.camera.track(target, smoothing);
   }
 
   /** The player is moving: the camera follows again, even after a key held since before a click. */

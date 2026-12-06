@@ -4,7 +4,7 @@ description: The owning design for lane hordes, tower guards, camp mobs, checkpo
 audience: [humans, agents]
 status: draft
 owner: SamarjitBhogal
-last-reviewed: 2026-11-23
+last-reviewed: 2026-11-27
 tags: [architecture, minions, hordes, guards, camps, spawning, ai, core]
 paths:
   [
@@ -104,7 +104,11 @@ spawn's own controller and starting memory (`Placement.controller`, holding the 
 11 §10).
 Pull request M5a adds the MVP minion modifiers (MS-16): `MinionStrengthStep` in the damage steps
 (strength by distance, floored at base stats per DISC-24, its base-stat point moving toward the
-enemy for each lane tower the enemy has lost there) and `EnragedSystem`, its own system right after
+enemy for each lane tower the enemy has lost there; lane progress is the path cost on the lane's
+flow field, gate to gate as the polyline measured it (DEC-280), read only through the injected
+`LaneProgressOf` port; the lane polyline is a second implementation of the port
+(`LaneRoutes.progress`), and `DefaultSystemPipeline.laneProgressOf` composes "field, else
+polyline" for points off the corridor, DEC-384) and `EnragedSystem`, its own system right after
 `SpawnSystem` (one `enraged` stack per lost SpawnerTower or BuffTower on the lane; the losses are
 kept per team and lane in `TeamState.towersLostByLane`, which the strength step reads too). The
 damage pipeline (`combat/DamagePipeline`) is built. Pull request `feat/minion-structures` adds the
@@ -124,7 +128,9 @@ shipped at 0, so off); Tower Guardians wait for ranged attacks and the owner's n
 (`INBOX.md`). Owner rules for minion XP: each veteran level adds to damage, it does not compound
 (DEC-164); tower guards level up and get the rally aura like horde minions, and a kill of a lane
 minion, a tower guard or a camp mob counts toward the killer's level; camp mobs never level and
-get no aura (DEC-165). Pull request M6 adds the forest camps: a `Camp`
+get no aura (DEC-165, changed by DEC-260: forest-camp mobs level, and by DEC-402: the corner boss
+levels). Pull request M6 adds the
+forest camps: a `Camp`
 structure per camp feature, the camp groups in `content/structures/guardPlans.ts` (a `group` plan
 activated when the countdown ends), camp mobs held by `GuardController`, and `camp-cleared`
 emitted by `SpawnSystem`'s `GuardRoster`; `GuardWithinLeashInvariant` covers camp mobs, since it
@@ -132,8 +138,12 @@ checks every post. Pull request M6b adds the checkpoint defenders: `CHECKPOINT_D
 `content/structures/guardPlans.ts` (checkpoint 1 and 2; checkpoint 3's massive mob is
 MVP-if-time), on the light, medium and heavy assist mobs (DEC-260), laid out by
 `GuardRoster.defend` on `checkpoint-reached`; a lost point's living defenders stay (DEC-261).
-The owner's 2026-11-20 rule that neutral defenders and forest-camp mobs level (DEC-260) is not
-built yet. Pull request M10 adds the zone level-up (07 §7, DEC-258): `ZoneLevelUpSystem` and
+Pull request M6c makes a guard a leveller when its plan's `canLevel` says so (tower guards,
+DEC-165; forest-camp mobs and checkpoint defenders, DEC-260; the capture point boss group,
+DEC-350; not the corner boss, which levels since DEC-402), adds the defender limit per capture
+point and the cancelling of a
+lost owner's waiting defenders (DEC-350), and announces `checkpoint-cleared` for its XP (07 §7).
+Pull request M10 adds the zone level-up (07 §7, DEC-258): `ZoneLevelUpSystem` and
 `minion-levels-granted`, applied with kill levels (`minion-level-earned`) by `MinionLevelSystem`
 (DEC-353), after `DeathSystem`, so the aura (`VeterancySystem`) reads a new level from its next
 cadence on, at most `aura.everyTicks` later; `Veterancy` keeps the levels kills earned
@@ -143,13 +153,20 @@ apart from the levels a zone granted. The minion-stack follow-ups (`fix/minion-s
 `StuckSystem` with its `ChaseWatch` component (§5.2, DEC-193). A unit that chases a lane tower,
 the Stronghold or a gate aims at its `Footprint` (07 §13), so minions that target a tower now
 reach its fort wall and hit it (DEC-185), and reach to a gate is measured to its polygon (DEC-217
-(17)). The nav grid still blocks a tower's whole court: hordes never path
-through a court, and an A\* way to a unit inside one ends on the open ground nearest it (DEC-185
-(A)). Pull request A1 (`feat/zone-guard-homes`) lets a zone be a guard home (§7.1) and adds the
-`never` respawn (`systems/NeverGuardRespawn.ts`, a third respawn rule) and an activation
-`delaySeconds` after the countdown. Pull request A2 (`feat/capture-point-boss`) gives each outer
-capture point its mini-boss as a zone guard plan, and `feat/capture-point-boss-guards` adds its
-support mobs to that plan.
+(17)). A standing tower's court is court ground in the nav grid (06 §6): routable, so a lane's flow
+field runs through it from the fort's west doorway to its east one and hordes march through the
+court round the keep (DEC-315, amending DEC-185 (A)), and an A\* route to a unit inside a court
+goes in by a doorway. A marching horde member in a court follows its field; any other mob in a
+court that does not chase a target inside the same fort leaves by the nearest doorway (DEC-217
+(15), 10 §9). At the default world a tower's radius, and so its guard ring and where a horde
+gathers before it, follows its fort's side (`LANE_TOWER_FOOTPRINT_RADIUS`, DEC-315; a larger
+world stretches the fort, not the radius). A fallen
+tower's court opens; every wall except the one that took the killing hit stands until it is
+destroyed (DEC-217 (12), 07 §13). Pull request A1 (`feat/zone-guard-homes`) lets a zone be a
+guard home (§7.1) and adds the `never` respawn (`systems/NeverGuardRespawn.ts`, a third respawn
+rule) and an activation `delaySeconds` after the countdown. Pull request A2
+(`feat/capture-point-boss`) gives each outer capture point its mini-boss as a zone guard plan,
+and `feat/capture-point-boss-guards` adds its support mobs to that plan.
 Interim, against "the minion system never controls a boss" above: until Phase 3 sprint 3.6 builds
 `MiniBoss` and `BossController` (11 §4.6, 04), the boss is a `heavy-mob` (`capture-point-boss`)
 held by `GuardController`, with one melee hit and no moves, roaming or damage-dealer bias, and its
@@ -270,7 +287,7 @@ mob ever exists without its horde (MS-25).
 `EnragedSystem` (MS-16) → `OutOfCombatHealingSystem` (DEC-188) → `RespawnSystem` (FR-051,
 DEC-295: in every match, after the Duel round, so a fallen Duel Legend is never queued) →
 `DeathSystem` →
-`CaptureSystem` (07 §7) → `ZoneLevelUpSystem` (07 §7, DEC-258) → `MinionLevelSystem` (every minion level change, DEC-353) → `MatchDirectorSystem` (12 §1) → `InvariantSystem` → `SnapshotSystem`.
+`CaptureSystem` (07 §7) → `CathedralGemSystem` (07 §1) → `ZoneLevelUpSystem` (07 §7, DEC-258) → `MinionLevelSystem` (every minion level change, DEC-353) → `MatchDirectorSystem` (12 §1) → `InvariantSystem` → `SnapshotSystem`.
 A horde spawned on tick N has its members and record when the invariants and the snapshot of tick
 N run, and its first decisions in tick N+1.
 
@@ -457,12 +474,15 @@ called by `PathingSystem` (10 §9). `PathingSystem` reads the mob's `Combat.targ
   held chase does not hold for ever: `StuckSystem`, just before `PathingSystem`, finds a chaser
   that has come no closer to its target for a while and gives it the next A\* waypoint round,
   which `PathingSystem` steers it to (DEC-193, DEC-217 (14); the numbers, with the cap on A\*
-  plans a tick, are `STUCK_DETECTION` in `content/ai/stuckDetection.ts`). A chase of a target
+  plans a tick, are `STUCK_DETECTION` in `content/ai/stuckDetection.ts`). A detour planned
+  before the map changed (a wall opened or closed since: `PathQuery.version`, 06 §6) is planned
+  again at once (owner, DEC-392). A chase of a target
   with an outline (a map object, or a structure with a `Footprint`: a lane tower's fort, the
   Stronghold's palace, a gate, 07 §13) aims at the nearest point of its outline, the point attack
   reach is measured to (`EntityStore.aimPointOf`); a mob that stands inside the outline is in reach
   already, so it holds there, as every chase stops at reach (DEC-234); it faces the building's
-  centre (DEC-220 (1)). The blocked
+  centre (DEC-220 (1)). A unit with a body shape (a big boss) reaches from its drawn body, so its
+  chase holds once the target is in that reach (DEC-421). The blocked
   ground under the target (a fort's cells, under the structure or under a unit inside its court,
   or a map object's cells)
   never holds or turns a chase: the mob closes in until collision stops it at a wall, in reach
@@ -622,8 +642,12 @@ without a new controller. Only the home changes, and it is data on the spawning 
   respawns: a checkpoint is reached once per side per owner (07 §7). When the point changes
   owner, its living defenders stay: they fight the new owner's units inside the zone and count as
   presence for their own side, so the new owner must kill them to keep the point (DEC-261). A
-  defender post the unit cap blocks waits, as any post does (§3.4), so a delayed defender may
-  appear after the point has changed owner (`INBOX.md` "Minion M6b follow-ups" (6)).
+  defender post the unit cap blocks waits, as any post does (§3.4), until the point changes
+  owner: then the old owner's waiting defenders are cancelled. A point holds at most
+  `CHECKPOINT_DEFENDER_LIMIT` defenders, living or waiting; a reached set that does not fit adds
+  only the defenders that fit, in table order (DEC-350). Each reach's defenders are one set
+  (`GuardSlot.defenceId`); `CheckpointGuardRespawn` announces `checkpoint-cleared` when a set's
+  last defender is lost (07 §7).
 - **Zone homes.** A guard plan keyed by a zone's definition id makes the zone a home, like a
   structure's. A zone has no collider edge, so its home radius is 0: posts and the leash are
   measured from its anchor. A zone has no `Health`, so it always stands. Zones exist before the

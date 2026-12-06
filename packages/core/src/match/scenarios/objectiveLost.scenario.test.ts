@@ -4,6 +4,7 @@ import { Health } from '../../components/Health';
 import { WinObjective } from '../../components/WinObjective';
 import { createDefaultGameConfig } from '../../config/defaultGameConfig';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from '../../config/matchPhases';
+import { RUINED_FORT_WALL_DEFINITION } from '../../content/maps/mapObjectDefinitions';
 import { loadDefaultContent } from '../../content/loadDefaultContent';
 import { loadScoring } from '../../content/match/loadScoring';
 import { loadLevelCurves } from '../../content/progression/loadLevelCurves';
@@ -22,6 +23,9 @@ import { MatchTimeline } from '../MatchTimeline';
 
 /** A 0 s countdown: step 0 is held, so the first attack lands on step 1. */
 const CONFIG = createDefaultGameConfig({ match: { countdownSeconds: 0 } });
+
+/** The match's assist window, as `Simulation` passes it (DEC-346). */
+const ASSIST_WINDOW_TICKS = loadScoring(CONFIG.tickRate).assistWindowTicks;
 const UNITS = loadDefaultContent(CONFIG.tickRate);
 const CURVES = loadLevelCurves();
 /** Far past the one hit the objective has left. */
@@ -45,6 +49,7 @@ const playOut = (prepare: (state: GameState) => void = () => undefined) => {
     scoring: loadScoring(CONFIG.tickRate),
   });
   const pipeline = new DefaultSystemPipeline({
+    assistWindowTicks: ASSIST_WINDOW_TICKS,
     invariants: new DefaultInvariantRunner({
       debug: TEST_DEBUG_CONFIG,
       logger,
@@ -55,6 +60,7 @@ const playOut = (prepare: (state: GameState) => void = () => undefined) => {
     state,
     progression: { units: UNITS, curves: CURVES, xpSources: XP_SOURCES },
     director,
+    ruinWall: RUINED_FORT_WALL_DEFINITION,
   });
   director.start(state);
   const factory = new EntityFactory(

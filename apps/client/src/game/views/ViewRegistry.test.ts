@@ -14,10 +14,13 @@ const entity = (kind: string, family: string): EntitySnapshot => ({
   team: null,
   transform: null,
   health: null,
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
+  aura: null,
+  gem: null,
 });
 
 describe('ViewRegistry', () => {
