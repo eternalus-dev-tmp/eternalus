@@ -25,8 +25,8 @@ import type { Controller, Decision, DecisionInput } from './Controller.types';
  * whenever it is within reach of the boss's drawn body (DEC-421, DEC-429); once no unit is left in
  * the zone, it sends `stop` to drop that target. Every distance to a target counts from that
  * body, not the centre (`EntityStore.gapFromBody`, DEC-429). The zone is its guard post's circle
- * (home edge plus leash). Stateless: its FSM, timers, cooldowns, roam point and attack target live
- * in the brain's memory.
+ * (home edge plus leash). Stateless: its FSM, timers, cooldowns and roam point live in the brain's
+ * memory; it reads its attack target from state (`EntityStore.attackTargetOf`).
  */
 export class BossController implements Controller {
   public readonly id = 'boss';

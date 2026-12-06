@@ -154,14 +154,17 @@ describe('the Greater Boss spawns at the gem eruption (scenario, 12 §3)', () =>
       step();
       pullTicks += 1;
     }
-    // Then the Legend backs out of the zone and stays out for a minute. The boss does not follow it
-    // out. With no leash it would: it creeps out between its beams and leaves the zone in about 50 s.
+    // Then the Legend backs out of the zone and stays out for 90 s. The boss does not follow it
+    // out. With no leash it would: it creeps out between its beams and leaves the zone in about
+    // 50 s. That time depends on TUNE numbers (boss speed, beam cooldown, telegraph): after a
+    // retune, run the no-leash break again.
     simulation.enqueueCommand({ type: 'move', actorId: warriorId, direction: { x: -1, y: 0 } });
-    for (let tick = 0; tick < 60 * config.tickRate; tick += 1) {
+    for (let tick = 0; tick < 90 * config.tickRate; tick += 1) {
       step();
     }
 
-    // The boss came out to the Legend; the Legend got out of the zone; the boss's body never left it.
+    // The boss came out to the Legend; the Legend got out of the zone; the boss's footprint
+    // never left it.
     expect(pullTicks).toBeLessThan(capTicks);
     expect(positionOf(simulation, warriorId)?.x).toBeLessThan(feature.position.x - 2 * zone);
     expect(farthest + BOSS.footprintRadius).toBeLessThanOrEqual(zone);

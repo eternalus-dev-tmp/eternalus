@@ -130,6 +130,8 @@ describe('BossMoveSystem', () => {
 
   it('slams from the whole drawn body, not the centre: a unit 3 m past its edge is hit (DEC-429)', () => {
     const { state, boss, add, land } = setUp();
+    // A zone of radius 4: the unit near the edge stands outside it and is still hit (DEC-482).
+    postInZoneOfRadius4(state, boss.id);
     // Below the bottom edge, 11 m from the centre: far outside the slam's radius of the centre.
     const nearEdge = add('warrior', 'warrior', 'light', 0, BOTTOM + 3);
     const pastReach = add('warrior', 'warrior', 'light', 0, BOTTOM + SLAM.radius + 0.1);
