@@ -18,7 +18,13 @@ Post-presentation · chore/ci-windows-timeout-45 · sholtzman + Claude Code (WOR
   the Windows job was cancelled at 25 minutes in "Tests with coverage thresholds", so no PR could
   merge into the branch. The owner made the `ci.yml` edit himself, because agents may not edit
   `.github/workflows/**`. The decisions log has the DEC-459 row and a note at the end of DEC-254.
-- Checks run: see the PR body (`npm run check`, critic, ponytail). The CI result on both OSes is
-  in the PR.
-- Next step: merge this PR into `phase/post-presentation`; then each open PR (#123, #150) merges
-  the new base for a new CI run.
+  No ADR: the owner calls the change a repair under DEC-352 (card COORD-9, "A: no ADR (a repair,
+  as for DEC-254)").
+- Checks run: `npm run check` → `EXIT=0` (`Tests 2345 passed (2345)`, `Tests 33 passed (33)`,
+  `Tests 2450 passed (2450)`, `Tests 165 passed (165)`, `Documentation check passed.`). After the
+  last docs edits: `npx prettier --check` → `All matched files use Prettier code style!` and
+  `npm run docs:check` → `Documentation check passed.` Critic: approve. The CI result on both OSes
+  is in the PR.
+- Next step: the owner merges this PR into `phase/post-presentation` when CI is green on both OSes
+  (PR-REVIEW-COORDINATION gives him the line). Then #123 and #150 merge the new base for a new CI
+  run, after their move to this base (COORD-8 unstack; owners: their PR sessions).
