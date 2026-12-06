@@ -76,6 +76,11 @@ export interface AbilityEffect<S extends EffectStep = EffectStep> {
   /** The registry key, e.g. `knockback`. */
   readonly kind: S['kind'];
   /**
+   * Whether the step moves its caster (a dash, later a teleport); absent means it does not. An
+   * ability with such a step among its own steps may be cast in the air (`CastValidator`, DEC-466).
+   */
+  readonly isCasterMotion?: boolean;
+  /**
    * What is wrong with the step's own fields, or nothing (05 §3 `validate`; "a typo fails at
    * boot"). The registry checks the step's shape and nested steps with their own strategies and
    * runs this for every ability in `resolveAll`, at boot.

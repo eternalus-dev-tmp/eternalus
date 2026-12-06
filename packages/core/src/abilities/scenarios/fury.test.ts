@@ -280,6 +280,30 @@ describe('Fury (scenario)', () => {
     expect(log.at(-1)).toMatch(new RegExp(`rejected ${vanguard} empty-slot$`));
   });
 
+  it('dashes from the air too: the wind-up ends the jump at once, then the dash runs (DEC-466)', () => {
+    const { vanguard, sim, cast, run, at, entity, log, startFury } = match();
+    startFury();
+    sim.enqueueCommand({ type: 'jump', actorId: vanguard, isHeld: true });
+    run(2);
+    const heightBefore = entity(vanguard)?.elevation?.height ?? 0;
+    const facing = entity(vanguard)?.transform?.facing ?? { x: Number.NaN, y: Number.NaN };
+    const from = at(vanguard);
+
+    sim.enqueueCommand({ type: 'jump', actorId: vanguard, isHeld: false });
+    cast(vanguard, 'granted', SELF);
+    run(1); // the press, in the air
+    const heightAtPress = entity(vanguard)?.elevation?.height;
+    run(17); // the 0.3 s wind-up, then the 0.3 s dash
+
+    expect(heightBefore).toBeGreaterThan(0);
+    expect(heightAtPress).toBe(0); // the wind-up holds the Legend in place: the jump ends (HC-Q133)
+    expect(at(vanguard).x - from.x).toBeCloseTo(3 * facing.x, 5);
+    expect(at(vanguard).y - from.y).toBeCloseTo(3 * facing.y, 5);
+    expect(
+      log.filter((line) => line.includes('fury-dash') || line.includes(`rejected ${vanguard}`)),
+    ).toEqual([expect.stringMatching(new RegExp(`cast ${vanguard} fury-dash$`))]);
+  });
+
   it('holds every invariant for a dash in Fury’s last tick, which empties the slot it cast from', () => {
     const { vanguard, cast, run, log, startFury } = match();
 

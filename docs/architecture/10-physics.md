@@ -4,7 +4,7 @@ description: 2D top-down kinematics, momentum and knockback, carry weight, colli
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-06
 tags: [architecture, physics, collision, movement, determinism]
 paths:
   [
@@ -612,7 +612,10 @@ in §1's `Transform.height`. The height is only drawn: no physics reads it, and 
 against walls and footprints, so a jump crosses nothing that a walk cannot. A knockback (the
 interim push above) moves a Legend in the air once; the Legend keeps its takeoff velocity. Units do
 not block units yet (above), so a jump passes through units as a walk does. A stun (`cannot-move`)
-ends a jump in the air at once; a slow does not change it (DEC-420). The snapshot group is
+ends a jump in the air at once; a slow does not change it (DEC-420). A dash cast in the air
+(DEC-466) is forced motion: it moves the Legend on top of its takeoff velocity, the Legend stays in
+the air, and the takeoff velocity does not change. No jump starts while one of the Legend's casts
+is in progress (DEC-465, 05 §7). The snapshot group is
 `elevation: { height }`, named for what the view draws (DEC-420).
 
 ## Related

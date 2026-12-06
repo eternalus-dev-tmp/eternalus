@@ -14,10 +14,12 @@ import { mustBePositive } from '../specChecks';
  * walls and world bounds stop the motion itself as they stop walking. The whole cast resolves at
  * cast too: `onPath` runs once on the path's sweep, so each unit on it is hit once, and `onEnd`
  * runs at the path's end point, while the caster is still on the way (it arrives `durationTicks`
- * later).
+ * later). It moves its caster, so its ability may be cast in the air (DEC-466).
  */
 export class DashEffect implements AbilityEffect<DashSpec> {
   public readonly kind = 'dash';
+
+  public readonly isCasterMotion = true;
 
   /** A dash needs a positive distance and at least one tick; the registry checks its steps. */
   public validate(spec: DashSpec): readonly string[] {

@@ -85,7 +85,7 @@ review comments under "Feedback". Answered decisions are recorded in
     `DefaultSystemPipeline.laneProgressOf` composes "field, else polyline", the port is required
     (`DamagePipeline` has no default steps), and the wiring test injects fake sources.
 
-- [ ] **HC-Q158 — An ability started on the ground, then a jump (DEC-420 (4), #123 step D,
+- [x] **HC-Q158 — An ability started on the ground, then a jump (DEC-420 (4), #123 step D,
       2026-11-30).** You said a Legend attacks in the air but casts no ability in the air. #123
       builds it: a cast in the air is refused with "Cannot cast". Some abilities have parts that
       come a moment after the press. Built as A: the ability was cast on the ground, so its later
@@ -94,8 +94,13 @@ review comments under "Feedback". Answered decisions are recorded in
       wind-up stops a jump from starting. So the answer matters only for later abilities.
       Delayed steps (`delayTicks`) run through `AbilitySystem.advance` and `fireDue`, which do not
       ask `CastValidator.blockedBy` again. Keep A, or say B.
+  - **Answered 2026-12-06 by DEC-465** (Owner Calls page v125, a note): "While using an ability,
+    the player cannot jump until the ability is complete. This should not apply to abilities that
+    result in long-term changes such as a sentinel placing their wall". Built in #123: no jump
+    starts while a cast of the Legend still has steps to fire (`JumpSystem`). A placed object
+    ends its cast, so it never holds the jump.
 
-- [ ] **HC-Q159 — The Fury dash in the air (DEC-420 (4), #123 step D, 2026-11-30).** The Fury
+- [x] **HC-Q159 — The Fury dash in the air (DEC-420 (4), #123 step D, 2026-11-30).** The Fury
       dash is an ability that the Fury status gives (key Q, DEC-420 (7)). Built as A: in the air,
       pressing Q does nothing, and no message shows (the Fury dash has no slot on the HUD bar).
       B: pressing Q in the air ends the jump at once (the dash's wind-up holds the Legend in
@@ -103,14 +108,31 @@ review comments under "Feedback". Answered decisions are recorded in
       granted slot goes through `CastValidator` like every slot; B needs one exception for that
       slot. Keep A, or say B. (Corrected 2026-11-30, Owner Calls v119: the first text said a
       "Cannot cast" message shows. It does not.)
+  - **Answered 2026-12-06 by DEC-466** (Owner Calls page v125, a note): "fury dash can be
+    activated while in the air. any teleport or dash abilities can also be done while jumping."
+    Built in #123: an ability with a dash step may be cast in the air (`CastValidator`), so B
+    happens for the Fury dash, and Blade Runner dashes in the air and stays in the air.
 
-- [ ] **HC-Q167 — Gadgets in the air (DEC-420 (4), #123 step D critic, 2026-11-30).** You said a
+- [x] **HC-Q167 — Gadgets in the air (DEC-420 (4), #123 step D critic, 2026-11-30).** You said a
       Legend attacks in the air but casts no ability in the air. #123 also refuses gadgets in the
       air. Today the only gadget is the Zealot's Weapon Swap (key Z). Built as A: in the air, the
       Zealot cannot swap weapons, and the gadget slot shows "Cannot cast". B: gadgets work in the
       air, as the basic attack does; abilities stay refused. Gadgets go through
       `CastValidator.blockedBy` like every slot; B needs one exception for the gadget slots. Keep
       A, or say B.
+  - **Answered 2026-12-06 by DEC-474** (Owner Calls page v125): "B: gadgets work in the air".
+    Built in #123 (`CastValidator`). The note on the same card ("gadget" to "relic") is DEC-475,
+    built in its own PR after #123.
+
+- [ ] **HC-Q170 — A jump during a dash (DEC-465, #123, 2026-12-06).** A dash (Blade Runner, the
+      Fury dash) moves the Legend for 0.3 s after it starts. Your DEC-465 note says no jump until
+      the ability is complete. Built as A: the dash counts as complete when it starts to move the
+      Legend, so a held jump key can start a jump during those 0.3 s, and the dash goes on in the
+      air. B (recommended): no jump until the dash stops moving the Legend; the same rule also
+      holds the jump while an enemy's knock-back moves the Legend. `JumpSystem` reads
+      `Abilities.castsInProgress`; a dash's cast ends when its step fires, and the move is
+      `Movement.push` forced motion. B is one more check in `JumpSystem` (`Movement.isForced`).
+      Keep A, or say B.
 
 - [ ] **HC-B74 — Better than the design, not built, sign-off asked: one place removes a fallen
       wall** (#123 step D merge critic, 2026-11-30). No gameplay number or behaviour changes. When
@@ -139,7 +161,7 @@ review comments under "Feedback". Answered decisions are recorded in
       the Duel omits (DEC-348). Today the result is the same. Approve (built in its own PR after
       #123) or drop.
 
-- [ ] **HC-B78 — Better than the design, built, sign-off asked: one rule for a piece of a lane
+- [x] **HC-B78 — Better than the design, built, sign-off asked: one rule for a piece of a lane
       tower's fort** (#123 step D merge critic, 2026-11-30, built in `a62ea8d2`). After the merge,
       a Legend in the Stronghold's outer court got the inside-building bonus (DEC-324) on the
       palace walls; DEC-324 (3) gives it only from inside the palace. Cause: the Stronghold's outer
@@ -150,6 +172,8 @@ review comments under "Feedback". Answered decisions are recorded in
       building with parts cannot cause the same bug. Test: `InteriorAttackStep.test.ts` (outer
       court 100, palace floor 125). Sign off as built, or say "check in each place" (same result
       today).
+  - **Answered 2026-12-06 by DEC-467** (Owner Calls page v125): "A: sign off as built". Nothing
+    more to build.
 
 - [ ] **HC-B79 — Better than the design, not built, sign-off asked: a unit leaves a closed
       pocket on the side of its target** (#123 step D critic, 2026-11-30). DEC-436 lets a stuck

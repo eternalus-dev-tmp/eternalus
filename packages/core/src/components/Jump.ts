@@ -9,7 +9,8 @@ import type { MutableVec2 } from '../utils/vec2.types';
  * `MovementSystem` moves the Legend by `velocity`, the velocity it had at takeoff (momentum). The
  * height is only drawn: collision does not change in the air, and no combat code reads it, so a
  * Legend attacks in the air as on the ground (DEC-420, HC-Q126 C), but `CastValidator` refuses a
- * cast in the air (DEC-420 (4)).
+ * cast in the air (DEC-420 (4)) other than a gadget or a dash (DEC-474, DEC-466). `JumpSystem`
+ * lifts no Legend while one of its casts is in progress (DEC-465).
  *
  * @remarks The velocity is copied in place, so a jump allocates nothing.
  */

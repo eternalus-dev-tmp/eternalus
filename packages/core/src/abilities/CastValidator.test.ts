@@ -132,6 +132,22 @@ describe('CastValidator through the cast-ability command', () => {
     expect(runtime('ability-1')?.pendingCast).toEqual(AIM_EAST);
   });
 
+  it('lets a dash (DEC-466) and a gadget (DEC-474) be cast in the air; any other ability stays refused', () => {
+    const { state, caster } = casterState();
+    const validator = new CastValidator(createDefaultAbilityRegistry(loadAbilities(30), 30));
+    const abilities = caster.getComponent(Abilities);
+    abilities.slot('ability-2')?.hold('slam');
+    abilities.slot('granted')?.hold('fury-dash');
+    abilities.slot('gadget-1')?.hold('weapon-swap');
+    caster.getComponent(Jump).takeOff({ x: 0, y: 0 });
+    const blockedBy = (slot: AbilitySlot) => validator.blockedBy(state, caster.id, slot, AIM_EAST);
+
+    expect(blockedBy('ability-1')).toBeNull(); // Blade Runner, a dash
+    expect(blockedBy('granted')).toBeNull(); // the Fury dash
+    expect(blockedBy('gadget-1')).toBeNull(); // Weapon Swap
+    expect(blockedBy('ability-2')).toBe('cannot-cast'); // Slam, no dash
+  });
+
   it('rejects a slot whose cooldown runs as on-cooldown, and accepts it on the tick it ends', () => {
     const { state, cast, rejected, runtime } = setUp();
     runtime('ability-1')?.recordCast(state.tick, 1);

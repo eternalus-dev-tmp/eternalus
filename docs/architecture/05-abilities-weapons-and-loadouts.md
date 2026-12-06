@@ -4,7 +4,7 @@ description: How abilities, ultimates, artifacts, weapons, status effects, loado
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-06
 tags: [architecture, abilities, weapons, artifacts, loadout, progression, status-effects, combat]
 paths:
   [
@@ -449,7 +449,11 @@ ability.
    `CastValidator` that `Simulation` injects into the handler (ADR 0026 decision 2) checks that
    the ability is built, then cooldown, aether or charge, `casting`, the `cannot-cast` flag on
    `StatusEffects`, the countdown hold (DEC-88) and the caster not in the air (DEC-420 (4); a
-   basic attack does not pass here), targeting range and every restriction in order. Failure
+   basic attack does not pass here), targeting range and every restriction in order. Two kinds of
+   ability may cast in the air: a gadget (DEC-474) and an ability with a step that moves its
+   caster, a dash or a teleport (DEC-466). The effect strategy states that it moves its caster
+   (`AbilityEffect.isCasterMotion`), so a new kind of motion joins the rule without a change to
+   `CastValidator`. Failure
    emits `command-rejected { command, reason }` (the HUD greys the slot with the reason);
    success sets `pendingCast`.
 3. `AbilitySystem` (after `AiSystem`, before `MovementSystem`) walks Legends in id order: for each
@@ -460,7 +464,10 @@ cooldownTicks` (cooldowns start at cast), builds the `CastInstance` and emits `a
 casterId, abilityId, slot }`; then it advances every live `CastInstance` (wind-up, due steps,
    channel interruption when an `interruptedBy` status is present) and ticks every `EffectZone`
    (its `onTick` children) through the same effects. `AetherRegenSystem` runs right after it, so
-   a cast pays before the tick's refill (ADR 0026 decision 6).
+   a cast pays before the tick's refill (ADR 0026 decision 6). While a cast is in progress (steps
+   still wait), its caster does not take off: `JumpSystem`, after `AbilitySystem`, reads the
+   caster's casts in progress, so a held jump key jumps on the tick the last step fires (DEC-465).
+   An ability whose result lasts (a placed wall) ends its cast when it places the object.
 4. Effects mutate components and the pipeline; deaths resolve in `DeathSystem`; nothing here calls
    another system.
 
@@ -1372,7 +1379,11 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
     with `CastValidator`, and `AbilitySystem` checks again (ADR 0026 decision 2). A cast is refused
     with `cannot-cast` while the match holds units idle (the countdown, DEC-88) and while the caster
     is in the air (a Legend attacks in the air but casts no ability there, DEC-420 (4); a passive is
-    not a cast). `casting` means another cast of the same Legend waits this tick; a directional
+    not a cast), but for a gadget (DEC-474) and a dash (DEC-466, `CastValidator.canCastInAir`; only
+    `DashEffect` sets `isCasterMotion`, no teleport is built). `JumpSystem` lifts no Legend whose
+    cast still has steps to fire (`Abilities.castsInProgress`, DEC-465); after a dash's last step the
+    Legend still slides for the dash's time, and that slide does not hold the jump (card HC-Q170
+    asks the owner). `casting` means another cast of the same Legend waits this tick; a directional
     cast aimed at the caster is `no-target`. Due ticks are built (the delayed steps bullet below);
     `castTicks`, channels and `EffectZone`s are not. A dash's path and its hits are resolved when
     its step fires, and its `onEnd` steps run then at the path's end while the caster is still on

@@ -12,27 +12,58 @@ const SPAWNS = [
   { kind: 'warrior', team: 'dark', at: { x: 51.5, y: 50 } },
 ] as const;
 
-describe('a Legend in the air (DEC-420 (4): attacks yes, abilities no)', () => {
+/** A Legend that jumps at (50, 50) with the key held for its first two ticks, then let go. */
+const jumpAlone = (kind: 'warrior' | 'sentinel') => {
+  const scenario = abilityMatch([{ kind, team: 'light', at: { x: 50, y: 50 } }]);
+  const id = scenario.ids[0] ?? '';
+  scenario.sim.enqueueCommand({ type: 'jump', actorId: id, isHeld: true });
+  scenario.run(2);
+  scenario.sim.enqueueCommand({ type: 'jump', actorId: id, isHeld: false });
+  return { ...scenario, id };
+};
+
+describe('a Legend in the air (DEC-420 (4): attacks, dashes and gadgets yes, other abilities no)', () => {
   it('refuses a cast in the air as cannot-cast, spends nothing, and casts again once landed', () => {
-    const { sim, ids, cast, run, log, entity } = abilityMatch(SPAWNS);
-    const id = ids[0] ?? '';
-    sim.enqueueCommand({ type: 'jump', actorId: id, isHeld: true });
-    run(2);
+    const { id, cast, run, log, entity } = jumpAlone('sentinel');
     expect(entity(id)?.elevation?.height).toBeGreaterThan(0);
 
-    cast(id, 'ability-1', { x: 60, y: 50 });
+    cast(id, 'ability-1', { x: 60, y: 50 }); // Slam: no dash
     run(1);
     expect(castLines(log)).toEqual([`3 rejected ${id} cannot-cast`]);
     expect(entity(id)?.aether?.current).toBe(entity(id)?.aether?.max);
 
-    sim.enqueueCommand({ type: 'jump', actorId: id, isHeld: false });
-    run(30); // the last jump lands: 0.6 s is 18 ticks
+    run(30); // the jump lands: 0.6 s is 18 ticks
     expect(entity(id)?.elevation?.height).toBe(0);
     log.length = 0;
     cast(id, 'ability-1', { x: 60, y: 50 }); // a cooldown started by the refused cast would still run
     run(1);
 
-    expect(castLines(log)).toEqual([`34 cast ${id} blade-runner`]);
+    expect(castLines(log)).toEqual([`34 cast ${id} slam`]);
+  });
+
+  it('dashes in the air and stays in the air: Blade Runner goes its 8 m (DEC-466)', () => {
+    const { id, cast, run, log, entity, at } = jumpAlone('warrior');
+
+    cast(id, 'ability-1', { x: 60, y: 50 });
+    run(9); // the cast, then the 0.3 s dash: 9 ticks
+    const end = at(id);
+
+    expect(castLines(log)).toEqual([`3 cast ${id} blade-runner`]);
+    expect(end.x).toBeCloseTo(58, 5);
+    expect(end.y).toBeCloseTo(50, 5);
+    expect(entity(id)?.elevation?.height).toBeGreaterThan(0); // 11 of the jump's 18 ticks
+  });
+
+  it('gives the same hash for the same jump and dash, and the dash changes it', () => {
+    const play = (isDashing: boolean) => {
+      const { sim, id, cast, run } = jumpAlone('warrior');
+      if (isDashing) cast(id, 'ability-1', { x: 60, y: 50 });
+      run(30);
+      return sim.hash();
+    };
+
+    expect(play(true)).toBe(play(true));
+    expect(play(true)).not.toBe(play(false));
   });
 
   it('still lands a basic attack in the air', () => {
