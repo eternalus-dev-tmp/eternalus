@@ -4,7 +4,7 @@ description: The mini engine in apps/client/src/game/engine/ (GameLoop, FrameSch
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-12-06
 tags: [architecture, engine, rendering, game-loop, performance]
 paths:
   [
@@ -281,8 +281,8 @@ flowchart LR
   views read only snapshots.
 - Boss phase cues: `EntityLayer` has `BossPhaseCueView` draw a boss's phase cue (DEC-417) as a
   pass before every entity of its layer, so the cue lies on the ground under them. The view reads
-  only the snapshot's `bossPhase` group and the clock (the snapshot's tick plus `alpha`), so a
-  replay draws the same cue. The look of each phase is in `BossPhaseCueView.constants.ts`.
+  only the snapshot's `bossPhase` group and the draw state's `frameTick` (the snapshot's tick plus
+  `alpha`), so a replay draws the same cue. The look of each phase is in `BossPhaseCueView.constants.ts`.
 - Fallen Legend bodies: `LegendBodies` (`game/`) reads `entity-removed` with the cause `died`
   through `Simulation.on` and keeps where each Legend last stood, from the latest snapshot; the
   view draws those bodies greyed out for the rest of the match (DEC-295). Presentation only: core

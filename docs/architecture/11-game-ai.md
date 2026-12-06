@@ -4,7 +4,7 @@ description: How every non-player entity decides what to do (the Controller cont
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-12-06
 tags: [architecture, ai, bots, controllers, core]
 paths: ['packages/core/src/ai/**', 'packages/core/src/content/ai/**']
 related:
@@ -434,7 +434,8 @@ work named:
   outline (`bodyShape`, `EntityStore.gapFromBody`), not its centre (DEC-429 (A)). Between moves,
   the boss's attack target is the nearest unit in the zone, so its basic attack hits that unit
   within its reach of the body (DEC-429 (B), DEC-421). `boss-move` drops that target until the
-  move is over. When no unit is left in the zone, the brain drops it with `stop`. The hurt phase (DEC-417): `BossDamageSystem` puts the boss in `hurt` (`BossPhase`,
+  move is over. When no unit is left in the zone, the brain drops it with `stop`. The hurt phase
+  (DEC-417): `BossDamageSystem` puts the boss in `hurt` (`BossPhase`,
   `boss-phase-changed`) on its first tick below `hurtPhase.healthShare`; only then can the
   brain pick `hurtPhase.moveIds`. The client draws the phase cue
   (`game/views/BossPhaseCueView.ts`, under the entities). The brain's and the hurt phase's

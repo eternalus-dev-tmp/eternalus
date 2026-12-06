@@ -4,7 +4,7 @@ description: The domain model of a running match, from GameState and the Command
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-12-06
 tags: [architecture, game-model, state, commands, events, determinism, config]
 paths:
   [
@@ -518,8 +518,9 @@ each closed by the session or phase named:
 - `move`, `stop` and `attack-target` have their own handlers (`MoveHandler`, `StopHandler`,
   `AttackTargetHandler`). `boss-move { actorId, moveId, targetId? }` (`BossMoveHandler`) is an
   interim command, not in the sketch above: a boss's move until bosses cast through
-  `cast-ability` (11's Implementation status). The handler halts the boss and, with a `targetId`,
-  turns it to face that unit, so a move that lands along the facing aims there. Until then
+  `cast-ability` (11's Implementation status). The handler halts the boss, drops its attack target
+  (DEC-429) and, with a `targetId`, turns it to face that unit, so a move that lands along the
+  facing aims there. Until then
   `boss-telegraph` comes from `BossMoveHandler` and `boss-move-executed` from `BossMoveSystem`.
   `jump { actorId, isHeld }` (2026-11-27, DEC-390; not in the §3 sketch) has `JumpHandler`, which
   sets the held jump key through `EntityStore.holdJump` (rejected `cannot-jump` for an entity

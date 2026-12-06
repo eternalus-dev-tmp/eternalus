@@ -279,8 +279,9 @@ Reply inline (`Decision: …`).
       (10) Can a stun or other `cannot-cast` status stop a boss move? Today nothing stops one.
       **(7) and (9) answered by DEC-429 (2026-11-27, `feat/boss-brain`):** every move now counts
       its reach from the boss's drawn body, not its centre (7). The old melee `attack` is used
-      again: between moves, the boss hits anyone within 1.5 m of its body (9, DEC-421). The other
-      points stay open.
+      again: between moves, the boss's attack target is the nearest unit in its zone, and its
+      basic attack hits that unit within 1.5 m of its body (9, DEC-421). The other points stay
+      open.
 
 - [ ] **The Greater Boss's brain and hurt phase (E7-BOSS-BRAIN, 2026-11-27, `feat/boss-brain`;
       DEC-371 E7, DEC-417).** No reference gives these numbers, so each is `TUNE`
@@ -304,8 +305,9 @@ Reply inline (`Decision: …`).
       that player. Before this change, every move went the way the boss last walked.
       (10) A code-structure idea, no change in play (not built): give the boss code its own small
       reader for boss facts. Today each boss feature adds one more method to the shared entity
-      store (`EntityStore`, 356 lines). Two open PRs (#160, #164) change that file too, so the
-      split waits until they merge.
+      store (`EntityStore`, 450 lines; the guide is about 300). It waited for #160 and #164, which
+      changed that file too. Both have merged (2026-11-27, 2026-11-28), so the split can start.
+      Do you want it in #187 or in its own change?
       (11) A code-structure idea, no change in play (not built; a reviewer marked it better than
       the design): list the boss's phases as data, each with its health share and the moves it
       opens. A third phase, or a phase for the MiniBoss, would then be a data edit. Today the code
@@ -323,6 +325,14 @@ Reply inline (`Decision: …`).
       menu now has three boxes where you type a unit's id (remove a unit, remove a Legend, set a
       boss phase). One shared box would remove the copies. For the boss phase, the menu could
       instead list the living bosses, so you pick one and type nothing. Do you want that list?
+      (15) Built, please confirm (a reviewer marked it better than the design, #187 critic,
+      2026-12-06): the boss's brain reads its attack target from the game state. Before, it kept
+      its own copy, which could drift from the real target.
+      (16) Built, please confirm (same review): the hurt cue's animation uses the frame time that
+      every unit drawing already gets. Before, the drawing code kept a second copy of that time.
+      (17) Owner Calls HC-Q171: since DEC-429, the slam and sweeps can hit a player up to about
+      20 m outside the boss's zone. The beam and the charge stop at the zone edge. Today the code
+      keeps this (option A on the card).
       **DEC-429 (2026-11-27):** the 4 m of (2) and the 6 m of (4) count from the boss's drawn body,
       not its centre.
 
