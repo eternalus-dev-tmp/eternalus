@@ -47,7 +47,6 @@ const glyphs = (entity: EntitySnapshot, clock: number): Glyph[] => {
       frameTick: clock,
       time: clock,
     },
-    clock,
     renderer,
   );
   return renderer.calls.flatMap((call) =>

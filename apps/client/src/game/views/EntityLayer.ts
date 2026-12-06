@@ -22,9 +22,6 @@ import type { ViewRegistry } from './ViewRegistry';
 export class EntityLayer implements WorldLayer {
   private states: readonly EntityDrawState[] = [];
 
-  /** The moment `show` was given, in ticks: the snapshot's tick plus `alpha`. */
-  private clock = 0;
-
   private readonly healthBars = new HealthBarView();
 
   private readonly phaseCues = new BossPhaseCueView();
@@ -54,7 +51,6 @@ export class EntityLayer implements WorldLayer {
     alpha: number,
     focusId: string | null,
   ): void {
-    this.clock = current.tick + alpha;
     const before = new Map(previous?.entities.map((entity) => [entity.id, entity]) ?? []);
     const frameTick = current.tick + alpha;
     const time =
@@ -86,7 +82,7 @@ export class EntityLayer implements WorldLayer {
   public draw(renderer: Renderer): void {
     const ordered = [...this.states].sort((a, b) => a.position.y - b.position.y);
     for (const state of ordered) {
-      this.phaseCues.draw(state, this.clock, renderer);
+      this.phaseCues.draw(state, renderer);
       this.views.viewFor(state.entity).drawGround?.(state, renderer);
     }
     for (const state of ordered) {
