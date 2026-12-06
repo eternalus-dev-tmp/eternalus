@@ -296,7 +296,8 @@ describe('Fury (scenario)', () => {
     run(17); // the 0.3 s wind-up, then the 0.3 s dash
 
     expect(heightBefore).toBeGreaterThan(0);
-    expect(heightAtPress).toBe(0); // the wind-up holds the Legend in place: the jump ends (HC-Q133)
+    // the wind-up holds the Legend in place: the jump ends (DEC-420 (5), HC-Q133)
+    expect(heightAtPress).toBe(0);
     expect(at(vanguard).x - from.x).toBeCloseTo(3 * facing.x, 5);
     expect(at(vanguard).y - from.y).toBeCloseTo(3 * facing.y, 5);
     expect(

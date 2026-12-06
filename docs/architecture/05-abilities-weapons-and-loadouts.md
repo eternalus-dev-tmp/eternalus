@@ -450,12 +450,11 @@ ability.
    the ability is built, then cooldown, aether or charge, `casting`, the `cannot-cast` flag on
    `StatusEffects`, the countdown hold (DEC-88) and the caster not in the air (DEC-420 (4); a
    basic attack does not pass here), targeting range and every restriction in order. Two kinds of
-   ability may cast in the air: a gadget (DEC-474) and an ability with a step that moves its
-   caster, a dash or a teleport (DEC-466). The effect strategy states that it moves its caster
-   (`AbilityEffect.isCasterMotion`), so a new kind of motion joins the rule without a change to
-   `CastValidator`. Failure
-   emits `command-rejected { command, reason }` (the HUD greys the slot with the reason);
-   success sets `pendingCast`.
+   ability may cast in the air: a gadget (DEC-474) and an ability with a step of its own that moves
+   its caster, a dash or its teleport variant (DEC-466). The effect strategy states that it moves
+   its caster (`AbilityEffect.isCasterMotion`), so a new kind of motion joins the rule without a
+   change to `CastValidator`. Failure emits `command-rejected { command, reason }` (the HUD greys
+   the slot with the reason); success sets `pendingCast`.
 3. `AbilitySystem` (after `AiSystem`, before `MovementSystem`) walks Legends in id order: for each
    `pendingCast` it checks the cast again with the same `CastValidator` (a cast that now fails
    emits `command-rejected` and spends nothing; ADR 0026 decision 2), spends aether or zeroes
@@ -1383,11 +1382,11 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
     not a cast), but for a gadget (DEC-474) and a dash (DEC-466, `CastValidator.canCastInAir`; only
     `DashEffect` sets `isCasterMotion`, no teleport is built). `JumpSystem` lifts no Legend whose
     cast still has steps to fire (`Abilities.castsInProgress`, DEC-465) or that forced motion still
-    moves (`Movement.isForced`: a dash's slide or a knock-back, DEC-481). `casting` means another cast of the same Legend waits this tick; a directional
-    cast aimed at the caster is `no-target`. Due ticks are built (the delayed steps bullet below);
-    `castTicks`, channels and `EffectZone`s are not. A dash's path and its hits are resolved when
-    its step fires, and its `onEnd` steps run then at the path's end while the caster is still on
-    the way (ADR 0026 decision 4).
+    moves (`Movement.isForced`: a dash's slide or a knock-back, DEC-481). `casting` means another
+    cast of the same Legend waits this tick; a directional cast aimed at the caster is `no-target`.
+    Due ticks are built (the delayed steps bullet below); `castTicks`, channels and `EffectZone`s
+    are not. A dash's path and its hits are resolved when its step fires, and its `onEnd` steps run
+    then at the path's end while the caster is still on the way (ADR 0026 decision 4).
   - **Slots, aether and the ultimate.** `components/Abilities` holds seven
     `AbilitySlotRuntime`s in bar order (`slot(slot)`, `slots`, `hasPendingCast`); a runtime has
     no `varietyId`, no `reset` and no cast rule. `Aether` stays its own component and keeps its

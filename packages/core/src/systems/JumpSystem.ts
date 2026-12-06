@@ -42,6 +42,7 @@ export class JumpSystem implements System {
       jump.advance(this.arc);
       const movement = entity.findComponent(Movement);
       const isCasting = (entity.findComponent(Abilities)?.castsInProgress.length ?? 0) > 0;
+      // DEC-465: no takeoff during a cast.
       // DEC-481: no takeoff while a push (a dash or a knock-back) still moves the entity.
       if (
         jump.isAirborne ||

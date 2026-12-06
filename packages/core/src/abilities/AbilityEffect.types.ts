@@ -76,8 +76,9 @@ export interface AbilityEffect<S extends EffectStep = EffectStep> {
   /** The registry key, e.g. `knockback`. */
   readonly kind: S['kind'];
   /**
-   * Whether the step moves its caster (a dash, later a teleport); absent means it does not. An
-   * ability with such a step among its own steps may be cast in the air (`CastValidator`, DEC-466).
+   * Whether the step moves its caster (a dash, and so its planned teleport variant, 05 §3);
+   * absent means it does not. An ability with such a step among its own steps may be cast in
+   * the air (`CastValidator`, DEC-466).
    */
   readonly isCasterMotion?: boolean;
   /**

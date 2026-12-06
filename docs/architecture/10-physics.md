@@ -612,12 +612,14 @@ in §1's `Transform.height`. The height is only drawn: no physics reads it, and 
 against walls and footprints, so a jump crosses nothing that a walk cannot. A knockback (the
 interim push above) moves a Legend in the air once; the Legend keeps its takeoff velocity. Units do
 not block units yet (above), so a jump passes through units as a walk does. A stun (`cannot-move`)
-ends a jump in the air at once; a slow does not change it (DEC-420). A dash cast in the air
-(DEC-466) is forced motion: it moves the Legend on top of its takeoff velocity, the Legend stays in
-the air, and the takeoff velocity does not change. No jump starts while one of the Legend's casts
-is in progress (DEC-465, 05 §7) or while forced motion (a dash or a knock-back) moves it (DEC-481);
-the one-step knockback push above does not hold a jump. The snapshot group is
+ends a jump in the air at once; a slow does not change it (DEC-420). The snapshot group is
 `elevation: { height }`, named for what the view draws (DEC-420).
+
+**2026-12-06 (DEC-465, DEC-466, DEC-481, casts and jumps).** A dash cast in the air (DEC-466) is
+forced motion: it moves the Legend on top of its takeoff velocity, the Legend stays in the air, and
+the takeoff velocity does not change. No jump starts while one of the Legend's casts is in progress
+(DEC-465, 05 §7) or while forced motion (a dash or a knock-back) moves it (DEC-481); the one-step
+knockback push above does not hold a jump.
 
 ## Related
 

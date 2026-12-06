@@ -545,8 +545,7 @@ each closed by the session or phase named:
   through `EntityStore.holdJump` (rejected `cannot-jump` for an entity without `Jump`);
   `JumpSystem`, before `MovementSystem`, flies each jump and starts the held ones on the ground; a
   stun (`cannot-move`) ends a jump in the air at once (DEC-420), and no jump starts while one of
-  the Legend's casts is in progress or a push moves it (DEC-465, DEC-481, 05 §7). `cast-ability`
-  has
+  the Legend's casts is in progress or a push moves it (DEC-465, DEC-481, 05 §7). `cast-ability` has
   `CastAbilityHandler`, which checks with the `CastValidator` that `Simulation` injects and queues
   the cast for `AbilitySystem`; a cast that fails `AbilitySystem`'s second check is announced with
   `command-rejected` from there (05 §7, ADR 0026 decision 2). `intent` is routed to
