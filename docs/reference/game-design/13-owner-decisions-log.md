@@ -4,7 +4,7 @@ description: Dated record of every product-owner decision taken through INBOX.md
 audience: [humans, agents]
 status: active
 owner: sholtzman
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-06
 tags: [reference, decisions, game-design, inbox]
 related:
   [
@@ -20,6 +20,20 @@ related:
 overridden by the product owner. Decisions arrive through `INBOX.md`; once implemented they are
 recorded here (newest batch first) and the affected docs are updated or linked. Precedence:
 ADRs > this log > the reference docs > the source transcriptions.
+
+## Batch 2026-12-06 (Owner Calls v125: #150 joined to #123 step D)
+
+The owner's answers of 2026-12-06 on the Owner Calls page v125 to cards HC-B81 and HC-Q169,
+pasted in chat to the session PR-REVIEW-COORDINATION-76 at about 21:18Z (verbatim file:
+`eternalus-agent-work/owner-answers-2026-12-06/answers-v125.md`). Both cards came from the join
+of #150 (`feat/vanguard-veil-hamstring`) to #123's step D tip `85780f6e`. Both answers keep what
+is built, so nothing new is built. DEC-478 and DEC-479 are this batch (numbers given by the
+coordinator, PR-REVIEW-COORDINATION-76).
+
+| ID      | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DEC-478 | **The Greater Boss's leash check allows 7.5 m** (answers Owner Calls card HC-B81, a better-than-the-design item, built). Verbatim: "A: 7.5 m, as built (recommended)". A Berserk Sentinel is 1.3 times as wide (DEC-382), so a Greater Boss that fights one can stand 7.12 m from its post (the DEC-181 sum: 16 × 2.8 / 30 + 2.5 + 1.625 + 1.5 m). With 7 m, the check reported a fault that is not one. The value stays `TUNE` (DEC-305), as DEC-364 (1) did for the other guards. Only `GuardWithinLeashInvariant` reads it, so play does not change. Value: `content/structures/guardPlans.ts`, `cathedral-capture-point.leashTolerance` (cited `DEC-478`).            |
+| DEC-479 | **Berserk's faster speed-up applies to both parts of the speed-up** (answers Owner Calls card HC-Q169; adds to DEC-382 (R5 B)). Verbatim: "A: both parts, as built (recommended)". A Legend with momentum speeds up in two parts: fast to walk speed, then slowly to full speed (the momentum ramp). Berserk's `acceleration` × 1.2 makes both parts 20% faster, so the Sentinel reaches full speed sooner. Berserk does not change how fast the Sentinel slows down. Rule in `Momentum.drive` (`accelerationScale`, cited `DEC-479`); test `Movement.test.ts` ("passes accelerationScale to its drive"). Architecture 05 §18 (Berserk, the `acceleration` stat) updated. |
 
 ## Batch 2026-11-28 (Owner Calls v112: #123 step D, the merge of the new base)
 

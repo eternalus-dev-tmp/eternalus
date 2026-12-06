@@ -112,14 +112,6 @@ review comments under "Feedback". Answered decisions are recorded in
       `CastValidator.blockedBy` like every slot; B needs one exception for the gadget slots. Keep
       A, or say B.
 
-- [ ] **HC-Q169 — Berserk: faster to full speed too (DEC-382 R5, #150 join on #123 step D,
-      2026-11-30).** You said Berserk gives the Sentinel +20% top speed, and it also speeds up 20%
-      faster. A Legend speeds up in two parts: fast to walk speed, then slowly to full speed (the
-      momentum ramp). Built as A: Berserk makes both parts 20% faster, so the Sentinel reaches
-      full speed sooner. B: only the fast part to walk speed is 20% faster; the slow ramp to full
-      speed stays as it is. `Momentum.drive`'s `accelerationScale` multiplies both rates; B
-      scales only the fast part. Keep A, or say B.
-
 - [ ] **HC-B74 — Better than the design, not built, sign-off asked: one place removes a fallen
       wall** (#123 step D merge critic, 2026-11-30). No gameplay number or behaviour changes. When
       a tower or a wall falls, two parts of the code remove it: `MapDestructionSystem` opens the
@@ -176,18 +168,6 @@ review comments under "Feedback". Answered decisions are recorded in
       Proposal: when the chaser's search runs out of budget, also search from the target. If the
       target's ground is a small closed pocket, the chaser aims at the nearest open cell outside
       it. Approve (built in its own PR after #123) or drop.
-
-- [ ] **HC-B81 — Better than the design, built, sign-off asked: the Greater Boss's leash check
-      allows 7.5 m** (#150 join on #123 step D, 2026-11-30). Nothing changes for the player: the
-      boss moves and fights as before. A debug check reports a guard that strays too far from its
-      post. For the Greater Boss it allowed 7 m. A Berserk Sentinel is 1.3 times as wide, so a
-      Greater Boss that fights one can stand 7.12 m from its post (the DEC-181 sum:
-      16 × 2.8 / 30 + 2.5 + 1.625 + 1.5 m), and the check then reports a fault that is not one.
-      Built: the check allows 7.5 m, marked `TUNE` (DEC-305 standing rule for proposed
-      distances). It is the same change as HC-B43 (5) (DEC-364 (1), 5.5 m to 6 m) for the other
-      guards. Only the check (`GuardWithinLeashInvariant`) reads the value
-      (`content/structures/guardPlans.ts`, `cathedral-capture-point.leashTolerance`). Sign off as
-      built, or give a value.
 
 - [ ] **HC-B68 — Better than the design, not built, sign-off asked: three tidy-ups to the
       2-level limit tests (DEC-423)** (critic on `feat/corner-camp-clear-bonus`, 2026-11-27). No
@@ -6313,6 +6293,14 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     - This should actively be planned for, but is not yet a hard requirement (not until sprint 3)
 
 ## Done
+
+- 2026-12-06 — **Your answers HC-B81 and HC-Q169: the #150 join keeps what is built (DEC-478,
+  DEC-479)** (`feat/vanguard-veil-hamstring`, PR #150): (HC-B81) "A: 7.5 m, as built": the
+  Greater Boss's leash check allows 7.5 m, so a fight with a Berserk Sentinel does not report a
+  false fault; play does not change. (HC-Q169) "A: both parts, as built": Berserk makes both
+  parts of the Sentinel's speed-up 20% faster, the fast part to walk speed and the slow ramp to
+  full speed. Nothing new is built. Design doc changed: architecture 05 §18 (the `acceleration`
+  stat). Decision: DEC-478, DEC-479.
 
 - 2026-11-27 — **Your answer HC-Q131: the 2-level limit of a mini boss kill includes the corner
   camp's clear bonus (DEC-423)** (`feat/corner-camp-clear-bonus`, with DEC-393): nothing changes

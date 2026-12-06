@@ -141,8 +141,8 @@ export const GUARD_PLANS: Readonly<Record<string, AuthoredGuardPlan>> = {
     postGap: 0,
     // TUNE: as TOLERANCE, for its 2.5 m body against a Sentinel: 16 × 2.8 / 30 ≈ 1.49 m of walk
     // plus 2.5 + 1.25 + 1.5 m of stance, so 6.74 m (INBOX). A Berserk Sentinel (1.625 m)
-    // makes it 7.12 m, so 7.5 m (DEC-305 standing rule for proposed distances; sign-off asked in
-    // INBOX.md HC-B81). Only the invariant reads it.
+    // makes it 7.12 m, so 7.5 m (DEC-305 standing rule for proposed distances; signed off as
+    // built, DEC-478). Only the invariant reads it.
     leashTolerance: 7.5,
     activation: { at: 'gem-eruption' },
     respawn: { kind: 'never' }, // TUNE: no respawn (Aryan 2026-11-15; INBOX)

@@ -69,7 +69,8 @@ export class Momentum {
    * length, the new speed.
    *
    * @param accelerationScale - Multiplies the build-up this tick, both the fast part to `walkSpeed`
-   *   and the slow ramp (Berserk's 1.2, DEC-382 (R5)); the slide-off at `grip` keeps its rate.
+   *   and the slow ramp (Berserk's 1.2, DEC-382 (R5); both parts, DEC-479); the slide-off at
+   *   `grip` keeps its rate.
    */
   public drive(
     velocity: MutableVec2,

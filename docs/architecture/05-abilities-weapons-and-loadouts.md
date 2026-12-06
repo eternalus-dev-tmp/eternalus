@@ -4,7 +4,7 @@ description: How abilities, ultimates, artifacts, weapons, status effects, loado
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-06
 tags: [architecture, abilities, weapons, artifacts, loadout, progression, status-effects, combat]
 paths:
   [
@@ -1779,7 +1779,9 @@ while it is set (DEC-283 (7), HC-Q61 (3)).
   too, so Berserk helps from a stop (DEC-382 (R5 B)). Where the code adds to §8:
   - **`acceleration` stat.** `StatusStat` has a seventh member, `acceleration`. `MovementSystem`
     passes `multiplier('acceleration')` to `Movement.advance`, which scales the speed-up toward a
-    heading by it. The slow-down without a heading keeps the unit's own `acceleration`.
+    heading by it. The slow-down without a heading keeps the unit's own `acceleration`. A unit
+    with momentum passes it to `Momentum.drive`, which scales both parts of the speed-up: the
+    fast part to walk speed and the slow ramp to full speed (DEC-479).
   - **`size` stat.** `StatusStat` has a sixth member, `size`, which scales the body's radius.
     `Transform.radius` is the built radius times a scale, and `Transform.resize` is the one way to
     change the scale. `systems/BodySizeSystem` runs after `StatusEffectSystem` and before
