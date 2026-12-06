@@ -24,6 +24,7 @@ const KING: EntitySnapshot = {
   area: null,
   capture: null,
   gem: null,
+  aura: null,
 };
 
 const AT = { x: 10, y: 20 };
@@ -34,7 +35,7 @@ const drawKing = (
 ): RecordingRenderer => {
   const renderer = new RecordingRenderer();
   new SovereignView(isVisible).draw(
-    { facing: { x: 1, y: 0 }, entity, position: AT, isFocused: false, frameTick: 0 },
+    { facing: { x: 1, y: 0 }, entity, position: AT, isFocused: false, frameTick: 0, time: 0 },
     renderer,
   );
   return renderer;
@@ -93,7 +94,14 @@ describe('SovereignView', () => {
     const view = new SovereignView();
     const renderer = new RecordingRenderer();
     view.drawMinimap(
-      { facing: { x: 1, y: 0 }, entity: KING, position: AT, isFocused: false, frameTick: 0 },
+      {
+        facing: { x: 1, y: 0 },
+        entity: KING,
+        position: AT,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 

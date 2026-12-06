@@ -1,4 +1,5 @@
 import { Aether } from '../components/Aether';
+import { Aura } from '../components/Aura';
 import { Capturable } from '../components/Capturable';
 import { CathedralGemState } from '../components/CathedralGemState';
 import { CombatHitbox } from '../components/CombatHitbox';
@@ -14,6 +15,7 @@ import type { ContentCatalogue } from '../content/ContentCatalogue';
 import type { LevelCurveDefinition } from '../content/progression/progression.types';
 import type { Entity } from '../entities/Entity';
 import { Legend } from '../entities/Legend';
+import { outlineBoxOf } from './outlineBoxOf';
 import type { EntitySnapshot } from './Snapshot.types';
 
 /**
@@ -44,6 +46,8 @@ export class EntitySnapshotter {
     const progression = entity.findComponent(Progression);
     const aether = entity.findComponent(Aether);
     const capture = entity.findComponent(Capturable);
+    const aura = entity.findComponent(Aura);
+    const auraBox = aura === undefined ? undefined : outlineBoxOf(entity);
     const link = entity.findComponent(MapFeatureLink);
     const gem = entity.findComponent(CathedralGemState);
     return {
@@ -93,6 +97,10 @@ export class EntitySnapshotter {
               lockedBy: capture.lockedBy,
               presence: capture.presence,
             },
+      aura:
+        aura === undefined || auraBox === undefined
+          ? null
+          : { radius: aura.definition.radius, box: auraBox },
       gem:
         gem === undefined
           ? null
