@@ -13,7 +13,7 @@ type AssetsSliceState = {
   readonly credits: readonly CreditEntry[];
 };
 
-/** Every group, nothing loaded. */
+/** Every named group, nothing loaded; a sprite sheet group (`sprite-atlas:<id>`) is added when published. */
 const NO_GROUPS: ByGroup<never> = {
   boot: {},
   selection: {},

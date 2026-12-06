@@ -1,24 +1,21 @@
 import {
-  type CaptureSnapshot,
   type EntityId,
+  type EntitySnapshot,
+  type FeatureKeyedGroup,
   type MapDefinition,
   type MatchResult,
-  opponentOf,
+  type PlayableTeam,
   type Simulation,
   type Snapshot,
   type Unsubscribe,
-  type Vec2,
 } from '@eternalus/core';
 
 import type { MatchClock } from '../bridge/events';
-import type {
-  CapturePointStatus,
-  DuelHudState,
-  PlayerHudSnapshot,
-  StructureStatus,
-} from '../bridge/hud.types';
+import type { CapturePointStatus, PlayerHudSnapshot, StructureStatus } from '../bridge/hud.types';
+import { finalDuelScore } from './duel/finalDuelScore';
 import { ROSTER_PUBLISH_EVERY_TICKS } from './MatchBridge.constants';
-import type { CaptureSite, MatchBridgeDeps } from './MatchBridge.types';
+import type { MatchBridgeDeps } from './MatchBridge.types';
+import { PublishedRoster } from './PublishedRoster';
 
 /**
  * All game → UI publishing for one match (architecture 12 §8, 13 §5), owned by `Match`. It
@@ -39,11 +36,15 @@ import type { CaptureSite, MatchBridgeDeps } from './MatchBridge.types';
  */
 export class MatchBridge {
   private readonly structures: readonly StructureStatus[];
-  private publishedStructures: readonly StructureStatus[];
-  /** The max health of each structure tile bound to a structure at match start, by feature id. */
-  private readonly boundMaxHealth: ReadonlyMap<string, number>;
-  private readonly captureSites: readonly CaptureSite[];
-  private publishedCapturePoints: readonly CapturePointStatus[];
+  private readonly structureRoster: PublishedRoster<StructureStatus>;
+  /**
+   * The health of each structure tile bound to a structure at match start, by feature id; only
+   * `max` is read: the full bar of a structure that is gone.
+   */
+  private readonly boundHealth: ReadonlyMap<string, NonNullable<EntitySnapshot['health']>>;
+  /** Each capture point's status while no zone names its feature: neutral, no progress. */
+  private readonly pointsWithoutZone: readonly CapturePointStatus[];
+  private readonly captureRoster: PublishedRoster<CapturePointStatus>;
   private readonly listeners: readonly Unsubscribe[];
   private result: MatchResult | null = null;
   private wasEndPublished = false;
@@ -54,24 +55,26 @@ export class MatchBridge {
    */
   public constructor(private readonly deps: MatchBridgeDeps) {
     this.structures = MatchBridge.structuresOf(deps.map);
-    this.publishedStructures = this.structures;
-    this.boundMaxHealth = new Map(
-      [...MatchBridge.healthByFeature(deps.firstSnapshot)].map(([id, { max }]) => [id, max]),
+    this.structureRoster = new PublishedRoster(
+      this.structures,
+      (last, next) =>
+        last.health?.current === next.health?.current && last.health?.max === next.health?.max,
     );
+    this.boundHealth = MatchBridge.byFeature(deps.firstSnapshot, 'health');
     const features = deps.map.features.filter((feature) =>
       deps.captureKinds.includes(feature.kind),
     );
-    this.captureSites = features.map((feature) => ({
-      position: feature.position,
-      withoutZone: {
-        pointId: feature.id,
-        kind: feature.kind,
-        laneIndex: MatchBridge.laneIndexOf(deps.map, feature.laneId),
-        ownerTeam: 'neutral',
-        progress: null,
-      },
+    this.pointsWithoutZone = features.map((feature) => ({
+      pointId: feature.id,
+      kind: feature.kind,
+      laneIndex: MatchBridge.laneIndexOf(deps.map, feature.laneId),
+      ownerTeam: 'neutral',
+      progress: null,
     }));
-    this.publishedCapturePoints = this.captureSites.map(({ withoutZone }) => withoutZone);
+    this.captureRoster = new PublishedRoster(
+      this.pointsWithoutZone,
+      (last, next) => last.ownerTeam === next.ownerTeam && last.progress === next.progress,
+    );
     this.listeners = this.listen(deps.events);
   }
 
@@ -123,9 +126,8 @@ export class MatchBridge {
     const { bus, tickRate } = this.deps;
     bus.emit('match-clock', MatchBridge.clockOf(snapshot, tickRate));
     bus.emit('hud-state', { player: MatchBridge.playerOf(snapshot, playerId) });
-    if (snapshot.match.duel !== undefined) {
-      bus.emit('duel-state', MatchBridge.duelOf(snapshot, snapshot.match.duel, playerId));
-    }
+    const duelScore = finalDuelScore(snapshot, MatchBridge.teamOf(snapshot, playerId));
+    if (duelScore !== null) bus.emit('duel-state', duelScore);
   }
 
   /**
@@ -147,110 +149,71 @@ export class MatchBridge {
     return { tick, seconds: Math.max(0, sinceEnd) / tickRate, countdown };
   }
 
-  /** The Duel's score from the player's side. */
-  private static duelOf(
-    snapshot: Snapshot,
-    duel: NonNullable<Snapshot['match']['duel']>,
-    playerId: EntityId | null,
-  ): DuelHudState {
+  /** The player's team; `light` when the player is not in the snapshot. */
+  private static teamOf(snapshot: Snapshot, playerId: EntityId | null): PlayableTeam {
     const own = snapshot.entities.find((entity) => entity.id === playerId)?.team;
-    const ownTeam = own === 'dark' ? 'dark' : 'light';
-    return {
-      ownKills: duel.kills[ownTeam],
-      opponentKills: duel.kills[opponentOf(ownTeam)],
-      killTarget: duel.killTarget,
-    };
+    return own === 'dark' ? 'dark' : 'light';
   }
 
+  /** Publishes both rosters; each keeps its unchanged items and array (`PublishedRoster`). */
   private publishRosters(snapshot: Snapshot): void {
-    this.publishedStructures = this.structuresAt(snapshot);
-    this.publishedCapturePoints = this.liveCapturePoints(snapshot);
-    this.deps.bus.emit('structure-state', { structures: this.publishedStructures });
-    this.deps.bus.emit('capture-state', { points: this.publishedCapturePoints });
+    const structures = this.structureRoster.update(this.structuresAt(snapshot));
+    const points = this.captureRoster.update(this.liveCapturePoints(snapshot));
+    this.deps.bus.emit('structure-state', { structures });
+    this.deps.bus.emit('capture-state', { points });
   }
 
   /**
    * The structure roster with live health (DEC-212): a tile bound at match start takes its
    * structure's health from `snapshot`, and 0 once the structure is gone from it (`DeathSystem`
    * removes a structure only when it dies; DEC-69). A feature core built no structure for (walls
-   * and turrets, 07 §13) keeps `null`: the HUD shows "no data", never a made-up value. A tile
-   * whose health did not change is the last one published.
+   * and turrets, 07 §13) keeps `null`: the HUD shows "no data", never a made-up value.
    */
   private structuresAt(snapshot: Snapshot): readonly StructureStatus[] {
-    const live = MatchBridge.healthByFeature(snapshot);
-    const structures = this.structures.map((structure) => {
-      const max = this.boundMaxHealth.get(structure.structureId);
-      if (max === undefined) return structure;
-      return { ...structure, health: live.get(structure.structureId) ?? { current: 0, max } };
+    const live = MatchBridge.byFeature(snapshot, 'health');
+    return this.structures.map((structure) => {
+      const bound = this.boundHealth.get(structure.structureId);
+      if (bound === undefined) return structure;
+      const health = this.deps.retired.isRetired(structure.structureId)
+        ? { current: 0, max: bound.max }
+        : (live.get(structure.structureId) ?? null);
+      return { ...structure, health };
     });
-    return MatchBridge.keepUnchanged(
-      this.publishedStructures,
-      structures,
-      (last, next) =>
-        last.health?.current === next.health?.current && last.health?.max === next.health?.max,
-    );
   }
 
   /**
-   * `next`, with each item that `isSame` as the item at its index in `last` replaced by that
-   * last object; `last` itself when every item is. So a roster re-send with no change carries
-   * the same array, so the roster selectors return the same value (DEC-221 (3), B2).
-   */
-  private static keepUnchanged<T>(
-    last: readonly T[],
-    next: readonly T[],
-    isSame: (last: T, next: T) => boolean,
-  ): readonly T[] {
-    const kept = next.map((item, index) => {
-      const previous = last[index];
-      return previous !== undefined && isSame(previous, item) ? previous : item;
-    });
-    return kept.length === last.length && kept.every((item, index) => item === last[index])
-      ? last
-      : kept;
-  }
-
-  /** The health of each structure in `snapshot` that names its map feature, by feature id. */
-  private static healthByFeature(
-    snapshot: Snapshot,
-  ): ReadonlyMap<string, NonNullable<StructureStatus['health']>> {
-    const health = new Map<string, NonNullable<StructureStatus['health']>>();
-    for (const entity of snapshot.entities) {
-      if (entity.mapFeatureId !== undefined && entity.health !== null) {
-        health.set(entity.mapFeatureId, entity.health);
-      }
-    }
-    return health;
-  }
-
-  /**
-   * The capture points with each zone's owner and progress. A zone stands on its feature's
-   * position, which links it to its point; a point with no zone shows no capture (neutral, no
-   * progress). An unchanged point, and an unchanged list, is the last one published.
+   * The capture points with each zone's owner and progress. A zone names its point's map feature
+   * (`EntitySnapshot.mapFeatureId`, DEC-231), which links it to its point, never its position; a
+   * point with no zone shows no capture (neutral, no progress).
    */
   private liveCapturePoints(snapshot: Snapshot): readonly CapturePointStatus[] {
-    const points = this.captureSites.map(({ position, withoutZone }) => {
-      const capture = MatchBridge.captureAt(snapshot, position);
-      return capture === null
-        ? withoutZone
-        : { ...withoutZone, ownerTeam: capture.owner, progress: capture.progress };
+    const zones = MatchBridge.byFeature(snapshot, 'capture');
+    return this.pointsWithoutZone.map((point) => {
+      const capture = zones.get(point.pointId);
+      return capture === undefined
+        ? point
+        : { ...point, ownerTeam: capture.owner, progress: capture.progress };
     });
-    return MatchBridge.keepUnchanged(
-      this.publishedCapturePoints,
-      points,
-      (last, next) => last.ownerTeam === next.ownerTeam && last.progress === next.progress,
-    );
   }
 
-  private static captureAt(snapshot: Snapshot, position: Vec2): CaptureSnapshot | null {
-    const zone = snapshot.entities.find(
-      ({ capture, transform }) =>
-        capture !== null &&
-        transform !== null &&
-        transform.x === position.x &&
-        transform.y === position.y,
-    );
-    return zone?.capture ?? null;
+  /**
+   * `group` of each entity in `snapshot` that names its map feature, by feature id. One feature may
+   * back several entities (the Cathedral's zone and its structure, DEC-233), so an entity without
+   * `group` adds nothing. `group` is one core checks (`FeatureKeyedGroup`, DEC-255): at most one
+   * entity per feature carries it, so no value hides another (`map-feature-groups-unique`,
+   * architecture 15 §3).
+   */
+  private static byFeature<G extends FeatureKeyedGroup>(
+    snapshot: Snapshot,
+    group: G,
+  ): ReadonlyMap<string, NonNullable<EntitySnapshot[G]>> {
+    const found = new Map<string, NonNullable<EntitySnapshot[G]>>();
+    for (const entity of snapshot.entities) {
+      const value = entity[group];
+      if (entity.mapFeatureId !== undefined && value !== null)
+        found.set(entity.mapFeatureId, value);
+    }
+    return found;
   }
 
   /**

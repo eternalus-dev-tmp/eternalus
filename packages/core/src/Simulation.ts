@@ -1,10 +1,11 @@
-import { ROVER_BOT } from './content/ai/difficulties/rover';
 import { applyCommand } from './commands/applyCommand';
 import type { Command } from './commands/Command.types';
 import type { CommandContext, CommandHandlers } from './commands/CommandHandler.types';
 import { CommandQueue } from './commands/CommandQueue';
 import { createDefaultCommandHandlers } from './commands/defaultCommandHandlers';
 import { validateGameConfig } from './config/validateGameConfig';
+import type { ControllerId } from './content/ai/ai.types';
+import { loadBossTelegraphTicks } from './content/ai/bosses/bossProfiles';
 import { timelineFrameOf } from './config/timelineFrameOf';
 import { DUEL_RULES } from './content/duel/duelRules';
 import type { DuelArenaRules } from './content/duel/duelRules.types';
@@ -27,10 +28,12 @@ import { loadMatchContent } from './simulation/matchContent';
 import { ReplayRecorder } from './simulation/ReplayRecorder';
 import { RosterSpawner } from './simulation/RosterSpawner';
 import { spawnStructures, spawnZones } from './simulation/spawnMapEntities';
+import { ROVER_SPAWN, SIM_MODE_BOTS } from './Simulation.constants';
 import type { Replay, SimulationOptions } from './Simulation.types';
 import type { EntityId } from './state/EntityStore.types';
 import type { GameEventHandler, GameEventType, Unsubscribe } from './state/GameEvents.types';
 import { GameState } from './state/GameState';
+import { createMissingRoleChooser, createPickedBotChooser } from './state/missingRoleChooser';
 import type { Snapshot } from './state/Snapshot.types';
 import { StateHasher } from './state/StateHasher';
 import { WorldObjectStore } from './state/WorldObjectStore';
@@ -52,9 +55,7 @@ export class Simulation {
   private readonly botQueue = new CommandQueue();
   /** Commands from `enqueueCommand` (player, developer menu). Each one enters the replay log. */
   private readonly externalQueue = new CommandQueue();
-  private readonly handlers: CommandHandlers = createDefaultCommandHandlers({
-    rover: { controllerId: 'rover', profileId: ROVER_BOT.id, memory: {} },
-  });
+  private readonly handlers: CommandHandlers;
   private readonly commandContext: CommandContext;
   private readonly systemContext: SystemContext;
   private readonly pipeline: SystemPipeline;
@@ -67,6 +68,8 @@ export class Simulation {
    * Creates a match from its options (architecture 03 §6).
    *
    * @throws ConfigValidationError when `options.config` is invalid, before anything runs.
+   * @throws MapGenerationError when `config.map.navCellSize` is not finer than a lane tower fort
+   *   wall on a map with lane towers (`MatchGrid.build`).
    */
   public constructor(options: SimulationOptions) {
     const { seed, logger, systems, map, roster = [], duel } = options;
@@ -91,18 +94,30 @@ export class Simulation {
     const duelStarts =
       duel === undefined ? undefined : duelStartPoints(map, DUEL_RULES.startOffset);
     if (duel !== undefined) this.state.match.startDuel(duel.killTarget);
+    this.handlers = createDefaultCommandHandlers({
+      rover: ROVER_SPAWN,
+      player: 'player' satisfies ControllerId,
+      missingRole: createMissingRoleChooser(SIM_MODE_BOTS),
+      pickedBot: createPickedBotChooser(SIM_MODE_BOTS),
+      bossTelegraphTicks: loadBossTelegraphTicks(this.state.config.tickRate),
+    });
     const content = loadMatchContent(this.state.config.tickRate, { ...options, structures });
     const { controllers, factory } = content;
     this.curves = content.curves;
     const omittedIds = arena?.omittedStructureIds ?? [];
-    const owners = spawnStructures(this.state, factory, { structures, mapObjects, omittedIds });
+    const { owners, carriers } = spawnStructures(this.state, factory, {
+      structures,
+      mapObjects,
+      omittedIds,
+    });
     this.state.indexStructures();
     // Before the pipeline: zones can be guard homes, which SpawnSystem finds when it is built.
     const zones = arena?.hasCaptureObjectives === false ? [] : spawnZones(this.state, factory);
     this.commandContext = { state: this.state, factory };
     if (mapObjects !== undefined && map === undefined)
       throw new Error('Map objects require a generated map');
-    if (mapObjects !== undefined) this.attachWorldObjects(mapObjects, factory, owners);
+    if (mapObjects !== undefined)
+      this.attachWorldObjects(mapObjects, factory, { owners, carriers });
     this.systemContext = { state: this.state, logger };
     this.pipeline =
       systems === undefined
@@ -218,12 +233,13 @@ export class Simulation {
 
   /**
    * Gives the state its `WorldObjectStore` over `mapObjects` (each blocking body owned by the
-   * structure in `owners`) and drops an object from it when its entity is removed.
+   * structure in `owners`, each carried object destroyed with its structure in `carriers`) and
+   * drops an object from it when its entity is removed.
    */
   private attachWorldObjects(
     mapObjects: readonly MapObject[],
     factory: EntityFactory,
-    owners: ReadonlyMap<string, string>,
+    { owners, carriers }: ReturnType<typeof spawnStructures>,
   ): void {
     this.state.worldObjects = new WorldObjectStore({
       objects: mapObjects,
@@ -231,6 +247,7 @@ export class Simulation {
       entities: this.state.entities,
       definitions: MAP_OBJECT_DEFINITIONS,
       owners,
+      carriers,
     });
     this.state.events.on('entity-removed', ({ entityId }) =>
       this.state.worldObjects?.removed(entityId),

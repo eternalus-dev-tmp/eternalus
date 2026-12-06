@@ -25,10 +25,17 @@ const createFakeContext = (): DrawContext => ({
   save: vi.fn(),
   stroke: vi.fn(),
   strokeRect: vi.fn(),
+  drawImage: vi.fn(),
+  imageSmoothingEnabled: true,
   fillStyle: '',
   strokeStyle: '',
   lineWidth: 1,
   lineJoin: 'miter',
+  font: '',
+  textAlign: 'start',
+  textBaseline: 'alphabetic',
+  fillText: vi.fn(),
+  strokeText: vi.fn(),
 });
 
 describe('MinimapProjection', () => {

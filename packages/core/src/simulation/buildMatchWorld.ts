@@ -8,13 +8,9 @@ import { SpaceIndex } from '../physics/SpaceIndex';
 import { MatchWorld } from '../state/MatchWorld';
 
 /**
- * The map's spatial pieces: the match world (its one walkability grid shared by the lane flow
- * fields and A\* for Legends), the neighbour index and A\*. All `null` without a map. With
- * `mapObjects`, the grid also blocks what the collision system blocks (06 §6): every blocking
- * object's footprints, minus its passages. A feature whose object is walkable (a Stronghold's
- * floor, whose walls and furniture are objects of their own) is not stamped; other blocking
- * features keep their stamp, which also fills a tower's hollow core so no path ends in a pocket
- * the walls close off.
+ * The map's spatial pieces: the match world (its one walkability grid, `MatchGrid.build`, shared
+ * by the lane flow fields and A\* for Legends), the neighbour index and A\*. All `null` without
+ * a map.
  */
 export const buildMatchWorld = (
   map: MapDefinition | undefined,
@@ -28,10 +24,10 @@ export const buildMatchWorld = (
   if (map === undefined) {
     return { space: null, world: null, paths: null };
   }
-  const { grid, paths } = new MatchPathfinderFactory().create(map, config, mapObjects);
+  const { matchGrid, paths } = new MatchPathfinderFactory().create(map, config, mapObjects);
   return {
     space: new SpaceIndex(map.width, map.height, SPACE_CELL_SIZE),
-    world: new MatchWorld(map, grid),
+    world: new MatchWorld(matchGrid),
     paths,
   };
 };

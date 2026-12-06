@@ -5,6 +5,7 @@ import {
 } from '../ai/defaultControllerRegistry';
 import { loadAggroRules } from '../content/ai/aggro/loadAggroRules';
 import { RETREAT_STRUCTURES } from '../content/ai/botLaner';
+import { BOSS_PROFILES } from '../content/ai/bosses/bossProfiles';
 import { BOT_DIFFICULTIES } from '../content/ai/difficulties/botDifficulties';
 import { LANE_ASSESSMENT_WEIGHTS } from '../content/ai/laneAssessmentWeights';
 import { ROVER_TACTICS } from '../content/ai/rover';
@@ -12,7 +13,10 @@ import { unitClassOf } from '../content/ai/unitClasses';
 import type { ContentCatalogue } from '../content/ContentCatalogue';
 import { LEGEND_KIND_IDS } from '../content/legends/legendKinds';
 import { loadDefaultContent } from '../content/loadDefaultContent';
-import { MAP_OBJECT_DEFINITIONS } from '../content/maps/mapObjectDefinitions';
+import {
+  MAP_OBJECT_DEFINITIONS,
+  RUINED_FORT_WALL_DEFINITION,
+} from '../content/maps/mapObjectDefinitions';
 import type { LevelCurveDefinition } from '../content/progression/progression.types';
 import { ZONE_DEFINITIONS } from '../content/zones/zoneCatalogue';
 import { loadLevelCurves } from '../content/progression/loadLevelCurves';
@@ -38,6 +42,7 @@ const createControllers = (tickRate: number): ControllerRegistry => {
       legendKinds: LEGEND_KIND_IDS,
       laneWeights: LANE_ASSESSMENT_WEIGHTS,
     },
+    bosses: BOSS_PROFILES,
   });
 };
 
@@ -62,7 +67,10 @@ const matchDefinitions = (
   structures: StructureSource,
 ): DefinitionSource => {
   const objectsById = new Map(
-    Object.values(MAP_OBJECT_DEFINITIONS).map((definition) => [definition.id, definition]),
+    [...Object.values(MAP_OBJECT_DEFINITIONS), RUINED_FORT_WALL_DEFINITION].map((definition) => [
+      definition.id,
+      definition,
+    ]),
   );
   const placed: DefinitionSource = {
     has: (id) => objectsById.has(id) || ZONE_DEFINITIONS.has(id) || units.has(id),

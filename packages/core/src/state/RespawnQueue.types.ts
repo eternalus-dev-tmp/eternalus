@@ -8,12 +8,15 @@ import type { EntityId } from './EntityStore.types';
  * time landed after it died. `cause` and `maxLevels` are the award's own.
  */
 export type OwedXp = {
-  readonly cause: 'kill' | 'structure-destroyed' | 'team-kill';
+  readonly cause:
+    'kill' | 'structure-destroyed' | 'team-kill' | 'camp-cleared' | 'checkpoint-cleared';
   readonly victimId: EntityId;
   readonly victimTeam: Team;
   readonly xp: number;
   /** How far a team-kill award may lift the Legend (DEC-237), applied when it is paid. */
   readonly maxLevels?: number;
+  /** How far a flat team-kill award lifts the Legend (DEC-371 E8a), applied when it is paid. */
+  readonly levels?: number;
 };
 
 /**

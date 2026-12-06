@@ -2,6 +2,7 @@ import { AiSystem } from '../ai/AiSystem';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from '../config/matchPhases';
 import { AI_CADENCE } from '../content/ai/cadence';
 import { DUEL_RULES } from '../content/duel/duelRules';
+import { RUINED_FORT_WALL_DEFINITION } from '../content/maps/mapObjectDefinitions';
 import { loadScoring } from '../content/match/loadScoring';
 import { XP_SOURCES } from '../content/progression/xpSources';
 import { DefaultInvariantRunner } from '../diagnostics/DefaultInvariantRunner';
@@ -45,7 +46,12 @@ export const buildDefaultPipeline = ({
       units,
       curves,
       xpSources: XP_SOURCES,
-      ...(arena === undefined ? {} : { legendsStartAtMaxLevel: DUEL_RULES.legendsStartAtMaxLevel }),
+      ...(arena === undefined
+        ? {}
+        : {
+            legendsStartAtMaxLevel: DUEL_RULES.legendsStartAtMaxLevel,
+            hasMatchXp: DUEL_RULES.hasMatchXp,
+          }),
     },
     director,
     // One scoring load: a gem kill's window is the assists' window (DEC-346).
@@ -61,6 +67,7 @@ export const buildDefaultPipeline = ({
       decide: [new AiSystem(state, controllers, AI_CADENCE, onBotCommand)],
     },
     structures,
+    ruinWall: RUINED_FORT_WALL_DEFINITION,
   });
   director.start(state);
   return pipeline;

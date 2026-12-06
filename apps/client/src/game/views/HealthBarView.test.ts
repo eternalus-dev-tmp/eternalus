@@ -21,10 +21,12 @@ const unit: EntitySnapshot = {
   team: 'dark',
   transform: { x: 0, y: 0, radius: 0.5, facing: EAST },
   health: { current: 5, max: 10 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
+  aura: null,
   gem: null,
 };
 
@@ -32,7 +34,7 @@ const unit: EntitySnapshot = {
 const fills = (entity: EntitySnapshot): unknown[] => {
   const renderer = new RecordingRenderer();
   new HealthBarView().draw(
-    { entity, position: { x: 0, y: 0 }, facing: EAST, isFocused: false },
+    { entity, position: { x: 0, y: 0 }, facing: EAST, isFocused: false, frameTick: 0, time: 0 },
     'enemy',
     renderer,
   );
@@ -49,7 +51,14 @@ describe('HealthBarView', () => {
     const renderer = new RecordingRenderer();
     const foe = { ...unit, health: { current: 3, max: 10 } };
     new HealthBarView().draw(
-      { entity: foe, position: { x: 10, y: 20 }, facing: EAST, isFocused: false },
+      {
+        entity: foe,
+        position: { x: 10, y: 20 },
+        facing: EAST,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       'enemy',
       renderer,
     );
@@ -65,6 +74,29 @@ describe('HealthBarView', () => {
     expect(track?.[2]?.y).toBeCloseTo(bottom);
     expect(fill?.[0]?.x).toBeCloseTo(10 - width / 2);
     expect(fill?.[2]?.x).toBeCloseTo(10 - width / 2 + width * 0.3);
+  });
+
+  it('lifts the track above a drawn sprite: the artwork radius replaces the footprint radius', () => {
+    const renderer = new RecordingRenderer();
+    new HealthBarView().draw(
+      {
+        entity: unit,
+        position: { x: 10, y: 20 },
+        facing: EAST,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
+      'enemy',
+      renderer,
+      4,
+    );
+    const [track] = renderer.calls.flatMap((call) =>
+      call.op === 'fillPolygon' ? [call.args[0]] : [],
+    );
+
+    expect(track?.[2]?.y).toBeCloseTo(20 - 4 - HEALTH_BAR_GAP);
+    expect(track?.[0]?.y).toBeCloseTo(20 - 4 - HEALTH_BAR_GAP - HEALTH_BAR_HEIGHT);
   });
 
   it('draws nothing for an entity without health or without a place', () => {

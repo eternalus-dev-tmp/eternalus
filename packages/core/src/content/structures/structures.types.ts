@@ -38,6 +38,38 @@ export type StructureDefinition = EntityDefinitionBase & {
    * DEC-217 (16)). A gate's outline is for reach only (DEC-217 (17)).
    */
   readonly hasFortBox?: true;
+  /**
+   * A map object with no health of its own that stands while this structure does and is destroyed
+   * with it (`WorldObjectStore`'s `carriers`): the gem's plinth, gone when the gem erupts (12 §3).
+   */
+  readonly carriedObjectId?: string;
+  /**
+   * The aura a living structure keeps (DEC-315 (4), 07 §1: the BuffTower): every unit of the
+   * structure's team within `radius` has `allyStatusId`, every unit of the other playable team
+   * has `enemyStatusId`, refreshed on `StructureAuraCadence` and ended when the unit leaves or the
+   * structure falls. Neutral units get neither.
+   */
+  readonly aura?: StructureAuraDefinition;
+};
+
+/** One structure's aura: how far it reaches and the status each side gets inside it. */
+export type StructureAuraDefinition = {
+  /** World units from the structure's centre. */
+  readonly radius: number;
+  /** The status given to units of the structure's own team. */
+  readonly allyStatusId: string;
+  /** The status given to units of the other playable team. */
+  readonly enemyStatusId: string;
+};
+
+/** How often structure auras are refreshed, as authored (`STRUCTURE_AURA_CADENCE`). */
+export type AuthoredStructureAuraCadence = {
+  readonly everySeconds: number;
+};
+
+/** The structure aura cadence as loaded (`loadStructureAuraCadence`): in ticks, at least one. */
+export type StructureAuraCadence = {
+  readonly everyTicks: number;
 };
 
 /** Which lane a spawner's horde takes: the spawner's own lane, or the team's worst lane. */
@@ -102,6 +134,11 @@ type GuardPlanBase = {
    * between two decisions plus the farthest it stands from a target in reach.
    */
   readonly leashTolerance: number;
+  /**
+   * Whether the plan's guards level from their kills and are rallied by the veterancy aura
+   * (`VeterancySystem`, 18 MS-16). Each plan in `guardPlans.ts` names the DEC row that sets it.
+   */
+  readonly canLevel: boolean;
 };
 
 /**
@@ -116,6 +153,8 @@ export type CheckpointDefenderPlanDefinition = {
   readonly postGap: number;
   /** As `GuardPlanDefinition.leashTolerance`. */
   readonly leashTolerance: number;
+  /** As `GuardPlanDefinition.canLevel` (DEC-260: owned and neutral defenders level). */
+  readonly canLevel: boolean;
 };
 
 /**
@@ -136,14 +175,19 @@ export type GuardPlanDefinition = GuardPlanBase & {
 
 /**
  * When a guard plan's posts are first filled (architecture 18 §7.1), as authored: the match's
- * first tick, or `delaySeconds` after the countdown ends (0 for camps).
+ * first tick, `delaySeconds` after the countdown ends (0 for camps), or the tick the Cathedral gem
+ * erupts (`greater-boss-summoned`, 12 §3: the Greater Boss).
  */
 type AuthoredGuardActivation =
-  { readonly at: 'match-start' } | { readonly at: 'countdown-end'; readonly delaySeconds: number };
+  | { readonly at: 'match-start' }
+  | { readonly at: 'countdown-end'; readonly delaySeconds: number }
+  | { readonly at: 'gem-eruption' };
 
 /** `AuthoredGuardActivation` as loaded: the delay in ticks. */
 type GuardActivation =
-  { readonly at: 'match-start' } | { readonly at: 'countdown-end'; readonly delayTicks: number };
+  | { readonly at: 'match-start' }
+  | { readonly at: 'countdown-end'; readonly delayTicks: number }
+  | { readonly at: 'gem-eruption' };
 
 /**
  * How a guard plan's posts refill (architecture 18 §7.1), as authored. `each`: a guard comes back
@@ -167,4 +211,9 @@ export type CathedralGemDefinition = {
   readonly statusIds: readonly string[];
   /** The gem glows for this status's duration plus `extraTicks` after each hit. */
   readonly glow: { readonly statusId: string; readonly extraTicks: number };
+  /**
+   * The eruption's blast (DEC-371 "BOSS guards" C): every unit in the capture zone the gem stands
+   * in dies to it. It is no team's, so no one is credited; `sourceId` names it as the killer.
+   */
+  readonly eruption: { readonly sourceId: string };
 };

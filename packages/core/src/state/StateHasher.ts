@@ -1,4 +1,5 @@
 import { Aether } from '../components/Aether';
+import { BossMoveCast } from '../components/BossMoveCast';
 import { Capturable } from '../components/Capturable';
 import { CathedralGemState } from '../components/CathedralGemState';
 import { ChaseWatch } from '../components/ChaseWatch';
@@ -6,7 +7,9 @@ import { Collider } from '../components/Collider';
 import { Combat } from '../components/Combat';
 import { CombatClock } from '../components/CombatClock';
 import { LastEnemyHit } from '../components/LastEnemyHit';
+import { LastLegendHits } from '../components/LastLegendHits';
 import { Health } from '../components/Health';
+import { Jump } from '../components/Jump';
 import { Movement } from '../components/Movement';
 import { Progression } from '../components/Progression';
 import { Veterancy } from '../components/Veterancy';
@@ -81,6 +84,10 @@ export class StateHasher {
       });
       parts.push(['hordes', ...hordes]);
     }
+    // Appended only once the gem erupts, for the same reason.
+    if (match.isGemErupted) {
+      parts.push(['gem-erupted']);
+    }
     // Guard posts are appended only once one exists, for the same reason.
     if (state.guards.size > 0) {
       const posts: unknown[] = [];
@@ -88,6 +95,10 @@ export class StateHasher {
         posts.push([id, guardId, respawnAtTick]);
       });
       parts.push(['guards', ...posts]);
+    }
+    // Cleared checkpoint defender sets (07 §7) are appended only once one exists.
+    if (state.guards.cleared.length > 0) {
+      parts.push(['clearedSets', ...state.guards.cleared]);
     }
     // Dead Legends waiting to respawn (DEC-295) are appended only while some wait, for the same
     // reason: each one's team, return tick and owed XP, then the waiting Legend's own fields, as
@@ -98,12 +109,13 @@ export class StateHasher {
         waiting.push([
           team,
           returnsAtTick,
-          owedXp.map(({ cause, victimId, victimTeam, xp, maxLevels }) => [
+          owedXp.map(({ cause, victimId, victimTeam, xp, maxLevels, levels }) => [
             cause,
             victimId,
             victimTeam,
             xp,
             maxLevels ?? null,
+            levels ?? null,
           ]),
           StateHasher.fieldsOf(legend),
         ]);
@@ -117,6 +129,14 @@ export class StateHasher {
         tallies.push([team, lane, amount]);
       });
       parts.push(['allyDamage', ...tallies]);
+    }
+    // Defender damage (07 §7) is appended only while some is counted, for the same reason.
+    if (state.defenderDamage.size > 0) {
+      const tallies: unknown[] = [];
+      state.defenderDamage.forEach((defenceId, legendId, amount) => {
+        tallies.push([defenceId, legendId, amount]);
+      });
+      parts.push(['defenderDamage', ...tallies]);
     }
     // Lost towers are appended only once a lane has one, for the same reason.
     const lost = PLAYABLE_TEAMS.flatMap((team) =>
@@ -162,6 +182,11 @@ export class StateHasher {
         ...health.shields.flatMap((bar) => [bar.sourceId, bar.current, bar.max]),
       ]);
     }
+    // A push waiting for the next step (a knockback landed this tick) is added only while it
+    // waits, so entities without one hash as before.
+    if (movement !== undefined && (movement.push.x !== 0 || movement.push.y !== 0)) {
+      fields.push(['push', movement.push.x, movement.push.y]);
+    }
     // Only a facing other than INITIAL_FACING is added (a turn, DEC-192, or a start facing,
     // DEC-216 (6)), so entities that keep it hash as before.
     if (
@@ -185,6 +210,10 @@ export class StateHasher {
     const combat = entity.findComponent(Combat);
     if (combat !== undefined && (combat.targetId !== null || combat.readyAtTick > 0)) {
       fields.push(['combat', combat.targetId, combat.readyAtTick]);
+    }
+    const cast = entity.findComponent(BossMoveCast);
+    if (cast !== undefined) {
+      fields.push(['boss-move', ...cast.fields]);
     }
     const vision = entity.findComponent(Vision);
     if (vision !== undefined) {
@@ -254,6 +283,17 @@ export class StateHasher {
     const lastEnemyHit = entity.findComponent(LastEnemyHit);
     if (lastEnemyHit !== undefined) {
       fields.push(['last-enemy-hit', ...lastEnemyHit.fields]);
+    }
+    // Only a held key or a jump in the air adds a field (DEC-390), so a Legend that never jumps
+    // hashes as before.
+    const jump = entity.findComponent(Jump);
+    if (jump !== undefined && (jump.isHeld || jump.isAirborne)) {
+      fields.push(['jump', ...jump.fields]);
+    }
+    // Names the Legend a boss's last-hitter levels go to (DEC-416).
+    const lastLegendHits = entity.findComponent(LastLegendHits);
+    if (lastLegendHits !== undefined) {
+      fields.push(['last-legend-hits', ...lastLegendHits.fields]);
     }
     return fields;
   }

@@ -11,10 +11,12 @@ const entity = (id: string, x: number, isGem: boolean): EntitySnapshot => ({
   team: 'neutral',
   transform: { x, y: 0, radius: 5, facing: { x: 1, y: 0 } },
   health: { current: 1, max: 1 },
+  elevation: null,
   progression: null,
   aether: null,
   area: null,
   capture: null,
+  aura: null,
   gem: isGem ? { holder: 'neutral', glowTicksLeft: 0, glowHits: 0, ticksSinceHit: null } : null,
 });
 

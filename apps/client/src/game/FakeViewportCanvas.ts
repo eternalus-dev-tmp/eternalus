@@ -69,10 +69,17 @@ export class FakeViewportCanvas extends FakeBrowserTarget implements ViewportCan
       save: ignore,
       stroke: ignore,
       strokeRect: ignore,
+      drawImage: ignore,
+      imageSmoothingEnabled: true,
       fillStyle: '',
       strokeStyle: '',
       lineWidth: 1,
       lineJoin: 'miter',
+      font: '',
+      textAlign: 'start',
+      textBaseline: 'alphabetic',
+      fillText: ignore,
+      strokeText: ignore,
     };
   }
 }
