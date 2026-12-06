@@ -197,8 +197,9 @@ const AROUND: readonly Vec2[] = [
 
 /**
  * A fight: `count` Light Warriors (at most three) on the boss's drawn body, so inside the slam's
- * reach and the basic attack's (DEC-429), replaced as they die, so it keeps striking. None of them hurts the boss; `isHurt` puts the boss in its hurt
- * phase through the developer command (DEC-417) as the Warriors arrive.
+ * reach and the basic attack's (DEC-429), replaced as they die, so it keeps striking. None of them
+ * hurts the boss; `isHurt` puts the boss in its hurt phase through the developer command (DEC-417)
+ * as the Warriors arrive.
  */
 const fight = (seed = 1, count = 2, isHurt = false): Recording => {
   const gap = SLAM.radius - 0.5;

@@ -230,7 +230,6 @@ describe('BossController', () => {
         { type: 'move', actorId: boss, direction: { x: 1, y: 0 } },
         { type: 'attack-target', actorId: boss, targetId: nearest },
       ],
-      memory: { attackId: nearest },
     });
   });
 
@@ -247,33 +246,34 @@ describe('BossController', () => {
   });
 
   it('sends its attack target once, and again after a move drops it (DEC-429)', () => {
-    const { boss, add, decide } = setUp();
+    const { state, boss, add, decide } = setUp();
     const warrior = add(HOME.x, HOME.y + 8 + SLAM.range - 0.5);
     const attack = { type: 'attack-target', actorId: boss, targetId: warrior };
 
     const first = decide({ fsm: 'roam', ...COOLING });
     expect(first.commands).toContainEqual(attack);
+    // What `attack-target` does on the next tick (`AttackTargetHandler`).
+    state.entities.setAttackTarget(boss, warrior);
     const second = decide(first.memory);
     expect(second.commands.map(({ type }) => type)).toEqual(['move']);
-    // A move start forgets the target, so the first roam after the move sends it again.
     const start = decide({ ...second.memory, [`ready:${SLAM.id}`]: 0 });
-    expect(start).toMatchObject({
-      commands: [{ type: 'boss-move', moveId: SLAM.id }],
-      memory: { attackId: null },
-    });
+    expect(start.commands).toMatchObject([{ type: 'boss-move', moveId: SLAM.id }]);
+    // `boss-move` drops the target (`BossMoveHandler`), so the first roam after the move sends it
+    // again.
+    state.entities.clearAttackTarget(boss);
     expect(decide({ ...start.memory, ...COOLING, fsm: 'roam' }).commands).toContainEqual(attack);
   });
 
   it('drops its attack target once no unit is left in the zone, and walks on (DEC-429)', () => {
-    const { boss, add, decide } = setUp();
+    const { state, boss, add, decide } = setUp();
     const gone = add(HOME.x + ZONE + 1);
-    const memory = { fsm: 'roam', ...COOLING, attackId: gone };
-    const { commands, memory: next } = decide(memory);
+    state.entities.setAttackTarget(boss, gone);
+    const { commands, memory: next } = decide({ fsm: 'roam', ...COOLING });
 
     expect(commands.map(({ type }) => type)).toEqual(['stop', 'move']);
     expect(commands[0]).toEqual({ type: 'stop', actorId: boss });
-    expect(next.attackId).toBeNull();
-    // Dropped once: the next roam sends no `stop`.
+    // Dropped once: after `stop` clears the target (`StopHandler`), the next roam sends no `stop`.
+    state.entities.clearAttackTarget(boss);
     expect(decide(next).commands.map(({ type }) => type)).toEqual(['move']);
   });
 

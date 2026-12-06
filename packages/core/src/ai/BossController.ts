@@ -130,24 +130,22 @@ export class BossController implements Controller {
           moveId: move.id,
           until: landTick,
           [`ready:${move.id}`]: landTick + ticks(move.cooldownSeconds),
-          // `boss-move` drops the attack target (`BossMoveHandler`), so roam sends it again.
-          attackId: null,
         },
       };
     }
     let next: AiMemory = { ...memory, fsm: 'roam' satisfies BossState };
     const [nearest] = targets;
-    // DEC-429 (B): the basic attack comes back between moves, at the nearest target. With no target
-    // left in the zone, `stop` drops the old one (as `LeashBehaviour` does); the `move` after it
-    // steers on.
+    // DEC-429 (B): the basic attack comes back between moves, at the nearest target. It reads the
+    // attack target from state: `boss-move` drops it (`BossMoveHandler`), so roam sends it again.
+    // With no target left in the zone, `stop` drops the old one (as `LeashBehaviour` does); the
+    // `move` after it steers on.
+    const attacking = state.entities.attackTargetOf(id);
     const before: Command[] = [];
     const after: Command[] = [];
-    if (nearest !== undefined && memory.attackId !== nearest.id) {
+    if (nearest !== undefined && attacking !== nearest.id) {
       after.push({ type: 'attack-target', actorId: id, targetId: nearest.id });
-      next = { ...next, attackId: nearest.id };
-    } else if (nearest === undefined && typeof memory.attackId === 'string') {
+    } else if (nearest === undefined && attacking !== null) {
       before.push({ type: 'stop', actorId: id });
-      next = { ...next, attackId: null };
     }
     let to = nearest === undefined ? null : BossController.clampToZone(nearest.at, turn);
     if (to === null) {

@@ -118,9 +118,12 @@ describe('the Greater Boss spawns at the gem eruption (scenario, 12 §3)', () =>
     const { simulation, config, spawnTick, feature } = match();
     const zone = GUARD_LEASH.greaterBossZone;
     stepTo(simulation, spawnTick + 1);
+    // The Legend waits just inside the edge, below and to the left of the centre. The boss's
+    // outline is its side-view art, widest to the left and right, so a Legend due west would
+    // start in its sweep.
     const warriorId = spawnWarrior(simulation, {
-      x: feature.position.x - (zone - 1),
-      y: feature.position.y,
+      x: feature.position.x - (zone - 1) * Math.SQRT1_2,
+      y: feature.position.y + (zone - 1) * Math.SQRT1_2,
     });
     // It lives through the boss's beams (DEC-371 E7), so it can get away.
     toughen(simulation, warriorId);
@@ -128,27 +131,33 @@ describe('the Greater Boss spawns at the gem eruption (scenario, 12 §3)', () =>
       const at = theBoss(simulation).transform;
       return at === null ? NaN : Math.hypot(at.x - feature.position.x, at.y - feature.position.y);
     };
+    // The boss's reach counts from its drawn body, not its centre (DEC-429).
     const gapToLegend = (): number => {
-      const at = theBoss(simulation).transform;
       const legend = positionOf(simulation, warriorId);
-      return at === null || legend === null ? NaN : Math.hypot(at.x - legend.x, at.y - legend.y);
+      const gap =
+        legend === null
+          ? undefined
+          : stateOf(simulation).entities.gapFromBody(theBoss(simulation).id, legend);
+      return gap ?? NaN;
     };
     let farthest = 0;
     const step = (): void => {
       simulation.step();
       farthest = Math.max(farthest, fromCentre());
     };
-    // The Legend waits just inside the edge. The boss beams it from afar and walks out to it while
-    // the beam cools (DEC-371 E7), until its close moves reach it: about 55 s, capped at 90 s.
+    // The boss beams it from afar and walks out to it while the beam cools (DEC-371 E7), until its
+    // close moves reach it: about 15 s, capped at 90 s. The Legend starts out of their reach.
     const capTicks = 90 * config.tickRate;
+    expect(gapToLegend()).toBeGreaterThan(SLAM.range + 2);
     let pullTicks = 0;
     while (gapToLegend() > SLAM.range + 2 && pullTicks < capTicks) {
       step();
       pullTicks += 1;
     }
-    // Then the Legend backs out of the zone, faster than the boss, which does not follow it out.
+    // Then the Legend backs out of the zone and stays out for a minute. The boss does not follow it
+    // out. With no leash it would: it creeps out between its beams and leaves the zone in about 50 s.
     simulation.enqueueCommand({ type: 'move', actorId: warriorId, direction: { x: -1, y: 0 } });
-    for (let tick = 0; tick < 10 * config.tickRate; tick += 1) {
+    for (let tick = 0; tick < 60 * config.tickRate; tick += 1) {
       step();
     }
 

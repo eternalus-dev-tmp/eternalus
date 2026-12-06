@@ -40,8 +40,9 @@ export class EntityStore {
   private added = 0;
   private sizeAtStart = 0;
   /**
-   * Scratch for `isInReach` (the aim point, then the nearest point on a big boss's body) and
-   * `turnToward` (the aim point).
+   * Scratch for `isInReach` (the aim point, then the nearest point on a big boss's body),
+   * `gapFromBody` (the nearest point on the body, through `gapPastEdgeOf`) and `turnToward` (the
+   * aim point).
    */
   private readonly aim: MutableVec2 = { x: 0, y: 0 };
 
