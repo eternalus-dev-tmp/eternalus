@@ -4,7 +4,7 @@ description: One recipe per kind of addition, from a Legend class to a port and 
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-07
 tags: [architecture, recipes, extension-points, ocp, registries]
 paths:
   [
@@ -71,13 +71,8 @@ R14 "new view" and R16 "new command".
 
 ## 2. Entities and content (R1–R7)
 
-A new entity **family** (a new abstract class under `Entity` or `Unit`, such as the `sovereign`
-family of the King, DEC-71) needs five more lines than an R1 or R4 kind. Add its literal to
-`EntityFamily` in `core/entities/Entity.types.ts`. If it is a `Unit`, add it to `UNIT_FAMILIES`
-in `core/entities/unitFamilies.ts`. Add a `defaultEntityRegistry.ts` line for each kind. Add a
-`registerFamily` line for its view in `client/game/views/defaultViewRegistry.ts`. Give it a
-controller (R18), with its id in `core/content/ai/controllerIds.ts`. A new kind in a family that
-exists needs only the lines of its own recipe (R1, R3 to R7).
+A new entity **family** is R7a. A new kind in a family that exists is its own recipe only (R1,
+R3 to R7).
 
 ### R1. Add a Legend class
 
@@ -196,6 +191,29 @@ exists needs only the lines of its own recipe (R1, R3 to R7).
   `capture-point-owner-changed`); the glyph colour follows `Capturable.ownerTeam`; the mirror test.
 - **Docs:** 07 §7; `../reference/game-design/04-objectives-capture-points-and-bosses.md`.
 - **Skill:** `new-entity` · [07 §7](07-structures-obstacles-and-destructibles.md#7-capture-points).
+
+### R7a. Add an entity family
+
+- **When:** only on an owner ruling or an ADR (DEC-71 for the `sovereign` family of the King).
+  A family is a new abstract class under `Entity` or `Unit` (04 §1). Keep the depth limit of
+  04 §9. A new kind in a family that exists is not a family: use its own recipe (R1, R3 to R7).
+- **Files:** the family's literal in `EntityFamily` (`core/entities/Entity.types.ts`); for a
+  `Unit` family, the same literal in `UNIT_FAMILIES` (`core/entities/unitFamilies.ts`); the
+  abstract class (`core/entities/<Name>.ts`); a controller (R18), with its id in `ControllerId`
+  (`core/content/ai/controllerIds.ts`); a family view (`client/game/views/<Name>View.ts`) +
+  `.test.ts`. The first kind, by R1, R3 or R4 when it is one of those: its content
+  (`core/content/<family>s/<id>.ts`) with its lines in `loadDefaultContent.ts` and
+  `loadDisplayContent.ts`, and its class (`core/entities/<family>s/<Name>.ts`) + `.test.ts`.
+  Optional: a row for the family in each map keyed by family name that must treat it in its own
+  way (the scoring hit and death rules, 12 §5; the out-of-combat healing `familyRules`).
+- **Registry lines:** `client/game/views/defaultViewRegistry.ts`:
+  `registry.registerFamily('<family>', new <Name>View());`. The first kind's line in
+  `core/entities/defaultEntityRegistry.ts`: `registry.register('<id>', <Name>);`.
+- **Tests:** for a `Unit` family, add the family to the list that `unitFamilies.test.ts` pins;
+  `defaultViewRegistry.test.ts` draws the family with its view; the first kind's test.
+- **Docs:** the family tree in 04 §1; the reference doc of the family.
+- **Skill:** `adr` for the decision, then `new-entity` for the first kind ·
+  [04 §1](04-entity-architecture.md#1-the-family-tree).
 
 ## 3. Abilities, status effects and gear (R8–R10)
 

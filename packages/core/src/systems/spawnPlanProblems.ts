@@ -4,7 +4,7 @@ import type { SpawnPlan } from './SpawnSystem.types';
 /**
  * What is wrong with `plan` on one map (`SpawnSystem`'s check when the match is built): a wave of
  * `waves` (source, wave) naming an unknown mob or a mob of another weight class, a guard plan of a
- * home in `homes` (by definition id: the plan's `home`, else its key) naming an unknown mob, and,
+ * home in `homes` (by the plan's `home` definition id) naming an unknown mob, and,
  * when the map `hasCapturePoints`, a checkpoint defender row naming an unknown mob. Each problem
  * once.
  */
@@ -18,7 +18,7 @@ export const spawnPlanProblems = (
   // Only the plans of structures and zones on this map, so a match without them needs no guard
   // content.
   const guardProblems = Object.entries(guards)
-    .filter(([id, plan]) => homes.has(plan.home ?? id))
+    .filter(([, plan]) => homes.has(plan.home))
     .flatMap(([id, { table }]) =>
       table.flatMap(({ mobId }) =>
         definitions.has(mobId) ? [] : [`${id} guard plan names unknown mob "${mobId}"`],

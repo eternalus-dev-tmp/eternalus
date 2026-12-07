@@ -450,6 +450,56 @@ describe('GuardRoster', () => {
     expect(cleared).toHaveLength(1);
   });
 
+  it('announces a home with two `group` plans cleared once, when its last group falls, and refills each group (DEC-480 (7)(d))', () => {
+    const palace = GUARD_PLANS.stronghold;
+    const throneRoom = GUARD_PLANS['stronghold-throne-room'];
+    if (palace === undefined || throneRoom === undefined || palace.respawn.kind === 'never') {
+      throw new Error('No Stronghold plans.');
+    }
+    const group = { kind: 'group', ticks: palace.respawn.ticks } as const;
+    const { state, step } = guarded(
+      {},
+      { x: -20, y: 0 },
+      {
+        ...GUARD_PLANS,
+        stronghold: { ...palace, respawn: group },
+        'stronghold-throne-room': { ...throneRoom, respawn: group },
+      },
+    );
+    step();
+    const cleared: GameEventMap['camp-cleared'][] = [];
+    state.events.on('camp-cleared', (event) => cleared.push(event));
+    const killAll = (planId: string): void => {
+      state.guards.forEach((post) => {
+        if (post.team !== 'light' || post.planId !== planId) return;
+        if (post.guardId === null) throw new Error(`A ${planId} post holds no guard.`);
+        state.entities.get(post.guardId)?.getComponent(Health).applyDamage(1e6);
+      });
+      for (let tick = 0; tick < TICK_RATE; tick += 1) step();
+    };
+
+    killAll('stronghold');
+    expect(cleared).toEqual([]);
+    killAll('stronghold-throne-room');
+    expect(cleared.map(({ entityId }) => state.entities.get(entityId)?.definitionId)).toEqual([
+      'stronghold',
+    ]);
+
+    // The palace started its own timer while the throne room still held guards: both refill, and
+    // a refill sends no clear.
+    for (let tick = 0; tick <= 121 * TICK_RATE; tick += 1) step();
+    const isHeld = (planId: string): boolean => {
+      let held = true;
+      state.guards.forEach((post) => {
+        if (post.team === 'light' && post.planId === planId && post.guardId === null) held = false;
+      });
+      return held;
+    };
+    expect(isHeld('stronghold')).toBe(true);
+    expect(isHeld('stronghold-throne-room')).toBe(true);
+    expect(cleared).toHaveLength(1);
+  });
+
   it('hashes a guard post change: filling and vacating a post each change the hash', () => {
     const hasher = new StateHasher();
     const { state, step } = guarded();

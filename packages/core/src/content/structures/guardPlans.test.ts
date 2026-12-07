@@ -9,6 +9,7 @@ import { AI_CADENCE } from '../ai/cadence';
 import { LEGEND_CLASSES } from '../legends/legendCatalogue';
 import { MOB_DEFINITIONS } from '../mobs/mobCatalogue';
 import { CHECKPOINT_DEFENDERS, GUARD_PLANS } from './guardPlans';
+import { loadGuardPlans } from './loadGuardPlans';
 import { ZONE_DEFINITIONS } from '../zones/zoneCatalogue';
 import { STRUCTURE_DEFINITIONS } from './structureCatalogue';
 
@@ -81,10 +82,8 @@ describe('GUARD_PLANS', () => {
     // targets another neutral home's mob (the corner boss, the largest unit, is one).
     const isNeutralHome = (homeId: string): boolean =>
       ZONE_DEFINITIONS.has(homeId) || STRUCTURE_DEFINITIONS.get(homeId).kind === 'camp';
-    // Each plan with the definition id of the home it guards: its `home`, else its key.
-    const plansByHome = Object.entries(GUARD_PLANS).map(
-      ([id, plan]) => [plan.home ?? id, plan] as const,
-    );
+    // Each plan with the definition id of the home it guards, as loaded (`loadGuardPlans`).
+    const plansByHome = Object.values(loadGuardPlans(30)).map((plan) => [plan.home, plan] as const);
     const neutralMobs = new Set(
       plansByHome
         .filter(([homeId]) => isNeutralHome(homeId))
@@ -131,9 +130,9 @@ describe('GUARD_PLANS', () => {
     expect(bosses).toEqual([]);
   });
 
-  it('gives every plan a structure or zone home (its `home`, else its key), so no plan is silently left unused', () => {
-    const unknown = Object.entries(GUARD_PLANS)
-      .map(([id, plan]) => plan.home ?? id)
+  it('gives every plan a structure or zone home (its `home`, filled by `loadGuardPlans`), so no plan is silently left unused', () => {
+    const unknown = Object.values(loadGuardPlans(30))
+      .map(({ home }) => home)
       .filter((id) => !STRUCTURE_DEFINITIONS.has(id) && !ZONE_DEFINITIONS.has(id));
 
     expect(unknown).toEqual([]);

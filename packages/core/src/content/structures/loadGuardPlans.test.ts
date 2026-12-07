@@ -15,11 +15,20 @@ describe('loadGuardPlans', () => {
     expect(authored.respawn).toEqual({ kind: 'each', seconds: 120 });
     expect(loaded['spawner-tower']).toEqual({
       ...authored,
+      home: 'spawner-tower',
       respawn: { kind: 'each', ticks: 3600 },
     });
     expect(loaded['forest-camp-light']?.respawn).toEqual({ kind: 'group', ticks: 3600 });
     expect(loadGuardPlans(10).stronghold?.respawn).toEqual({ kind: 'each', ticks: 1200 });
     expect(Object.keys(loaded)).toEqual(Object.keys(GUARD_PLANS));
+  });
+
+  it("names each plan's home: its own key when left out, else the home it names (DEC-454, DEC-480 (7)(b))", () => {
+    const loaded = loadGuardPlans(30);
+
+    expect(GUARD_PLANS['spawner-tower']?.home).toBeUndefined();
+    expect(loaded['spawner-tower']?.home).toBe('spawner-tower');
+    expect(loaded['stronghold-throne-room']?.home).toBe('stronghold');
   });
 
   it('converts the delay after the countdown from seconds to ticks and keeps `never`', () => {
