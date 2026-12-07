@@ -60,8 +60,9 @@ import { MatchTimeline } from './match/MatchTimeline';
 import { timelineFrameOf } from './config/timelineFrameOf';
 import type { DefinitionSource, WeaponSource } from './entities/EntityFactory.types';
 import { cappedUnitsOf } from './entities/unitCap';
-import { throneRoomBounds, throneStandingPoint } from './map/buildingPlacement';
-import { MONARCH } from './content/sovereigns/monarch';
+import { thronesOf } from './map/buildingPlacement';
+import { SovereignSpawner } from './entities/SovereignSpawner';
+import { CommandRejectionLog } from './diagnostics/CommandRejectionLog';
 import type {
   GameEventHandler,
   GameEventMap,
@@ -134,6 +135,8 @@ export class Simulation {
    * @throws ConfigValidationError when `options.config` is invalid, before anything runs.
    * @throws MapGenerationError when `config.map.navCellSize` is not finer than a lane tower fort
    *   wall on a map with lane towers (`MatchGrid.build`).
+   * @throws Error when a team's Stronghold has no generated wall ring and `hasSovereigns` is not
+   *   false: its King would have no throne room, so that team could never lose (`thronesOf`).
    */
   public constructor({
     config,
@@ -150,6 +153,7 @@ export class Simulation {
     guardPlans,
     duel,
     structures = STRUCTURE_DEFINITIONS,
+    hasSovereigns = true,
   }: SimulationOptions) {
     const validConfig = validateGameConfig(config);
     const timeline = MatchTimeline.resolve(validConfig);
@@ -226,11 +230,11 @@ export class Simulation {
     // Before the pipeline: zones can be guard homes, which SpawnSystem finds when it is built.
     const zones =
       arena?.hasCaptureObjectives === false ? [] : Simulation.spawnZones(this.state, factory);
-    // The first units of the match (DEC-435). Only a full match has Sovereigns: the rule that
-    // ends it when one dies runs in the default pipeline's director, and a Duel has none.
+    // The first units of the match (DEC-435). A Duel has none (`DUEL_RULES.arena`); a test on a
+    // hand-made map with no wall rings passes `hasSovereigns: false` (DEC-480 (4)).
     const sovereigns =
-      systems === undefined && duel === undefined
-        ? Simulation.spawnSovereigns(this.state, factory)
+      (arena?.hasSovereigns ?? hasSovereigns) && map !== undefined
+        ? new SovereignSpawner(factory).spawn(this.state, thronesOf(map))
         : [];
     this.commandContext = { state: this.state, factory };
     if (mapObjects !== undefined && map === undefined)
@@ -314,20 +318,9 @@ export class Simulation {
     for (const zone of zones) {
       this.state.events.emit('entity-spawned', zone);
     }
-    // After the end, every bot and human command is rejected as `match-ended` through the run-on
-    // (DEC-92). Only the first is logged, so the rejections do not flood the TRACE ring (HC-S9).
-    let wasMatchEndLogged = false;
-    this.state.events.on('command-rejected', ({ command, reason }) => {
-      if (reason === 'match-ended') {
-        if (wasMatchEndLogged) return;
-        wasMatchEndLogged = true;
-      }
-      logger.log(
-        makeLogRecord('INFO', 'core.commands', `Rejected ${command.type}: ${reason}`, {
-          tick: this.state.tick,
-          event: { name: 'command-rejected', attributes: { commandType: command.type, reason } },
-        }),
-      );
+    const rejections = new CommandRejectionLog(logger);
+    this.state.events.on('command-rejected', (rejection) => {
+      rejections.record(rejection, this.state.tick);
     });
     this.recordCheckpoint();
   }
@@ -703,38 +696,6 @@ export class Simulation {
       spawned.push({ entityId: entity.id, kind, team: feature.team });
     }
     return spawned;
-  }
-
-  /**
-   * Creates each team's Sovereign (the `monarch` definition) at the throne point of its Stronghold,
-   * facing the enemy Stronghold, before any other unit (DEC-435), with its throne room: the placed
-   * art box of the throne hall, computed here once (DEC-461, HC-B77 (1)). A Stronghold without a
-   * wall ring has no throne room, so its team gets none. Setup, like the zones: the caller announces
-   * them once the pipeline listens.
-   *
-   * @returns Each Sovereign's `entity-spawned` payload, in spawn order.
-   */
-  private static spawnSovereigns(
-    state: GameState,
-    factory: EntityFactory,
-  ): GameEventMap['entity-spawned'][] {
-    const features = state.world?.definition.features ?? [];
-    return PLAYABLE_TEAMS.flatMap((team) => {
-      const stronghold = features.find(
-        ({ kind, team: owner }) => kind === 'stronghold' && owner === team,
-      );
-      if (stronghold?.wallBoundary === undefined) return [];
-      const position = throneStandingPoint(stronghold, team, stronghold.wallBoundary);
-      const { kind } = factory.definitions.get(MONARCH.id);
-      const entity = factory.create(kind, MONARCH.id, {
-        team,
-        position,
-        throneRoom: throneRoomBounds(stronghold, team, stronghold.wallBoundary),
-        ...state.world?.startFacing(team, position),
-      });
-      state.entities.add(entity);
-      return [{ entityId: entity.id, kind, team }];
-    });
   }
 
   /** The controller a bot of `slot`'s role plays with: a Rover's or a lane bot's. */

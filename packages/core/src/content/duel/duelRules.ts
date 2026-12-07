@@ -8,6 +8,8 @@ import type { DuelArenaRules } from './duelRules.types';
 const DUEL_ARENA: DuelArenaRules = {
   spawnsMobs: false,
   hasCaptureObjectives: false,
+  // DEC-348: no Strongholds, so no thrones and no Kings (DEC-480 (4)).
+  hasSovereigns: false,
   // DEC-348: "no towers, gates, camps or Strongholds". Not `cathedral`: the gem stays.
   omittedStructureIds: [
     'stronghold',

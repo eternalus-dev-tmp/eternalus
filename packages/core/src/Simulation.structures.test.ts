@@ -174,6 +174,7 @@ describe('Simulation structures', () => {
       logger: new MemoryLogger(),
       debug: TEST_DEBUG_CONFIG,
       map: TWO_LANE_MAP,
+      hasSovereigns: false,
       structures: catalogue,
     });
 

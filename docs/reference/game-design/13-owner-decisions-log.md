@@ -34,6 +34,9 @@ DEC-484 and part (1) of DEC-480 are built on `feat/king-throne-room`, with DEC-4
 | DEC-480 | **The King's code clean-ups are approved, every part** (HC-B77). Card "King code clean-ups": seven parts, none of them changes what the player sees: (1) one throne point, kept on the King; (2) the move casters in a neutral module; (3) a `SovereignSpawner`; (4) an explicit "has Sovereigns" match flag, with critic N10; (5) one beam shape; (6) the cleave finds targets through the spatial index; (7) critic 84 items (a) to (e). The owner chose "A: approve all parts". Part (1) is built with DEC-461 (`feat/king-throne-room`): the King keeps his throne point and room in his `ThroneRoom` component, and his controller and his throne-room guards read them there. Parts (2) to (7) follow in later PRs on `feat/king`.                        | architecture 11 §4.8, 18 §7 and 07 §13 (part (1)) |
 | DEC-484 | **The King also fights an attacker that he can reach, and he never leaves his room** (HC-Q173). Card "Does the King fight an enemy that hits him from just outside his room?" ("What you see: [...] The front wall of the room is only 1.6 m in front of him. A minion that walks up to the King stops 3.1 m from him and hits him. So it stands 1.5 m outside the room. [...] So he stands still and takes the hits."): the owner chose "A: he also fights an attacker he can reach, and never leaves the room". With the snipe, he answers every attacker. Built: the King's controller also takes as his target a unit of another team that has him as its attack target and that he can reach. He stands while it is in reach, so he never leaves the room. | architecture 11 §4.8                              |
 
+Parts (3), (4) and (7)(a) of DEC-480 are built on `feat/king-sovereign-spawner` (architecture
+12 §2 and §13).
+
 ## Batch 2026-12-06 (Owner Calls v125: the King's throne room)
 
 The owner's answers of 2026-12-06 to Owner Calls v125, pasted in chat to the session

@@ -20,6 +20,7 @@ const createTarget = ({ config: setupConfig, seed, roster }: ReplaySetup) =>
     seed,
     logger: new NullLogger(),
     map: TWO_LANE_MAP,
+    hasSovereigns: false,
     ...(roster === undefined ? {} : { roster }),
   });
 const build = () => createTarget({ config: config(), seed: 5, roster: ROSTER });

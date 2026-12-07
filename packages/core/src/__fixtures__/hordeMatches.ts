@@ -52,6 +52,7 @@ export const match = (map: MapDefinition, seed = 1, isMarchingOnly = false) => {
     logger,
     debug: TEST_DEBUG_CONFIG,
     map,
+    hasSovereigns: false,
     ...(isMarchingOnly ? { content: MARCHING_ONLY } : {}),
   });
   return { simulation, logger, config };

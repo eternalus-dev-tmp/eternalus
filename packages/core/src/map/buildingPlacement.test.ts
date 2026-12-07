@@ -3,7 +3,7 @@ import { DEFAULT_MAP_LAYOUT } from '../content/maps/defaultMapLayout';
 import { BUILDING_GEOMETRY as G } from '../content/maps/buildingGeometry';
 import { MapGenerator } from './MapGenerator';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
-import type { MapDecoration, MapFeature } from '../content/maps/maps.types';
+import type { MapDecoration, MapDefinition, MapFeature } from '../content/maps/maps.types';
 import type { PlayableTeam } from '../teams/teams.types';
 import type { Rect, Vec2 } from '../utils/geometry.types';
 import {
@@ -11,6 +11,7 @@ import {
   placePalace,
   throneRoomBounds,
   throneStandingPoint,
+  thronesOf,
 } from './buildingPlacement';
 describe('placePalace', () => {
   it('translates authored points to a generated anchor and reads scale from the supplied wall ring', () => {
@@ -134,4 +135,51 @@ describe('throneRoomBounds (DEC-461)', () => {
       expect(Math.sign(palace.x - front)).toBe(ahead);
     },
   );
+});
+
+describe('thronesOf (DEC-435, DEC-480 (4))', () => {
+  const map = new MapGenerator().generate(createDefaultGameConfig(), 1);
+  const strongholdOf = (team: PlayableTeam): MapFeature => {
+    const stronghold = map.features.find(
+      (feature) => feature.kind === 'stronghold' && feature.team === team,
+    );
+    if (stronghold?.wallBoundary === undefined) throw new Error('Fixture has no Stronghold');
+    return stronghold;
+  };
+
+  it("gives each team's throne point and room from its Stronghold and wall ring, light first", () => {
+    expect(thronesOf(map)).toEqual(
+      (['light', 'dark'] as const).map((team) => {
+        const stronghold = strongholdOf(team);
+        const ring = stronghold.wallBoundary ?? DEFAULT_MAP_LAYOUT.wallRing;
+        return {
+          team,
+          position: throneStandingPoint(stronghold, team, ring),
+          throneRoom: throneRoomBounds(stronghold, team, ring),
+        };
+      }),
+    );
+  });
+
+  it('gives no throne to a team with no Stronghold', () => {
+    const noDark: MapDefinition = {
+      ...map,
+      features: map.features.filter(({ id }) => id !== strongholdOf('dark').id),
+    };
+
+    expect(thronesOf(noDark).map(({ team }) => team)).toEqual(['light']);
+  });
+
+  it('throws for a Stronghold with no generated wall ring: its team would have no King', () => {
+    const noLightWalls: MapDefinition = {
+      ...map,
+      features: map.features.filter(
+        ({ kind, team }) => !(kind === 'wall-segment' && team === 'light'),
+      ),
+    };
+
+    expect(() => thronesOf(noLightWalls)).toThrow(
+      `Missing generated wall arc for ${strongholdOf('light').id}`,
+    );
+  });
 });

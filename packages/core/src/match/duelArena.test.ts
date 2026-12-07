@@ -19,6 +19,7 @@ const arena = (
 ): DuelArenaRules => ({
   spawnsMobs: false,
   hasCaptureObjectives: false,
+  hasSovereigns: false,
   omittedStructureIds: [],
   omittedObjectKinds: [],
   omitsSideObjects: false,
