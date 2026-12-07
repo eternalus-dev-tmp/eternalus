@@ -53,3 +53,8 @@ Post-presentation Â· feat/boss-brain (PR #187, base `phase/post-presentation`) Â
   sweeps do not (item 13). Not taken: items 6, 10 and 11 (noted in the PR), item 12 (no history
   rewrite). Break checks 71b, 72 and 73 turned the targeted tests red, and each file was restored
   byte for byte.
+- Added 2026-12-07 (E7-BOSS-BRAIN-17): critic loop 3 (the owner's maximum) gave PASS with 5 nits.
+  Done: the leash test's comment names the no-leash break; the sweep test also stands on a 4 m
+  zone, so DEC-482 is pinned for the sweep (break 74 turned it red); the slam test's title names
+  DEC-482; doc 11 cites FR-045 for the beam's zone cut. Not taken: the commit type nit (no
+  history rewrite).

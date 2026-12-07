@@ -463,7 +463,8 @@ work named:
   dashes the boss `length` metres along its facing (a push on itself, cut short at its zone's
   edge) and hits every unit on that path, within `width / 2` of its line (`unitsAlong`); `line`
   (the beam, 2026-11-20) hits every unit on a line `length` long and `width` wide from the boss,
-  which does not move. The zone's edge cuts the line (`unitsAlong`, DEC-482); walls do not.
+  which does not move. The zone's edge cuts the line (`unitsAlong`, FR-045; DEC-482 keeps it);
+  walls do not.
   The second sweep is the sweep with a wider cone. `roar` lands with no effect (only
   `boss-move-executed`): balancing.md gives the GreaterBoss's roar none. The facing is the one
   `boss-move` turned it to: the boss stands still through the telegraph, so the move lands
