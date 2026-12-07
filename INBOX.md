@@ -47,7 +47,8 @@ review comments under "Feedback". Answered decisions are recorded in
       Legends take reduced damage and de-buffs for 5 seconds post-revive."
       (12) Magus Staff Proficiency description: "Staves channel the Aether with greater force: more
       damage and longer range." (`magus.ts`, `detailDescriptions.proficiency`; every Magus Legend
-      shows it too). Figma 148:182: "Staves deal increased damage and have longer range."
+      shows it too). Figma 148:182: "Staves deal increased damage and have longer range", and the
+      frame's text then ends with ", ...": its list of staff effects is open.
       (13) Magus Arcane Intellect description: "Arcane study sharpens every spell: each ability
       grows stronger and costs less Aether as it levels up." (`magus.ts`,
       `detailDescriptions.specialty`). Figma 148:189 and DEC-63: "Increases strength of abilities
@@ -350,6 +351,18 @@ Reply inline (`Decision: …`).
       schedules it. _Question for the owner:_ may we add this function to core? _Recommendation
       (the agent's):_ yes, adopt it. The client and the bots then share one rule.
       Decision: …
+
+- [ ] **Better than design: the save failure kinds by name (`feat/loadout-per-legend` pre-PR
+      critic, DEC-471, 2026-12-07).** For sign-off; not built. Nothing a player sees changes. The
+      save notice picks its line by the failure kind in `detail` (`version` or `blocked`). The
+      `persistence-status` event types `detail` as `string | null`, as the 13 §5 code block says.
+      So the compiler does not check the keys of `persistence.byCause` (`ui/strings.ts`). If a
+      kind is renamed or a key is mistyped, the notice falls back to the DEC-447 line, and no
+      check fails. Proposal: a union `PersistenceFailureKind` (`unavailable`, `version`,
+      `blocked`, `unknown`) in `bridge/events.ts` types `detail`. `game/createPersistence.ts`
+      narrows the kind to it. The lines use `satisfies`, as `REASON_BANNERS` does. The 13 §5 code
+      block changes. _Recommendation (the agent's):_ yes, adopt it; it is about 15 lines. Owner
+      Calls card HC-B84 asks this.
 
 - [x] **HC-B31 — A repair to a guardrail needs only a row in the decisions log (DEC-331 critic,
       2026-11-22; better than the design, owner sign-off asked).** Owner: sholtzman.

@@ -4,7 +4,7 @@ description: The "single access with a controller in front" design for local dat
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-07
 tags: [architecture, persistence, indexeddb, repositories, dto, migrations, resources, assets]
 paths: ['apps/client/src/data/**']
 related:
@@ -383,7 +383,7 @@ fails fast; the edges degrade and never swallow (CP-12).
 | ---------------- | -------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------- |
 | `unavailable`    | `indexedDB` missing, open rejected, private-mode failure | builds the `fallback()` `MemoryStorageAdapter`, reopens, logs at ERROR | `degraded`: "progress will not be saved"        |
 | `version`        | stored schema newer than `DB_VERSION`                    | no downgrade attempt; fallback as above                                | `degraded`: "newer data found; update the game" |
-| `blocked`        | another tab holds an old connection during upgrade       | fallback at once (DEC-448)                                             | "close other tabs and reload"                   |
+| `blocked`        | another tab holds an old connection during upgrade       | fallback at once (DEC-448)                                             | `degraded`: "close other tabs and reload"       |
 | `quota-exceeded` | a write exceeds the origin quota                         | eviction policy, one retry, then warn                                  | `ready` with a storage warning                  |
 | `aborted`        | transaction aborted (shutdown, disk removed)             | the unit of work rejects; nothing partial; caller may retry            | transient banner                                |
 | `data-clone`     | a non-cloneable value reached `put`                      | a bug: throws in tests, logs at ERROR in the browser                   | —                                               |

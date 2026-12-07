@@ -33,7 +33,8 @@ export const MAGUS = {
   // Figma 145:150, 148:182 and 148:189 (View Details Example) without their "(PLEASE ENHANCE AND
   // MAKE THEMATIC)" note (DEC-468). The owner let an agent enhance them: each is an agent rewording
   // that keeps the frame's facts (148:189 is DEC-63's Arcane Intellect text). The "5 seconds" is
-  // the frame's; no doc has that rule yet.
+  // the frame's; no doc has that rule yet. 148:182 ends with ", ...": its list of staff effects is
+  // open.
   detailDescriptions: {
     signature:
       'Draw an intact fallen ally Legend back through the Aether. For 5 seconds after they rise, ' +

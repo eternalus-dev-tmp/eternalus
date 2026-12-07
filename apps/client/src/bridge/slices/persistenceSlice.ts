@@ -5,7 +5,7 @@ import type { PersistenceStatus } from '../events';
 /** The persistence status the UI reads (the `persistence-status` event). */
 type PersistenceSliceState = {
   readonly status: PersistenceStatus;
-  /** The failure's `StorageError` kind; `null` while `ready`. */
+  /** The failure's `StorageError` kind; `null` while `ready`, or when the kind is not known. */
   readonly detail: string | null;
 };
 

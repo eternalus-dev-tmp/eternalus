@@ -299,7 +299,7 @@ export type BridgeEventMap = {
   /**
    * Whether the player's progress is saved (architecture 13 §5, 14 §10). Published once with
    * `degraded`, when storage falls back to memory; `detail` is the `StorageError` kind of that
-   * fallback, or `null`. The UI then shows "progress will not be saved".
+   * fallback, or `null`. The UI then shows the notice line for that kind (DEC-447, DEC-471).
    */
   'persistence-status': { readonly status: PersistenceStatus; readonly detail: string | null };
 };

@@ -91,6 +91,10 @@ describe('LEGEND_CLASSES', () => {
       'Arcane study sharpens every spell: each ability grows stronger and costs less Aether as it ' +
         'levels up.',
     );
+    // DEC-473: the owner's number for Enduring.
+    expect(LEGEND_CLASSES.get('sentinel').detailDescriptions.specialty).toContain(
+      '(10% of health remaining)',
+    );
   });
 
   it('builds each class with the entity kind of the same name', () => {
