@@ -26,8 +26,8 @@ jobs:
   check:
     name: npm run check (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # 25, not 15: on one commit the Windows job was cancelled at 15 minutes, then passed in 9.5 (DEC-254).
-    timeout-minutes: 25
+    # 45, not 25 (DEC-254): Windows lint and tests grew to about 35 minutes (DEC-459).
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
