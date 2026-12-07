@@ -11,6 +11,7 @@ import { MapObjectBody } from '../components/MapObjectBody';
 import { Movement } from '../components/Movement';
 import { Transform } from '../components/Transform';
 import { TeamMembership } from '../components/TeamMembership';
+import { ThroneRoom } from '../components/ThroneRoom';
 import type { Team } from '../teams/teams.types';
 import { distance, isPointInAnyPolygon, nearestPointOnPolygons } from '../utils/geometry';
 import type { Polygon, Vec2 } from '../utils/geometry.types';
@@ -22,6 +23,7 @@ import type {
   EntityId,
   RemovalCause,
   RemovalRecord,
+  ThroneRoomView,
 } from './EntityStore.types';
 
 /**
@@ -323,6 +325,11 @@ export class EntityStore {
    */
   public detourWaypointOf(id: EntityId): Vec2 | null {
     return this.entities.get(id)?.findComponent(ChaseWatch)?.waypoint ?? null;
+  }
+
+  /** The Sovereign's throne room (`ThroneRoom`, DEC-461); `undefined` for any other entity. */
+  public throneRoomOf(id: EntityId): ThroneRoomView | undefined {
+    return this.entities.get(id)?.findComponent(ThroneRoom);
   }
 
   /** Whether the entity exists and has health left (`false` for anything without `Health`). */

@@ -12,5 +12,11 @@ export type Rect = {
   readonly height: number;
 };
 
+/** A circle in world units: its centre and its radius. */
+export type Circle = {
+  readonly center: Vec2;
+  readonly radius: number;
+};
+
 /** A closed shape made of points in order. The last point connects back to the first. */
 export type Polygon = readonly Vec2[];

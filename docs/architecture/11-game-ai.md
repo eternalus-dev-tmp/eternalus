@@ -4,7 +4,7 @@ description: How every non-player entity decides what to do (the Controller cont
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-07
 tags: [architecture, ai, bots, controllers, core]
 paths: ['packages/core/src/ai/**', 'packages/core/src/content/ai/**']
 related:
@@ -283,13 +283,23 @@ error, highest weights; cadence every 3rd tick. `Recommendation:` the allied Rov
 
 ### 4.8 SovereignController (MVP, the King, DEC-72, DEC-432)
 
-The King (family `sovereign`, leaf `Monarch`) holds his throne room: a circle round his throne
-point. The throne point is where he stands at his first decision; he spawns there, and the
-countdown holds him still. Each decision he takes the nearest living unit of another team, enemy
-or neutral, whose centre is in the room. He keeps that target while it stays in the room, walks
-toward it, and attacks it with his own weapon (the cleave). His goal point never leaves the room:
-it is clamped to the room radius less a margin. With no target in the room he drops his target
-and walks back to the throne point.
+The King (family `sovereign`, leaf `Monarch`) holds his throne room: the drawn throne hall of his
+Citadel (DEC-461). `Simulation` computes the room once, when it spawns the King, from the map
+data: the hall's art box (`BUILDING_GEOMETRY.palace.throne.room`), placed on the map as the throne
+point is (`throneRoomBounds`). The King keeps the room in his `ThroneRoom` component, with his
+spawn position as the throne point (HC-B77 (1)). His controller reads it there
+(`EntityStore.throneRoomOf`), so the room never depends on where he stands when he decides. A King
+with no throne room decides nothing. Each decision he takes the nearest living unit of another
+team, enemy or neutral, whose centre is in the room's box (edges included). He also takes a unit
+of another team that has him as its attack target and that he can reach, even outside the box
+(DEC-484), so an enemy just past the room's front edge cannot hit him unanswered. He keeps that
+target while it stays an intruder, walks toward it, and attacks it with his own weapon (the
+cleave). His goal point never leaves the room: it is clamped, per axis, to the box less a margin,
+and he stands while his target is in reach. Where blocked ground (the throne furniture) lies on
+the straight line to his goal, he walks to the next A\* waypoint of `state.paths` round it, as a
+bot Legend does (§4.2). He takes only a waypoint inside the box: the box is convex and holds both
+ends of the leg, so the leg stays in the room. With no such way, he stands. With no target he drops his target and walks back
+to the throne point.
 
 He snipes an enemy that attacks him from out of his reach. An enemy is a sniper when its attack
 target is the King, the King is in its reach, and it is not in his reach; this needs no landed
@@ -302,11 +312,13 @@ lands (a boss sets no attack target, so it keeps its facing). The beam hits ever
 on its line; the damage pipeline blocks friendly fire.
 
 The Citadel Host guards the throne room: the Stronghold's second guard plan, its throne-room
-Host, is anchored on the team's Sovereign, and its palace guards stay round the palace (DEC-454,
-[18](18-minion-system.md) §7). His slow healing after a long quiet is a family rule of
-out-of-combat healing ([04](04-entity-architecture.md) §5). The numbers live in his AI profile
-(`content/ai/sovereigns/sovereignProfiles.ts`); the room radius is the Host's leash
-(`GUARD_LEASH.throneRoom`), so the King and his guards share one throne room.
+Host, is anchored on the team's Sovereign. Its posts ring his throne point and its leash is his
+room's box, read from the same `ThroneRoom`, so the King and his guards share one throne room. Its
+palace guards stay round the palace (DEC-454, DEC-461, [18](18-minion-system.md) §7). His slow
+healing after a long quiet is a family rule of out-of-combat healing
+([04](04-entity-architecture.md) §5). The numbers live in his AI profile
+(`content/ai/sovereigns/sovereignProfiles.ts`); the room's shape lives in the map content
+(`content/maps/buildingGeometry.ts`).
 
 ## 5. Determinism
 
@@ -361,7 +373,11 @@ the bot walks a cached leg is found at its next decision (owner, DEC-379 and DEC
 replace DEC-373). `StuckSystem` is a second A\* consumer, outside the decision budget:
 `STUCK_DETECTION.maxPlansPerTick` caps its plans a tick, and `pathMaxSearchArea` caps each plan.
 Its detour waypoints follow the same map-version rule as the bot's cache: one planned on an older
-version is planned again at once (`ChaseWatch.isWayStale`, owner, DEC-392).
+version is planned again at once (`ChaseWatch.isWayStale`, owner, DEC-392). The Sovereign's
+controller (§4.8) is a third A\* consumer, inside the decision budget. It searches only while its
+straight line is blocked, one search per decision, and it keeps no cache: two Kings and a way of
+room size cost little, and `pathMaxSearchArea` caps each search. If profiling shows the cost, it
+takes the bot's cache.
 Requests over the cap wait (`ChaseWatch.isPlanDue`), served in store order; the upgrade path is a
 round-robin cursor. Other heavy work (flow
 fields) belongs to `PathingSystem`, which time-slices its rebuilds

@@ -3868,48 +3868,25 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     (11) approved, "One source" (question dialog): the capture court comes from the capture
     fort's drawn wall box, inset by the wall thickness, in the tidy PR.
 
-- [ ] **HC-B77 — The King: better than the design, not built, for sign-off (DEC-139; `feat/king`,
-      PR #178, critic 81 items B1 to B4, B6, B7, N10).** Approve each part to schedule it, or say
-      no. None of them changes what the player sees.
-  - (1) One throne point. Three places find it now: the King's spawn
-    (`throneStandingPoint` in `Simulation`), the King's controller (its first decision) and the
-    throne-room guard anchor (`GUARD_POST_ANCHORS.sovereign`). They agree only because the
-    countdown holds the King still. Compute the room once at spawn (centre and radius) and keep it
-    on the King. With DEC-461, this is also the one source of the room's bounds.
-  - (2) Move casters in a neutral module. Boss content imports the King's profiles to build
-    `MOVE_CASTERS`. A `content/ai/moveCasters.ts` file lists every caster, and `BOSS_MOVES` and
-    `loadBossTelegraphTicks` read it.
-  - (3) A `SovereignSpawner` next to `LegendSpawner` in `entities/`. `Simulation.ts` grows from
-    791 to 841 lines (guideline about 300); the King's spawn is setup code, as the roster
-    helpers are (HC-S7).
-  - (4) An explicit "has Sovereigns" match flag in place of
-    `systems === undefined && duel === undefined`. A test that passes its own systems gets no King
-    and no warning. Critic N10 joins this part: a standard match that builds a team with no King
-    (a Stronghold with no wall ring) reports nothing, and that team can never lose. An ERROR log
-    now would break every two-lane test that asserts no WARN or ERROR, so the flag comes first,
-    and then the log or a throw.
-  - (5) One beam shape. The King's snipe copies the Greater Boss beam's numbers (30 m x 1.5 m),
-    and its `range` repeats its `length`. Use one shared beam-shape constant and `range: length`.
-    The timings stay apart, so you can tune the King on his own.
-  - (6) The King's cleave finds targets through the spatial index (`state.space`), not a scan of
-    the whole entity store. The cost is small today (two Kings).
-  - (7) Critic 84 items D1 to D5 (2026-11-30). Approve each letter on its own.
-    - (a) One small class keeps the "log one rejected command after the end" rule (HC-S9). Today
-      a flag inside the `Simulation` constructor keeps it. The class could also write one summary
-      line at the end of the run-on ("N commands rejected after the end"). Name:
-      `CommandRejectionLog` in `diagnostics/`. This also helps part (3).
-    - (b) A guard plan finds its home room by one rule. Today two places apply "the plan's home,
-      else its own ID". Fill `GuardPlanDefinition.home` once when the plans load
-      (`loadGuardPlans`), and make the field required.
-    - (c) The extension recipes (`17-extension-recipes.md`) get a numbered recipe "R19. Add an
-      entity family", in the same form as R1 to R7. Today a loose paragraph in 17 §2 says it.
-    - (d) A home with two guard plans pays the camp-clear award once. Today each cleared plan
-      that respawns as a group sends `camp-cleared`, so such a home could pay two times. This
-      cannot happen today: only the Stronghold has two plans, and both respawn guard by guard.
-      Send the plan ID with `camp-cleared`, or send it only when the last plan of the home
-      clears.
-    - (e) One typed test helper replaces the four `as typeof GUARD_PLANS` casts in
-      `SpawnSystem.guards.test.ts`. This is a later tidy PR.
+- [ ] **HC-B85 — The King's throne room: better than the design, not built, for sign-off
+      (DEC-139; `feat/king-throne-room`, PR A on top of PR #178, critic items B1 to B3; Owner
+      Calls v134).** Approve each part to schedule it, or say no. None of them changes what the
+      player sees. Recommended: approve all three, in one follow-up PR after PR A.
+  - (1) One leash value type. A guard post keeps its leash two times: as a circle (`homeX`,
+    `homeY`, `homeRadius`) and as a box (`homeBox`). `BossController.zoneOf` and
+    `unitsAlong.reachInZone` still read only the circle; for a throne-room post they would see a
+    circle of radius 0, and only a content test stops that. A `LeashArea` value object in
+    `state/guardLeashArea.ts` (box, radius and leash; `pastEdge`, `reachFrom`, `contains`,
+    `clamp`) that every guard and boss consumer reads. Docs: 18 §7 names the type; 11 says that a
+    boss zone is its post's leash area.
+  - (2) A runtime invariant for the King. DEC-72 and DEC-484 say that he never leaves his room;
+    today only tests check it. `SovereignInRoomInvariant` (`sovereign-in-room`, periodic, error):
+    the centre of a living Sovereign is in his box plus one decision's walk, as `leashTolerance`
+    is for the guards. Docs: a new 15 §3 row; 11 §4.8 names it.
+  - (3) One waypoint-steering helper in `ai/` for `SovereignController.heading` and
+    `BotMovement.moveTo`: it searches only when the line is blocked, has an optional cache keyed
+    by `PathQuery.version` and an optional "only inside this area" test. It closes the
+    `ponytail:` note in `heading`. Docs: 11 §6 names it. Low priority (2 Kings).
 
 ## Requests for the agent - THESE SESSIONS ARE NO LONGER AROUND; THESE DECISIONS MUST BE MADE BY UPCOMING SESSIONS
 
@@ -4215,14 +4192,46 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
       searches, and DEC-240 makes one failed search up to 4 times dearer. Evidence:
       `eternalus-agent-work/tower-ruins-and-routes/astar-finding-2026-11-10.md`.
 
-- [ ] **Build DEC-461: the throne room follows the drawn hall shape (2026-12-06)** — Owner: the
-      GAME-LOOP-AND-POST-GAME session chain, a follow-up PR on top of `feat/king` (PR #178),
-      branch `feat/king-throne-room`. The game computes the throne room once at match start
-      from the Citadel map data (`BUILDING_GEOMETRY.palace.throne.room`, placed on the map as
-      the throne point is). The King's zone and the throne-room guards' leash then use that
-      room, in place of the circle of 10 m from the throne point (`GUARD_LEASH.throneRoom`).
-      HC-B77 (1) goes in the same PR: the room is computed once at spawn and kept on the King.
-      Update architecture 07 §6, 11 §4.8, 15 §3 and 18 §7. Close this item when its PR merges.
+- [ ] **Build DEC-480: the King's code clean-ups, parts (2) to (7) (2026-12-06)** — Owner: the
+      GAME-LOOP-AND-POST-GAME session chain, follow-up PRs on `feat/king` after PR #178 merges.
+      The owner approved every part of HC-B77 (answer A, DEC-480). Part (1) is built with DEC-461
+      (`feat/king-throne-room`). PR split (coordinator, 2026-12-06): B = (3), (7)(a), (4) with
+      N10; C = (2), (5), (6); D = (7)(b), (7)(d), (7)(e), (7)(c). None of them changes what the
+      player sees. Close each part when its PR merges.
+  - (2) Move casters in a neutral module. Boss content imports the King's profiles to build
+    `MOVE_CASTERS`. A `content/ai/moveCasters.ts` file lists every caster, and `BOSS_MOVES` and
+    `loadBossTelegraphTicks` read it.
+  - (3) A `SovereignSpawner` next to `LegendSpawner` in `entities/`. `Simulation.ts` grows from
+    791 to 841 lines (guideline about 300); the King's spawn is setup code, as the roster
+    helpers are (HC-S7).
+  - (4) An explicit "has Sovereigns" match flag in place of
+    `systems === undefined && duel === undefined`. A test that passes its own systems gets no King
+    and no warning. Critic N10 joins this part: a standard match that builds a team with no King
+    (a Stronghold with no wall ring) reports nothing, and that team can never lose. An ERROR log
+    now would break every two-lane test that asserts no WARN or ERROR, so the flag comes first,
+    and then the log or a throw.
+  - (5) One beam shape. The King's snipe copies the Greater Boss beam's numbers (30 m x 1.5 m),
+    and its `range` repeats its `length`. Use one shared beam-shape constant and `range: length`.
+    The timings stay apart, so you can tune the King on his own.
+  - (6) The King's cleave finds targets through the spatial index (`state.space`), not a scan of
+    the whole entity store. The cost is small today (two Kings).
+  - (7) Critic 84 items D1 to D5 (2026-11-30). Approve each letter on its own.
+    - (a) One small class keeps the "log one rejected command after the end" rule (HC-S9). Today
+      a flag inside the `Simulation` constructor keeps it. The class could also write one summary
+      line at the end of the run-on ("N commands rejected after the end"). Name:
+      `CommandRejectionLog` in `diagnostics/`. This also helps part (3).
+    - (b) A guard plan finds its home room by one rule. Today two places apply "the plan's home,
+      else its own ID". Fill `GuardPlanDefinition.home` once when the plans load
+      (`loadGuardPlans`), and make the field required.
+    - (c) The extension recipes (`17-extension-recipes.md`) get a numbered recipe "R19. Add an
+      entity family", in the same form as R1 to R7. Today a loose paragraph in 17 §2 says it.
+    - (d) A home with two guard plans pays the camp-clear award once. Today each cleared plan
+      that respawns as a group sends `camp-cleared`, so such a home could pay two times. This
+      cannot happen today: only the Stronghold has two plans, and both respawn guard by guard.
+      Send the plan ID with `camp-cleared`, or send it only when the last plan of the home
+      clears.
+    - (e) One typed test helper replaces the four `as typeof GUARD_PLANS` casts in
+      `SpawnSystem.guards.test.ts`. This is a later tidy PR.
 
 ## Feedback
 
@@ -4248,6 +4257,16 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     - This should actively be planned for, but is not yet a hard requirement (not until sprint 3)
 
 ## Done
+
+- 2026-12-06 — **Your answers HC-Q160, HC-Q173 and HC-B77 (1): the King's throne room is the
+  drawn hall, he answers an attacker that he can reach, and he keeps one throne point (DEC-461,
+  DEC-484, DEC-480)** (`feat/king-throne-room`, on top of PR #178): the throne room is the box of
+  the drawn throne hall. The game computes it once when the King spawns and keeps it on him. The
+  King and his throne-room guards use that one room. The King also fights an enemy that hits him
+  from just outside the room while he can reach it. He never leaves the room. He walks round the
+  throne to reach an intruder behind it. Your HC-B77 answer approves every part (DEC-480). Part
+  (1) is in this PR; parts (2) to (7) are the open item "Build DEC-480" above. Decisions:
+  DEC-461, DEC-480, DEC-484.
 
 - 2026-12-06 — **Your answers HC-Q157 and HC-Q160: the throne room holds 6 light, 2 medium and
   2 heavy guards, and it follows the drawn hall shape (DEC-460, DEC-461)** (`feat/king`, PR

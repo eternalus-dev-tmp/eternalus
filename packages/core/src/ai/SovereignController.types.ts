@@ -1,7 +1,7 @@
 import type { Command } from '../commands/Command.types';
 import type { SovereignProfileDefinition } from '../content/ai/ai.types';
 import type { AiMemory } from '../state/AiState.types';
-import type { EntityId } from '../state/EntityStore.types';
+import type { EntityId, ThroneRoomView } from '../state/EntityStore.types';
 import type { GameState } from '../state/GameState';
 import type { Team } from '../teams/teams.types';
 import type { Vec2 } from '../utils/geometry.types';
@@ -14,8 +14,8 @@ export type SovereignTurn = {
   readonly team: Team;
   /** Where the Sovereign stands now. */
   readonly at: Vec2;
-  /** The centre of its throne room: where it stood at its first decision. */
-  readonly throne: Vec2;
+  /** Its throne room: the throne point and the room's box, read from the Sovereign (DEC-461). */
+  readonly room: ThroneRoomView;
   readonly memory: AiMemory;
   readonly profile: SovereignProfileDefinition;
   readonly perception: Perception;

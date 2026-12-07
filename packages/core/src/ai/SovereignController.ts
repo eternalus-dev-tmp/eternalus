@@ -5,26 +5,27 @@ import type { AiMemory } from '../state/AiState.types';
 import type { EntityId } from '../state/EntityStore.types';
 import type { GameState } from '../state/GameState';
 import { sqrt } from '../utils/deterministicMath';
+import { circleAroundRect, clampToRect, isPointInRect } from '../utils/geometry';
 import type { Vec2 } from '../utils/geometry.types';
 import { TickRate } from '../utils/TickRate';
 import type { Controller, Decision, DecisionInput } from './Controller.types';
 import type { SovereignStep, SovereignTurn } from './SovereignController.types';
 
 /**
- * Drives a Sovereign (DEC-72, architecture 11 §4). It holds its throne room: a circle of the
- * profile's `roomRadius` around the throne point, which is where it stood at its first decision
- * (its spawn position). It fights the nearest living enemy or neutral unit whose centre is in the
- * room, and it keeps that target while the target stays in the room. It walks to the target, but
- * its centre stays `roomMargin` inside the room's edge, so it never leaves the room. The attack
- * itself (a cleave) is `CombatSystem`'s. With no target in the room, it walks back to the throne
- * point and stands there.
+ * Drives a Sovereign (DEC-72, architecture 11 §4). It holds its throne room, which it reads from
+ * the Sovereign (`EntityStore.throneRoomOf`, set once at spawn, DEC-461, HC-B77 (1)): the drawn
+ * hall's upright box and the throne point. It fights the nearest intruder: a living enemy or neutral
+ * unit whose centre is in the box, or one that attacks it from within its reach (DEC-484). It keeps
+ * that target while the target stays an intruder. It walks to the target, round blocked ground by
+ * A\* waypoints inside the box, and its goal stays `roomMargin` inside each edge of the box, so it
+ * never leaves the room. The attack itself (a cleave) is `CombatSystem`'s. With no target, it walks back to the
+ * throne point and stands there. A Sovereign with no throne room decides nothing.
  *
  * Sniping (DEC-72): an enemy that has the Sovereign as its attack target and in its own reach,
  * while the Sovereign cannot reach it, is a sniper. After `snipePatienceSeconds` of this, the
  * Sovereign snipes it: it targets the sniper and sends `boss-move` with the profile's `snipe`, a
  * beam that `BossMoveSystem` aims at the attack target. It stands through the telegraph and the
- * recovery. Stateless: the throne point, the target, the sniper and the timers live in the
- * brain's memory.
+ * recovery. Stateless: the target, the sniper and the timers live in the brain's memory.
  */
 export class SovereignController implements Controller {
   public readonly id = 'sovereign';
@@ -40,8 +41,8 @@ export class SovereignController implements Controller {
   }
 
   /**
-   * Decides one step. A Sovereign that is not in the spatial index, or has no team, decides
-   * nothing.
+   * Decides one step. A Sovereign that is not in the spatial index, has no team or has no throne
+   * room decides nothing.
    *
    * @throws Error when the brain names no Sovereign profile (a content error).
    */
@@ -54,20 +55,18 @@ export class SovereignController implements Controller {
     }
     const at = SovereignController.positionOf(state, entityId);
     const team = state.entities.teamOf(entityId);
-    if (at === null || team === undefined) {
+    const room = state.entities.throneRoomOf(entityId);
+    if (at === null || team === undefined || room === undefined) {
       return { commands: [], memory: brain.memory, rngState: brain.rngState };
     }
-    const { throneX, throneY } = brain.memory;
-    const throne =
-      typeof throneX === 'number' && typeof throneY === 'number' ? { x: throneX, y: throneY } : at;
     const rate = new TickRate(state.config.tickRate);
     const { commands, memory } = SovereignController.step({
       state,
       id: entityId,
       team,
       at,
-      throne,
-      memory: { ...brain.memory, throneX: throne.x, throneY: throne.y },
+      room,
+      memory: brain.memory,
       profile,
       perception,
       ticks: (seconds) => rate.toTicks(seconds),
@@ -168,19 +167,29 @@ export class SovereignController implements Controller {
   }
 
   /**
-   * The target to fight: `kept` while it is still a living intruder in the room, else the living
-   * enemy or neutral unit in the room nearest the Sovereign (ties go to the lower id), else `null`.
+   * The target to fight: `kept` while it is still an intruder (`isIntruder`), else the intruder
+   * nearest the Sovereign, else `null`. A tie goes to the candidate listed first: the units round
+   * the box come before the attackers, and each list is in id order.
    */
   private static roomTarget(turn: SovereignTurn, kept: EntityId | null): EntityId | null {
-    const { state, at, throne, profile, perception } = turn;
+    const { state, id, team, at, room, profile, perception } = turn;
     if (kept !== null && SovereignController.isIntruder(turn, kept)) {
       return kept;
     }
-    return SovereignController.nearest(
-      state,
-      perception.unitsWithin(throne, profile.roomRadius, { aliveOnly: true }),
-      at,
-      (candidate) => SovereignController.isIntruder(turn, candidate),
+    // The circle round the box holds the box. An attacker in reach past a corner of the box can
+    // stand outside that circle (DEC-484); the snipe's range holds every attacker the Sovereign
+    // answers. The spread copies each result: `Perception` reuses its result array.
+    const { center, radius } = circleAroundRect(room.bounds);
+    const candidates = [
+      ...perception.unitsWithin(center, radius, { aliveOnly: true }),
+      ...perception.unitsWithin(at, profile.snipe.range, {
+        hostileTo: team,
+        neutralAttackersOf: id,
+        aliveOnly: true,
+      }),
+    ];
+    return SovereignController.nearest(state, candidates, at, (candidate) =>
+      SovereignController.isIntruder(turn, candidate),
     );
   }
 
@@ -210,9 +219,14 @@ export class SovereignController implements Controller {
     return best;
   }
 
-  /** Whether `candidate` is a living unit of another team (enemy or neutral) in the room. */
+  /**
+   * Whether `candidate` is a living unit of another team (enemy or neutral) whose centre is in the
+   * room's box, edges included, or that attacks the Sovereign from within the Sovereign's reach.
+   * DEC-484: the King also fights an attacker that he can reach, and he never leaves the room
+   * (`heading` stands while the target is in reach).
+   */
   private static isIntruder(
-    { state, team, throne, profile }: SovereignTurn,
+    { state, id, team, room }: SovereignTurn,
     candidate: EntityId,
   ): boolean {
     const other = state.entities.teamOf(candidate);
@@ -222,38 +236,41 @@ export class SovereignController implements Controller {
       other !== team &&
       point !== null &&
       state.entities.isAlive(candidate) &&
-      SovereignController.gap(point, throne) <= profile.roomRadius
+      (isPointInRect(point, room.bounds) ||
+        (state.entities.attackTargetOf(candidate) === id &&
+          state.entities.isInReach(id, candidate)))
     );
   }
 
   /**
-   * The way to walk: none with the target in reach; else toward the target, pulled in to
-   * `roomMargin` inside the room's edge, or, with no target, toward the throne point; none once
-   * that point is within `arrivalRadius`.
+   * The way to walk: none with the target in reach; else toward the target, clamped per axis to
+   * `roomMargin` inside the room's box, or, with no target, toward the throne point; none once
+   * that point is within `arrivalRadius`. Where blocked ground (the throne) lies on the straight
+   * line, it heads for the next A\* waypoint of `state.paths` round it. It takes only a waypoint
+   * inside the room's box: the box is convex and holds both ends, so each leg stays in the room
+   * (DEC-72, DEC-484). It stands when there is no such way.
    */
   private static heading(turn: SovereignTurn, targetId: EntityId | null): Vec2 {
-    const { state, id, at, throne, profile } = turn;
+    const { state, id, at, room, profile } = turn;
     if (targetId !== null && state.entities.isInReach(id, targetId)) {
       return NO_HEADING;
     }
     const point = targetId === null ? null : SovereignController.positionOf(state, targetId);
-    const goal = point === null ? throne : SovereignController.inRoom(turn, point);
-    const length = SovereignController.gap(goal, at);
-    return length <= profile.arrivalRadius
-      ? NO_HEADING
-      : { x: (goal.x - at.x) / length, y: (goal.y - at.y) / length };
-  }
-
-  /** `point`, pulled in to at most `roomMargin` inside the room's edge. */
-  private static inRoom({ throne, profile }: SovereignTurn, point: Vec2): Vec2 {
-    const reach = Math.max(0, profile.roomRadius - profile.roomMargin);
-    const out = SovereignController.gap(point, throne);
-    return out <= reach
-      ? point
-      : {
-          x: throne.x + ((point.x - throne.x) * reach) / out,
-          y: throne.y + ((point.y - throne.y) * reach) / out,
-        };
+    const goal = point === null ? room.throne : clampToRect(point, room.bounds, profile.roomMargin);
+    if (SovereignController.gap(goal, at) <= profile.arrivalRadius) {
+      return NO_HEADING;
+    }
+    // ponytail: one search per decision while the line is blocked (2 Kings, a room-sized way).
+    // Upgrade: cache the waypoint in memory as `BotMovement` does if profiling shows the cost.
+    const next = { ...goal };
+    if (
+      (state.paths !== null && !state.paths.waypoint(at, goal, next)) ||
+      !isPointInRect(next, room.bounds)
+    ) {
+      return NO_HEADING;
+    }
+    const length = SovereignController.gap(next, at);
+    return length === 0 ? NO_HEADING : { x: (next.x - at.x) / length, y: (next.y - at.y) / length };
   }
 
   /**

@@ -4,6 +4,7 @@ import { createDefaultGameConfig } from '../../config/defaultGameConfig';
 import { timelineFrameOf } from '../../config/timelineFrameOf';
 import { timelineMarkTick } from '../../config/timelineMarkTick';
 import { AGGRO_RULES } from '../ai/aggro/aggroRules';
+import { BOSS_PROFILES } from '../ai/bosses/bossProfiles';
 import { AI_CADENCE } from '../ai/cadence';
 import { LEGEND_CLASSES } from '../legends/legendCatalogue';
 import { MOB_DEFINITIONS } from '../mobs/mobCatalogue';
@@ -109,6 +110,25 @@ describe('GUARD_PLANS', () => {
         });
       }
     }
+  });
+
+  it('puts every post of a home-anchored plan inside its leash: the post gap is shorter than the leash (DEC-461)', () => {
+    // So the post ring lies inside the leash and `ringTurns` keeps today's even ring for it.
+    const outside = Object.entries(GUARD_PLANS)
+      .filter(([, plan]) => (plan.anchor ?? 'home') === 'home' && plan.postGap >= plan.leashRadius)
+      .map(([id]) => id);
+
+    expect(outside).toEqual([]);
+  });
+
+  it('puts no boss on a plan anchored on the Sovereign: a boss keeps a circle zone, not the throne room (DEC-461)', () => {
+    const bosses = Object.values(GUARD_PLANS)
+      .filter(({ anchor }) => anchor === 'sovereign')
+      .flatMap(({ table }) => table.map(({ mobId }) => mobId))
+      .filter((mobId) => BOSS_PROFILES[MOB_DEFINITIONS.get(mobId).aiProfile ?? ''] !== undefined);
+
+    expect(Object.values(GUARD_PLANS).some(({ anchor }) => anchor === 'sovereign')).toBe(true);
+    expect(bosses).toEqual([]);
   });
 
   it('gives every plan a structure or zone home (its `home`, else its key), so no plan is silently left unused', () => {

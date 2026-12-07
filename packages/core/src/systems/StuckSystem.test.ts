@@ -15,6 +15,8 @@ import { SpaceIndex } from '../physics/SpaceIndex';
 import { GameState } from '../state/GameState';
 import { StateHasher } from '../state/StateHasher';
 import { matchWorldOf } from '../state/__fixtures__/matchWorld';
+import { pointRect } from '../utils/geometry';
+import type { Rect, Vec2 } from '../utils/geometry.types';
 import { MovementSystem } from './MovementSystem';
 import { PathingSystem } from './PathingSystem';
 import { SpaceSystem } from './SpaceSystem';
@@ -133,6 +135,7 @@ describe('StuckSystem', () => {
         postY: 20,
         homeX: 38,
         homeY: 20,
+        homeBox: pointRect({ x: 38, y: 20 }),
         homeRadius: 1,
         leashRadius,
         leashTolerance: 2,
@@ -152,6 +155,48 @@ describe('StuckSystem', () => {
       expect(Math.min(seen, 1)).toBe(waypoints);
     },
   );
+
+  it("keeps a stuck throne-room guard's waypoint 0.1 m inside the box of its leash, and drops it 0.1 m outside (DEC-461)", () => {
+    /** The waypoints a guard posted at (40, 20) takes, its leash the box `homeBox`. */
+    const waypointsWith = (homeBox: Rect): Vec2[] => {
+      const chase = riftChase(() => []);
+      chase.state.guards.add({
+        id: 'post-1',
+        homeId: 'home',
+        team: 'light',
+        mobId: 'light-minion',
+        row: 0,
+        indexInRow: 0,
+        postX: 40,
+        postY: 20,
+        homeX: 40,
+        homeY: 20,
+        homeBox,
+        homeRadius: 0,
+        leashRadius: 0,
+        leashTolerance: 2,
+        respawnTicks: 1,
+        canLevel: false,
+      });
+      chase.state.guards.fill(0, chase.chaser.id);
+      const system = new StuckSystem(RULE);
+      const seen: Vec2[] = [];
+      for (let tick = 0; tick <= 3 * config.tickRate; tick += 1) {
+        system.update({ state: chase.state, logger });
+        chase.state.advanceTick();
+        const waypoint = chase.chaser.getComponent(ChaseWatch).waypoint;
+        if (waypoint !== null) seen.push({ ...waypoint });
+      }
+      return seen;
+    };
+    const wide = { x: 0, y: -40, width: 120, height: 100 };
+    const first = waypointsWith(wide)[0];
+    if (first === undefined) throw new Error('No waypoint in a box that holds the whole rift');
+    const reaching = (bottom: number): Rect => ({ ...wide, height: bottom - wide.y });
+
+    expect(waypointsWith(reaching(Math.max(first.y, 20) + 0.1)).length).toBeGreaterThan(0);
+    expect(waypointsWith(reaching(Math.max(first.y, 20) - 0.1))).toEqual([]);
+  });
 
   it('drops its watch once the unit has no target, and watches no unit without a brain', () => {
     const chase = riftChase(() => [new StuckSystem(RULE)]);

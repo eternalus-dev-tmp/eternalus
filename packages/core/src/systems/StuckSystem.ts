@@ -6,6 +6,7 @@ import { Transform } from '../components/Transform';
 import type { StuckDetectionRule } from '../content/ai/ai.types';
 import type { Entity } from '../entities/Entity';
 import type { GameState } from '../state/GameState';
+import { pastHomeEdge } from '../state/guardLeashArea';
 import { distance } from '../utils/geometry';
 import type { Vec2 } from '../utils/geometry.types';
 import type { MutableVec2 } from '../utils/vec2.types';
@@ -86,15 +87,14 @@ export class StuckSystem implements System {
   /**
    * Gives `watch` the next A\* waypoint toward `aim`, or none: when the straight line is clear (the
    * answer is `aim` itself, which a plain chase already heads for), when there is no way, or when
-   * the waypoint lies outside a guard's leash circle (18 §7: a guard never leaves it).
+   * the waypoint lies outside a guard's leash (18 §7: a guard never leaves it; a circle, or the
+   * throne room's box, DEC-461).
    */
   private plan(state: GameState, entity: Entity, watch: ChaseWatch, from: Vec2): void {
     const { paths } = state;
     const isFound = paths?.waypoint(from, this.aim, this.step) === true;
     const post = state.guards.slotOf(entity.id);
-    const isInLeash =
-      post === undefined ||
-      distance(this.step, { x: post.homeX, y: post.homeY }) - post.homeRadius <= post.leashRadius;
+    const isInLeash = post === undefined || pastHomeEdge(post, this.step) <= post.leashRadius;
     const isAim = this.step.x === this.aim.x && this.step.y === this.aim.y;
     if (isFound && isInLeash && !isAim) {
       watch.headFor(this.step.x, this.step.y, distance(from, this.step), state.tick, paths.version);

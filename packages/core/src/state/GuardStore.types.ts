@@ -1,4 +1,5 @@
 import type { Team } from '../teams/teams.types';
+import type { Rect } from '../utils/geometry.types';
 import type { EntityId } from './EntityStore.types';
 
 /**
@@ -25,10 +26,17 @@ export type GuardSlot = {
   readonly indexInRow: number;
   readonly postX: number;
   readonly postY: number;
+  /** The point the posts ring and the guard faces out from: the home's centre or the throne point. */
   readonly homeX: number;
   readonly homeY: number;
+  /**
+   * The box the leash is measured from (DEC-461, `state/guardLeashArea.ts`): a box of no size at
+   * the home's centre for a circle home, or the Sovereign's throne room box for a throne-room post.
+   */
+  readonly homeBox: Rect;
+  /** The home's edge lies this far round `homeBox` (its collider radius; 0 for a box or a zone). */
   readonly homeRadius: number;
-  /** Measured from the home's edge. */
+  /** Measured from the home's edge: the guard stays within this of `homeRadius` round `homeBox`. */
   readonly leashRadius: number;
   readonly leashTolerance: number;
   readonly respawnTicks: number;

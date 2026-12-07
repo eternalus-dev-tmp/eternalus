@@ -4,10 +4,14 @@ import { createDefaultGameConfig } from './config/defaultGameConfig';
 import { damageStepsWithoutLaneProgress } from './combat/__fixtures__/damageSteps';
 import { DamagePipeline } from './combat/DamagePipeline';
 import { Health } from './components/Health';
+import { ThroneRoom } from './components/ThroneRoom';
+import { Transform } from './components/Transform';
 import { MemoryLogger } from './diagnostics/MemoryLogger';
 import { NullLogger } from './diagnostics/NullLogger';
+import type { Entity } from './entities/Entity';
 import { isUnitFamily } from './entities/unitFamilies';
 import { runReplay } from './diagnostics/replay';
+import { throneRoomBounds, throneStandingPoint } from './map/buildingPlacement';
 import { MapGenerator } from './map/MapGenerator';
 import { MapObjectBuilder } from './map/MapObjectBuilder';
 import { MapPresentationBuilder } from './map/MapPresentationBuilder';
@@ -156,4 +160,29 @@ it('builds both Kings in their Citadels before any other unit (DEC-435)', () => 
       build,
     ),
   ).toEqual({ firstDivergence: null, finalHash: hash });
+});
+
+it('gives each King his throne room once, at spawn: the throne point is his spawn position, the box the placed art box (DEC-461, HC-B77 (1))', () => {
+  const simulation = build();
+  const state = stateOf(simulation);
+  const kings: Entity[] = [];
+  state.entities.forEach((entity) => {
+    if (entity.family === 'sovereign') kings.push(entity);
+  });
+
+  expect(kings).toHaveLength(2);
+  for (const king of kings) {
+    const team = state.entities.teamOf(king.id);
+    const citadel = map.features.find(
+      (feature) => feature.team === team && feature.kind === 'stronghold',
+    );
+    if (team === undefined || team === 'neutral' || citadel?.wallBoundary === undefined) {
+      throw new Error('Missing test Citadel');
+    }
+    const room = king.getComponent(ThroneRoom);
+    expect(room.throne).toEqual(king.getComponent(Transform).position);
+    expect(room.throne).toEqual(throneStandingPoint(citadel, team, citadel.wallBoundary));
+    expect(room.bounds).toEqual(throneRoomBounds(citadel, team, citadel.wallBoundary));
+    expect(state.entities.throneRoomOf(king.id)).toBe(room);
+  }
 });

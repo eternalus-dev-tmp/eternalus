@@ -14,6 +14,7 @@ import { LaneFlowFields } from '../map/LaneFlowFields';
 import { SpaceIndex } from '../physics/SpaceIndex';
 import { GameState } from '../state/GameState';
 import { matchWorldOf } from '../state/__fixtures__/matchWorld';
+import { pointRect } from '../utils/geometry';
 import { PathingSystem } from './PathingSystem';
 import { FORMATIONS, logger, STRATEGIES } from './__fixtures__/pathingSystemSetup';
 
@@ -174,6 +175,7 @@ describe('PathingSystem in a fort court (DEC-217 (15))', () => {
       postY: 21,
       homeX: 86,
       homeY: 20,
+      homeBox: pointRect({ x: 86, y: 20 }),
       homeRadius: 10,
       leashRadius: 20,
       leashTolerance: 2,

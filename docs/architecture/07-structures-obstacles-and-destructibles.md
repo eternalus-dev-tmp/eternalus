@@ -4,7 +4,7 @@ description: The Structure entity family (strongholds, towers, walls, gates, tur
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-06
 tags: [architecture, structures, obstacles, destructibles, combat]
 paths:
   [
@@ -238,7 +238,7 @@ plan is keyed by the zone's definition id, posts and leash are measured from its
 always stands ([18](18-minion-system.md) §7.1). A home may have more than one plan: a second plan
 names its `home`. The Stronghold has two (DEC-454): its palace guards stand round the palace, and
 its throne-room Host is anchored on the team's Sovereign, so those guards stand in the throne room
-round the King with the throne room as their leash ([18](18-minion-system.md) §7). A plan may activate a set time after the countdown
+round the King with the room's box as their leash (DEC-461, [18](18-minion-system.md) §7). A plan may activate a set time after the countdown
 ends and may never respawn (a once-per-match guard). Horde sizes are
 `GameConfig.match.hordeSizes` (FR-037) and cadences are spawner data (DISC-10); the owner may move
 either ([18-minion-system](18-minion-system.md) §10), and the `Stronghold` and `BuffTower` rows
@@ -539,6 +539,8 @@ only living `structure` / `buff-tower` entities with the owning team's membershi
 Decorative obstacle proxies never grant King immunity. The King's victory and immunity damage
 step remain owned by the game-loop work. The hall's throne anchor and room bounds are content
 in `buildingGeometry.ts`; the hall rotates toward the middle entrance before ring scaling.
+`Simulation` places the room bounds once, when it spawns the King (`throneRoomBounds`), and the
+King keeps them (`ThroneRoom`): they are his throne room and his Host's leash (DEC-461).
 
 Capture points (PR #64, DEC-86 and DEC-145 rules) ship as `CapturePoint` zones with a `ZoneArea`
 and a `Capturable` component, one per `capture-point` and `cathedral` map feature

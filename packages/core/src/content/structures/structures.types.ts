@@ -124,8 +124,9 @@ export type GuardTableEntry = {
 
 /**
  * What a guard plan's posts stand around and its leash is measured from (DEC-72): the home itself
- * (its edge), or the throne point of its team's Sovereign (radius 0), so a Citadel's Host guards
- * the throne room. A plan with no Sovereign on its team gets no posts.
+ * (its edge), or the throne room of its team's Sovereign (posts round its throne point, the leash
+ * measured from the room's box, DEC-461), so a Citadel's Host guards the throne room. A plan with
+ * no Sovereign with a throne room on its team gets no posts.
  */
 export type GuardPostAnchor = 'home' | 'sovereign';
 
@@ -142,7 +143,10 @@ type GuardPlanBase = {
   readonly anchor?: GuardPostAnchor;
   /** How far past the anchor's edge a guard may chase ("don't leave the tower's perimeter"). */
   readonly leashRadius: number;
-  /** Posts stand on a ring this far outside the anchor's edge. */
+  /**
+   * Posts stand on a ring this far outside the anchor's circle (the home's edge, or the throne
+   * point), spread over its part inside the leash (DEC-461).
+   */
   readonly postGap: number;
   /**
    * How far past its leash a guard may stand (`GuardWithinLeashInvariant`): the distance it covers

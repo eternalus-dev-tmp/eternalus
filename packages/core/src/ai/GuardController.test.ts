@@ -13,7 +13,9 @@ import { TWO_LANE_MAP } from '../state/__fixtures__/twoLaneMap';
 import type { AiMemory } from '../state/AiState.types';
 import { matchWorldOf } from '../state/__fixtures__/matchWorld';
 import { GameState } from '../state/GameState';
+import type { GuardSlot } from '../state/GuardStore.types';
 import type { Team } from '../teams/teams.types';
+import { pointRect } from '../utils/geometry';
 import { GuardController } from './GuardController';
 import { Perception } from './perception/Perception';
 
@@ -22,8 +24,15 @@ const controller = new GuardController({
   classOf: (kind) => (kind === 'warrior' ? 'legend' : kind.endsWith('-mob') ? 'minion' : null),
 });
 
-/** A light guard posted at (60, 20) by a home of radius 10 at (50, 20), leash 8. */
-const setUp = () => {
+/**
+ * A light guard posted at (60, 20) by a home of radius 10 at (50, 20), leash 8; `leash` changes
+ * the post's home and leash.
+ */
+const setUp = (
+  leash: Partial<
+    Pick<GuardSlot, 'homeX' | 'homeY' | 'homeBox' | 'homeRadius' | 'leashRadius'>
+  > = {},
+) => {
   const space = new SpaceIndex(TWO_LANE_MAP.width, TWO_LANE_MAP.height, 2);
   const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(TWO_LANE_MAP), { space });
   const factory = new EntityFactory(
@@ -58,11 +67,13 @@ const setUp = () => {
       postY: 20,
       homeX: 50,
       homeY: 20,
+      homeBox: pointRect({ x: 50, y: 20 }),
       homeRadius: 10,
       leashRadius: 8,
       leashTolerance: 2,
       respawnTicks: 3600,
       canLevel: false,
+      ...leash,
     });
     state.guards.fill(index, guardId);
   };
@@ -129,6 +140,26 @@ describe('GuardController', () => {
           state.tick + TOWER_GUARD_AGGRO.aggroCooldownSeconds * state.config.tickRate,
         escapedId: enemy,
       },
+    });
+  });
+
+  it('engaging: on a throne-room post the box is the leash: it fights 0.1 m inside the edge and stops 0.1 m outside (DEC-461)', () => {
+    // The room's box, its front (east) edge 1.5 m past the throne point at (60, 20).
+    const { guard, add, decide, moveTo } = setUp({
+      homeX: 60,
+      homeBox: { x: 36.5, y: -1, width: 25, height: 42 },
+      homeRadius: 0,
+      leashRadius: 0,
+    });
+    const enemy = add('dark', 61.4);
+    const engaging = { fsm: 'engaging', targetId: enemy, leashX: 60, leashY: 20 };
+
+    expect(decide(engaging).commands).toEqual([]);
+
+    moveTo(enemy, 61.6);
+    expect(decide(engaging)).toMatchObject({
+      commands: [{ type: 'stop', actorId: guard }],
+      memory: { fsm: 'holding', targetId: null, escapedId: enemy },
     });
   });
 
@@ -315,6 +346,7 @@ describe('GuardController', () => {
       postY: 20,
       homeX: 100,
       homeY: 20,
+      homeBox: pointRect({ x: 100, y: 20 }),
       homeRadius: 1,
       leashRadius: 6,
       leashTolerance: 2,

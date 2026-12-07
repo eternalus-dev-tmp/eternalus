@@ -13,6 +13,7 @@ import type { Entity } from '../entities/Entity';
 import { EntityFactory } from '../entities/EntityFactory';
 import { CapturePoint } from '../entities/zones/CapturePoint';
 import { GameState } from '../state/GameState';
+import { pointRect } from '../utils/geometry';
 import { CaptureSystem } from './CaptureSystem';
 
 const TICK_RATE = 30;
@@ -53,6 +54,7 @@ const setUp = (...mobIds: string[]) => {
       postY: CENTER.y,
       homeX: CENTER.x,
       homeY: CENTER.y,
+      homeBox: pointRect({ x: CENTER.x, y: CENTER.y }),
       homeRadius: 0,
       leashRadius: 35,
       leashTolerance: 5,

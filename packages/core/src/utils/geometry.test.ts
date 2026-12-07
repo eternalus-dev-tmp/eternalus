@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   boundsOf,
+  circleAroundRect,
+  clampToRect,
   distance,
   distanceSquaredToRect,
   doRectsOverlap,
@@ -10,12 +12,15 @@ import {
   distanceToPath,
   distanceToSegment,
   doesRayCrossPolygon,
+  farthestDistanceSquaredToRect,
+  growRect,
   isPointInAnyPolygon,
   isPointInPolygon,
   isPointInRect,
   isPolygon,
   lerpPoint,
   nearestPointOnPolygons,
+  pointRect,
   polarPoint,
   regularPolygon,
 } from './geometry';
@@ -98,6 +103,56 @@ describe('geometry', () => {
     expect(distanceSquaredToRect({ x: 25, y: 65 }, rect)).toBe(25);
     expect(distanceSquaredToRect({ x: 43, y: 64 }, rect)).toBe(25);
     expect(distanceSquaredToRect({ x: 7, y: 16 }, rect)).toBe(25);
+  });
+
+  it('gives a point a box of no size, whose distances are exactly the point distances (DEC-461)', () => {
+    const home = { x: 12.3, y: -45.6 };
+    const box = pointRect(home);
+    expect(box).toEqual({ x: 12.3, y: -45.6, width: 0, height: 0 });
+    for (const point of [
+      { x: 0.1, y: 0.7 },
+      { x: 12.3, y: 99.25 },
+      { x: -1e3 / 3, y: -45.6 },
+    ]) {
+      expect(Math.sqrt(distanceSquaredToRect(point, box))).toBe(distance(point, home));
+      expect(Math.sqrt(farthestDistanceSquaredToRect(point, box))).toBe(distance(point, home));
+    }
+  });
+
+  it('grows a rectangle on every side, and shrinks it for a negative amount', () => {
+    const rect = { x: 10, y: 20, width: 30, height: 40 };
+    expect(growRect(rect, 2)).toEqual({ x: 8, y: 18, width: 34, height: 44 });
+    expect(growRect(rect, -5)).toEqual({ x: 15, y: 25, width: 20, height: 30 });
+    expect(growRect(pointRect({ x: 1, y: 1 }), 0)).toEqual(pointRect({ x: 1, y: 1 }));
+  });
+
+  it('clamps a point into a rectangle less an inset per axis, and collapses a narrow axis to its centre', () => {
+    const rect = { x: 10, y: 20, width: 30, height: 40 };
+    expect(clampToRect({ x: 25, y: 40 }, rect, 1)).toEqual({ x: 25, y: 40 });
+    expect(clampToRect({ x: 0, y: 40 }, rect, 1)).toEqual({ x: 11, y: 40 });
+    expect(clampToRect({ x: 99, y: 99 }, rect, 1)).toEqual({ x: 39, y: 59 });
+    expect(clampToRect({ x: 10.5, y: 0 }, rect, 1)).toEqual({ x: 11, y: 21 });
+    // An axis no wider than twice the inset has no room: the point takes its centre.
+    const thin = { x: 0, y: 0, width: 2, height: 1.5 };
+    expect(clampToRect({ x: 5, y: -5 }, thin, 1)).toEqual({ x: 1, y: 0.75 });
+  });
+
+  it('measures the squared distance to the farthest corner of a rectangle', () => {
+    const rect = { x: 10, y: 20, width: 30, height: 40 };
+    expect(farthestDistanceSquaredToRect({ x: 10, y: 20 }, rect)).toBe(30 * 30 + 40 * 40);
+    expect(farthestDistanceSquaredToRect({ x: 25, y: 40 }, rect)).toBe(15 * 15 + 20 * 20);
+    expect(farthestDistanceSquaredToRect({ x: 50, y: 70 }, rect)).toBe(40 * 40 + 50 * 50);
+  });
+
+  it('gives the smallest circle round a rectangle: its centre, through its corners', () => {
+    expect(circleAroundRect({ x: 10, y: 20, width: 30, height: 40 })).toEqual({
+      center: { x: 25, y: 40 },
+      radius: 25,
+    });
+    expect(circleAroundRect(pointRect({ x: 3, y: 4 }))).toEqual({
+      center: { x: 3, y: 4 },
+      radius: 0,
+    });
   });
 
   it('tells whether two upright rectangles overlap, touching edges included', () => {

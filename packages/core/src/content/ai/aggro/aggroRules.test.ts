@@ -17,7 +17,22 @@ const BOSS_MOBS: ReadonlySet<string> = new Set([
 
 describe('AGGRO_RULES', () => {
   it('gives each guard plan’s ordinary guards an acquisition radius of the plan’s leash less its post gap (AI56-F4)', () => {
-    for (const plan of Object.values(GUARD_PLANS)) {
+    // A Sovereign-anchored plan's leash is the throne room's box, with leash radius 0 (DEC-461),
+    // so "leash less post gap" does not apply to it. Its guards keep their mob's aggro profile,
+    // which a home-anchored plan checks here, and the box stops them taking a target outside it.
+    const plans = Object.values(GUARD_PLANS);
+    const isHomeAnchored = (plan: (typeof plans)[number]): boolean =>
+      (plan.anchor ?? 'home') === 'home';
+    const homeMobs = new Set(
+      plans.filter(isHomeAnchored).flatMap(({ table }) => table.map(({ mobId }) => mobId)),
+    );
+    const unchecked = plans
+      .filter((plan) => !isHomeAnchored(plan))
+      .flatMap(({ table }) => table.map(({ mobId }) => mobId))
+      .filter((mobId) => !homeMobs.has(mobId));
+
+    expect(unchecked).toEqual([]);
+    for (const plan of plans.filter(isHomeAnchored)) {
       for (const { mobId } of plan.table.filter((row) => !BOSS_MOBS.has(row.mobId))) {
         const profile = AGGRO_RULES[MOB_DEFINITIONS.get(mobId).aiProfile ?? ''];
 

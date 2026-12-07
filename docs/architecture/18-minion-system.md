@@ -4,14 +4,15 @@ description: The owning design for lane hordes, tower guards, camp mobs, checkpo
 audience: [humans, agents]
 status: draft
 owner: SamarjitBhogal
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-07
 tags: [architecture, minions, hordes, guards, camps, spawning, ai, core]
 paths:
   [
     'packages/core/src/ai/MinionController*',
     'packages/core/src/ai/GuardController*',
     'packages/core/src/ai/decideLeashed*',
-    'packages/core/src/systems/{GuardRoster,EachGuardRespawn,GroupGuardRespawn,StuckSystem,clearGuardPost,spawnPlanProblems}*',
+    'packages/core/src/systems/{GuardRoster,EachGuardRespawn,GroupGuardRespawn,StuckSystem,clearGuardPost,spawnPlanProblems,ringTurns}*',
+    'packages/core/src/state/guardLeashArea*',
     'packages/core/src/components/ChaseWatch*',
     'packages/core/src/content/ai/stuckDetection*',
     'packages/core/src/content/structures/guardLeash*',
@@ -584,29 +585,36 @@ and melee guards at the `Stronghold`, per the game doc) are Mobs owned by their 
   structure's `GuardPlan.leashRadius` (07 §6; game doc: guards "don't leave the tower's
   perimeter") and the idle state holds the guard's post near the structure. A post on blocked
   ground or inside a map object (a fort's walls reach past its structure's collider) moves to the
-  nearest clear point inside the leash, straight out first, then around the ring (DEC-138). The
-  guard plans and the guard aggro profiles read the leash radii and the post gap from one place,
-  `GUARD_LEASH` in `content/structures/guardLeash.ts`.
+  nearest clear point inside the leash, straight out first, then around the ring (DEC-138). Posts
+  spread over the part of their ring inside the leash: a ring inside the leash keeps the even
+  ring, and a ring the leash cuts (the throne room's) spreads its posts evenly over the arcs inside
+  it (`systems/ringTurns.ts`, DEC-461). The guard plans and the guard aggro profiles read the leash
+  radii and the post gap from one place, `GUARD_LEASH` in `content/structures/guardLeash.ts`.
 - A plan is keyed by its home's definition id, or by its own id when it names its `home`, so a
   home can have more than one plan. Each post keeps its plan's key (`GuardSlot.planId`), and its
   respawn, activation and shrink rules come from that plan. The Stronghold has two plans
   (DEC-454): `stronghold`, its palace guards round the palace, and `stronghold-throne-room`, its
   throne-room Host round the King.
-- A plan may name an `anchor`, the point its posts ring and its leash is measured from. The
-  default, `home`, is the home structure. `sovereign` is the team's Sovereign, with no radius: the
-  throne-room plan uses it, so the Citadel Host stands in the throne room round the King (DEC-72,
-  DEC-454, [11](11-game-ai.md) §4.8). The home stays the Stronghold, so the respawn, shrink and
-  fallen-home rules below do not change. A team with no Sovereign has no throne room, so a
-  `sovereign` plan lays out no posts for it. Each anchor is one entry of the registry `GUARD_POST_ANCHORS`
+- A plan may name an `anchor`: what its posts ring and its leash is measured from. Each anchor
+  gives a centre point, a box and a radius; the anchor's edge is the box grown by the radius. The
+  default, `home`, is the home structure: its centre, a box of no size there and its collider
+  radius. `sovereign` is the throne room of the team's Sovereign (`ThroneRoom`, kept from his
+  spawn, DEC-461): its throne point, the room's box and no radius. The throne-room plan uses it,
+  so the Citadel Host stands in the throne room round the King and its leash is the room's box
+  (DEC-72, DEC-454, DEC-461, [11](11-game-ai.md) §4.8). The home stays the Stronghold, so the
+  respawn, shrink and fallen-home rules below do not change. A team with no Sovereign, or whose
+  Sovereign has no throne room, has no throne room, so a `sovereign` plan lays out no posts for
+  it. Each anchor is one entry of the registry `GUARD_POST_ANCHORS`
   (`systems/GuardRoster.constants.ts`).
-- A guard's leash is that circle around the anchor's edge (the home structure's by default), not a
+- A guard's leash is every point within `leashRadius` of the anchor's edge (`state/guardLeashArea.ts`):
+  a circle round a home's edge, or the throne room's box for the Host (DEC-461). It is not a
   leash anchor where the guard stood (MS-36; signed off, DEC-163), and its aggro content gives it no grace (DEC-144 E). A guard never takes or keeps a target outside it,
-  and takes the next enemy inside it. When its target leaves the circle it stops at once and
+  and takes the next enemy inside it. When its target leaves the leash it stops at once and
   walks back to its post, so an enemy that follows is fought nearer
   the structure, under its fire once towers shoot. A stuck guard (§5.2) takes an A\* waypoint
-  only when it lies inside the circle; otherwise it chases straight (DEC-193).
+  only when it lies inside the leash; otherwise it chases straight (DEC-193).
 - A guard has no rest after a leash break either, and the guards of one structure defend each
-  other: an enemy that attacks any of them, anywhere in the circle, is in reach of all of them
+  other: an enemy that attacks any of them, anywhere in the leash, is in reach of all of them
   (DEC-144). The two Stronghold groups are mates too: `GuardController` compares the home, not
   the plan. `GuardController` supplies this as its `LeashRules` (who is a mate, how far help
   reaches); the minion's are its horde and `callForHelpRadius`.
@@ -615,8 +623,8 @@ and melee guards at the `Stronghold`, per the game doc) are Mobs owned by their 
   set, otherwise return to the post. Back at its post with nothing to chase, `PathingSystem` turns
   the guard to face outward again (DEC-220 (3); the facing rules are in 04 §3).
 - `GuardWithinLeashInvariant` (15 §3) checks that no guard is farther than `leashRadius` plus a
-  `TUNE` tolerance from its anchor's edge (the home structure's by default): the distance it can cover between two decisions, plus the
-  farthest it stands from a target in reach, since a guard fighting a target at the circle's edge
+  `TUNE` tolerance from its anchor's edge (the home's circle, or the throne room's box): the distance it can cover between two decisions, plus the
+  farthest it stands from a target in reach, since a guard fighting a target at the leash's edge
   can stand beyond it (DEC-144), plus the walk of the ticks a decision can wait for the per-tick
   budget at the unit cap (11 §6). The tolerance is the plan's `leashTolerance`
   (`content/structures/guardPlans.ts`), widened for that wait while the budget stays (DEC-181).

@@ -14,6 +14,7 @@ import { TWO_LANE_MAP } from '../state/__fixtures__/twoLaneMap';
 import type { AiMemory } from '../state/AiState.types';
 import { GameState } from '../state/GameState';
 import { TickRate } from '../utils/TickRate';
+import { pointRect } from '../utils/geometry';
 import { BossController } from './BossController';
 import { Perception } from './perception/Perception';
 
@@ -55,6 +56,7 @@ const setUp = (bossX = HOME.x) => {
     postY: HOME.y,
     homeX: HOME.x,
     homeY: HOME.y,
+    homeBox: pointRect({ x: HOME.x, y: HOME.y }),
     homeRadius: 5,
     leashRadius: ZONE - 5,
     leashTolerance: 3,
