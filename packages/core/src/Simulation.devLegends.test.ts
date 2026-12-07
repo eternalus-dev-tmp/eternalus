@@ -17,6 +17,7 @@ const newMatch = (withHuman = false): Simulation => {
     logger: new MemoryLogger(),
     debug: TEST_DEBUG_CONFIG,
     map: TWO_LANE_MAP,
+    hasSovereigns: false,
     ...(withHuman
       ? { roster: [{ pilot: 'human', team: 'dark', definitionId: 'warrior', role: 'rover' }] }
       : {}),

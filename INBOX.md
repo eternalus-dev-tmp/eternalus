@@ -4203,13 +4203,20 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     `loadBossTelegraphTicks` read it.
   - (3) A `SovereignSpawner` next to `LegendSpawner` in `entities/`. `Simulation.ts` grows from
     791 to 841 lines (guideline about 300); the King's spawn is setup code, as the roster
-    helpers are (HC-S7).
+    helpers are (HC-S7). PR B is `feat/king-sovereign-spawner`. `entities/` may not import `map/`
+    (02 core folder table), so `thronesOf` in `map/buildingPlacement.ts` finds the thrones and
+    `SovereignSpawner` only builds the Kings.
   - (4) An explicit "has Sovereigns" match flag in place of
     `systems === undefined && duel === undefined`. A test that passes its own systems gets no King
     and no warning. Critic N10 joins this part: a standard match that builds a team with no King
     (a Stronghold with no wall ring) reports nothing, and that team can never lose. An ERROR log
     now would break every two-lane test that asserts no WARN or ERROR, so the flag comes first,
-    and then the log or a throw.
+    and then the log or a throw. PR B: `DuelArenaRules.hasSovereigns` (false in a Duel) and
+    `SimulationOptions.hasSovereigns` (default true; a test option, not in `ReplaySetup`, 15
+    §7); custom systems get their Kings too. N10 is a throw (`strongholdRing`), as the
+    constructor already throws for an unplayable setup. 14 test files on hand-made maps pass
+    `hasSovereigns: false` (11 directly, 3 through the `hordeMatches` fixture). The Duel arena
+    rule wins over the test option.
   - (5) One beam shape. The King's snipe copies the Greater Boss beam's numbers (30 m x 1.5 m),
     and its `range` repeats its `length`. Use one shared beam-shape constant and `range: length`.
     The timings stay apart, so you can tune the King on his own.
@@ -4219,7 +4226,8 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     - (a) One small class keeps the "log one rejected command after the end" rule (HC-S9). Today
       a flag inside the `Simulation` constructor keeps it. The class could also write one summary
       line at the end of the run-on ("N commands rejected after the end"). Name:
-      `CommandRejectionLog` in `diagnostics/`. This also helps part (3).
+      `CommandRejectionLog` in `diagnostics/`. This also helps part (3). PR B builds the class
+      without the summary line: no event marks the end of the run-on.
     - (b) A guard plan finds its home room by one rule. Today two places apply "the plan's home,
       else its own ID". Fill `GuardPlanDefinition.home` once when the plans load
       (`loadGuardPlans`), and make the field required.

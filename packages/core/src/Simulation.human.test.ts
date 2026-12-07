@@ -44,6 +44,7 @@ const build = (
     seed: 5,
     logger,
     map: TWO_LANE_MAP,
+    hasSovereigns: false,
     roster,
     ...(withSystems ? { systems: [] } : {}),
   });
@@ -78,6 +79,7 @@ describe('Simulation: the human slot of the roster', () => {
       seed: 5,
       logger: new NullLogger(),
       map: TWO_LANE_MAP,
+      hasSovereigns: false,
       roster: [human()],
       levelCurves: new ContentCatalogue<LevelCurveDefinition>([
         { id: 'legend', xpToNext: [7, 8], cap: 3 },
@@ -102,6 +104,7 @@ describe('Simulation: the human slot of the roster', () => {
       seed: 5,
       logger: new NullLogger(),
       map: TWO_LANE_MAP,
+      hasSovereigns: false,
       roster: [laner('light'), human('warrior', 'light'), laner('dark')],
     });
 
@@ -123,6 +126,7 @@ describe('Simulation: the human slot of the roster', () => {
         seed: 5,
         logger: new NullLogger(),
         map: TWO_LANE_MAP,
+        hasSovereigns: false,
         roster: [slot],
       });
       for (let tick = 0; tick < 5 * 30; tick += 1) {
@@ -150,6 +154,7 @@ describe('Simulation: the human slot of the roster', () => {
           seed: 5,
           logger: new NullLogger(),
           map: TWO_LANE_MAP,
+          hasSovereigns: false,
           roster: [laner('dark'), slot],
         }),
       ).map(({ transform }) => transform);
@@ -234,6 +239,7 @@ describe('Simulation: the human slot of the roster', () => {
           seed: 5,
           logger: new NullLogger(),
           map: noDarkStronghold,
+          hasSovereigns: false,
           roster: [human()],
         }),
     ).toThrow("The map has no dark Stronghold for the human's Legend.");
@@ -275,6 +281,7 @@ describe('Simulation: the human slot of the roster', () => {
         seed: 5,
         logger: new NullLogger(),
         map: TWO_LANE_MAP,
+        hasSovereigns: false,
         roster: [laner('light'), laner('light'), human(humanClass, 'light')],
       });
 
@@ -300,6 +307,7 @@ describe('Simulation: the human slot of the roster', () => {
           seed: 5,
           logger: new NullLogger(),
           map: TWO_LANE_MAP,
+          hasSovereigns: false,
           roster: [laner('light'), laner('light'), human()],
         }),
       ),
@@ -313,6 +321,7 @@ describe('Simulation: the human slot of the roster', () => {
         seed,
         logger: new NullLogger(),
         map: TWO_LANE_MAP,
+        hasSovereigns: false,
         ...(roster === undefined ? {} : { roster }),
       });
     const replay = recordReplay(
@@ -340,6 +349,7 @@ describe('Simulation: the human slot of the roster', () => {
         seed: 5,
         logger: new NullLogger(),
         map: TWO_LANE_MAP,
+        hasSovereigns: false,
         roster,
       });
     const positionOf = (sim: Simulation, id: string | null) =>
@@ -407,6 +417,7 @@ describe('Simulation: the human slot of the roster', () => {
           seed,
           logger: new NullLogger(),
           map: TWO_LANE_MAP,
+          hasSovereigns: false,
           ...(roster === undefined ? {} : { roster }),
         });
       const run = () => {

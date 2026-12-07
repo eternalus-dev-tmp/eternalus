@@ -35,6 +35,7 @@ const match = () =>
     logger: new MemoryLogger(),
     debug: TEST_DEBUG_CONFIG,
     map: TWO_LANE_MAP,
+    hasSovereigns: false,
     roster: [...laners('light', 4), ...laners('dark', 4)],
   });
 

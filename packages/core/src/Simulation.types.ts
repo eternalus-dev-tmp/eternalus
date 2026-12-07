@@ -65,6 +65,14 @@ export type SimulationOptions = {
    * resets both Legends, and `killTarget` kills win. Needs `map` and the default pipeline.
    */
   readonly duel?: DuelOptions;
+  /**
+   * Whether each team's Sovereign is built on its throne (DEC-435, DEC-480 (4)); true when omitted.
+   * A Duel never has one (`DuelArenaRules.hasSovereigns`). Tests only: a test on a hand-made map
+   * with no generated wall rings passes false, because a Stronghold without one throws. It is not
+   * recorded in `ReplaySetup`, so such a match replays only through a target factory that passes
+   * the same value (architecture 15 §7).
+   */
+  readonly hasSovereigns?: boolean;
 };
 
 /** A Duel's rules; `DUEL_RULES.killTarget` is the shipped target. */

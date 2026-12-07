@@ -27,6 +27,7 @@ const newMatch = (): { simulation: Simulation; logger: MemoryLogger } => {
     logger,
     debug: TEST_DEBUG_CONFIG,
     map: TWO_LANE_MAP,
+    hasSovereigns: false,
     roster,
   });
   return { simulation, logger };
@@ -209,7 +210,13 @@ describe('Simulation sim mode (FR-099, dev-set-controller)', () => {
     expect(
       runReplay(
         replay,
-        (setup) => new Simulation({ ...setup, logger: new NullLogger(), debug: TEST_DEBUG_CONFIG }),
+        (setup) =>
+          new Simulation({
+            ...setup,
+            logger: new NullLogger(),
+            debug: TEST_DEBUG_CONFIG,
+            hasSovereigns: false,
+          }),
       ),
     ).toEqual({ firstDivergence: null, finalHash: simulation.hash() });
   });

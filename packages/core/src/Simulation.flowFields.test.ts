@@ -28,7 +28,11 @@ const gridOf = (map: MapDefinition, config: GameConfig): WorldMap =>
  * after the countdown (DEC-87, DEC-127); with `isMarchingOnly`, minions never fight, so every mob is still
  * alive at the end of a march.
  */
-const laneMatch = (map: MapDefinition, numLanes: number, isMarchingOnly = false) => {
+const laneMatch = (
+  map: MapDefinition,
+  numLanes: number,
+  { isMarchingOnly = false, hasSovereigns = true } = {},
+) => {
   const config = createDefaultGameConfig({
     map: { numLanes, campsPerSide: numLanes === 1 ? 0 : 6 },
   });
@@ -38,6 +42,7 @@ const laneMatch = (map: MapDefinition, numLanes: number, isMarchingOnly = false)
     seed: 1,
     logger,
     map,
+    hasSovereigns,
     ...(isMarchingOnly ? { content: MARCHING_ONLY } : {}),
   });
   return { config, logger, simulation };
@@ -50,7 +55,11 @@ const laneMatch = (map: MapDefinition, numLanes: number, isMarchingOnly = false)
  * on walkable ground.
  */
 const march = (map: MapDefinition, numLanes: number, ticks: number) => {
-  const { config, logger, simulation } = laneMatch(map, numLanes, true);
+  // Only the hand-made blocked-lane map marches, and it has no wall rings (`hasSovereigns`).
+  const { config, logger, simulation } = laneMatch(map, numLanes, {
+    isMarchingOnly: true,
+    hasSovereigns: false,
+  });
   const grid = gridOf(map, config);
   const hasLeft = new Set<string>();
   let samples = 0;
@@ -187,7 +196,7 @@ describe('Simulation with lane flow fields (architecture 10 §9, minion plan M4)
 
   it("walks hordes spawned at a tower's and the Stronghold's centre out of the footprint (MS-31)", () => {
     const map = new MapGenerator().generate(createDefaultGameConfig({ map: { numLanes: 3 } }), 1);
-    const { config, simulation } = laneMatch(map, 3, true);
+    const { config, simulation } = laneMatch(map, 3, { isMarchingOnly: true });
     const grid = gridOf(map, config);
     const light = (kind: string) =>
       map.features.find((feature) => feature.kind === kind && feature.team === 'light');

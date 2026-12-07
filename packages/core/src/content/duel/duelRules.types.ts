@@ -11,6 +11,8 @@ export type DuelArenaRules = {
   readonly spawnsMobs: boolean;
   /** Whether the capture objectives (capture points and the Cathedral's) exist (SCRUM-446). */
   readonly hasCaptureObjectives: boolean;
+  /** Whether each team's Sovereign (King) is built on its throne (DEC-435, DEC-480 (4)). */
+  readonly hasSovereigns: boolean;
   /**
    * The structure definition ids a Duel does not build (DEC-348: towers, gates, camps and
    * Strongholds). The Cathedral and its gem (definition id `cathedral`) are not listed: they stay.

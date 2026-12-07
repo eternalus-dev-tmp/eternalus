@@ -39,6 +39,7 @@ const match = (roster: readonly RosterSlot[] = ROSTER) =>
     logger: new MemoryLogger(),
     debug: TEST_DEBUG_CONFIG,
     map: TWO_LANE_MAP,
+    hasSovereigns: false,
     roster,
   });
 

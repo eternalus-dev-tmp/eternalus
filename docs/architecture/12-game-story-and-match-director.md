@@ -4,7 +4,7 @@ description: How a match unfolds over time - the MatchDirector state machine ove
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-07
 tags: [architecture, match, timeline, phases, scoring, story, lore]
 paths:
   [
@@ -97,8 +97,14 @@ strictly forward; `victory` and `defeat` are terminal.
 
 The sovereign is not a timeline entry. `Simulation` creates one Monarch for each Citadel when it
 builds the match, before any other unit, at the standing point in front of its throne (DEC-435).
-The unit cap leaves the sovereign out (`entities/unitCap.ts`), so a full team still gets its
-sovereign. A Duel has no sovereign.
+The map finds each throne and its room (`thronesOf`, `map/buildingPlacement.ts`), and
+`SovereignSpawner` (`entities/`) builds the Kings there. The unit cap leaves the sovereign out
+(`entities/unitCap.ts`), so a full team still gets its sovereign. Two flags decide whether a match
+has sovereigns, whatever its systems (DEC-480 (4)). The Duel arena rule wins: a Duel has none
+(`DuelArenaRules.hasSovereigns`). In other matches, a test on a hand-made map passes
+`SimulationOptions.hasSovereigns: false`, a test option that a replay does not record (15 §7). A
+Stronghold with no generated wall ring has no throne room, so a match with sovereigns fails to
+build there: its team could otherwise never lose.
 
 | Phase                | Enters when                                                                                                                                             | What happens and who owns it                                                                                                                                                                                                                                                                                                                                                                                                                                         | Status                              |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
@@ -491,6 +497,8 @@ that part is built, never in a system's tick:
 - no capture objectives (`hasCaptureObjectives`: `Simulation` spawns no zones, so
   `ObjectiveLostCondition` and the client's `ObjectiveTracker` have none; the tracker renders
   nothing in a Duel; DEC-348 removes the capture points with the structures, SCRUM-446);
+- no Sovereigns (2026-12-07, `feat/king-sovereign-spawner`; `hasSovereigns`, DEC-480 (4):
+  `Simulation` builds no King, as DEC-348 removes the Strongholds);
 - no structure but the Cathedral's gem (DEC-348): `omittedStructureIds` lists the definition ids a
   Duel does not build (towers, gates, camps and Strongholds). The gem (`cathedral`) is not listed,
   so it stays, and the client's `CrystalStatus` draws in a Duel too;

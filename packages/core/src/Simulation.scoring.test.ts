@@ -49,7 +49,12 @@ const attackDummy = ({ match, entities }: Snapshot): Command[] => {
 const commandsFor = (tick: number, snapshot: Snapshot): readonly Command[] =>
   tick === 0 ? [SPAWN_DUMMY] : tick === 1 ? attackDummy(snapshot) : [];
 
-const createTarget = (setup: ReplaySetup) => new Simulation({ ...setup, logger: new NullLogger() });
+/**
+ * Builds `SETUP`'s match. The two-lane map is hand-made, with no wall rings, so it has no
+ * Sovereigns; a replay does not record that test option (architecture 15 §7).
+ */
+const createTarget = (setup: ReplaySetup) =>
+  new Simulation({ ...setup, logger: new NullLogger(), hasSovereigns: false });
 
 /**
  * A `Simulation` with a human and the state its director folds scoring into. `Simulation` keeps its
@@ -113,6 +118,7 @@ describe('Simulation: scoring', () => {
       seed: 1,
       logger: new NullLogger(),
       map: TWO_LANE_MAP,
+      hasSovereigns: false,
       roster: [
         {
           pilot: 'bot',
@@ -188,6 +194,9 @@ const CAPTURE_CONFIG = createDefaultGameConfig({
 });
 const CAPTURE_MAP = new MapGenerator().generate(CAPTURE_CONFIG, 1);
 const CAPTURE_SETUP: ReplaySetup = { config: CAPTURE_CONFIG, seed: 1, map: CAPTURE_MAP };
+/** Builds `CAPTURE_SETUP`'s match on its generated map, with both Kings. */
+const createCaptureTarget = (setup: ReplaySetup) =>
+  new Simulation({ ...setup, logger: new NullLogger() });
 /** Long enough for one Legend to take the Cathedral and hold it a while. */
 const CAPTURE_TICKS = 150;
 /** A dark Legend stands in the Cathedral from tick 0: it takes it alone. */
@@ -211,7 +220,7 @@ const takeCathedral = (tick: number): readonly Command[] =>
 describe('Simulation: capture scoring (DEC-214)', () => {
   it('scores a capture through full steps: checkpoint points, checkpoints won, held ticks', () => {
     const fold = vi.spyOn(Scoring.prototype, 'fold');
-    const sim = createTarget(CAPTURE_SETUP);
+    const sim = createCaptureTarget(CAPTURE_SETUP);
     clearCheckpointDefenders(sim);
     const capturedOn: number[] = [];
     sim.on('capture-point-owner-changed', () => {
@@ -246,9 +255,9 @@ describe('Simulation: capture scoring (DEC-214)', () => {
     const replay = recordReplay(
       CAPTURE_SETUP,
       { ticks: CAPTURE_TICKS, checkpointEvery: 10, commandsFor: takeCathedral },
-      createTarget,
+      createCaptureTarget,
     );
 
-    expect(runReplay(replay, createTarget).firstDivergence).toBeNull();
+    expect(runReplay(replay, createCaptureTarget).firstDivergence).toBeNull();
   });
 });

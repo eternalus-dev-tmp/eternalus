@@ -19,6 +19,7 @@ import { MatchPathfinderFactory } from './map/MatchPathfinderFactory';
 import { Simulation } from './Simulation';
 import type { GameEventMap } from './state/GameEvents.types';
 import type { GameState } from './state/GameState';
+import { TWO_LANE_MAP } from './state/__fixtures__/twoLaneMap';
 
 const seed = 7;
 const config = createDefaultGameConfig();
@@ -185,4 +186,32 @@ it('gives each King his throne room once, at spawn: the throne point is his spaw
     expect(room.bounds).toEqual(throneRoomBounds(citadel, team, citadel.wallBoundary));
     expect(state.entities.throneRoomOf(king.id)).toBe(room);
   }
+});
+
+it('builds both Kings with custom systems too: the Kings belong to the map, not the pipeline (DEC-480 (4))', () => {
+  const simulation = new Simulation({
+    config,
+    seed,
+    map,
+    mapObjects,
+    logger: new NullLogger(),
+    systems: [],
+  });
+
+  expect(
+    simulation
+      .snapshot()
+      .entities.filter(({ kind }) => kind === 'monarch')
+      .map(({ team }) => team),
+  ).toEqual(['light', 'dark']);
+});
+
+it('fails to build a match whose Stronghold has no wall ring, unless it has no Sovereigns (DEC-480 (4))', () => {
+  const options = { config, seed, map: TWO_LANE_MAP, logger: new NullLogger() };
+
+  expect(() => new Simulation(options)).toThrow('Missing generated wall arc for stronghold-light');
+  const simulation = new Simulation({ ...options, hasSovereigns: false });
+  expect(simulation.snapshot().entities.some(({ kind }) => kind === 'monarch')).toBe(false);
+  // A test option: the replay does not record it (architecture 15 §7).
+  expect(simulation.exportReplay()).not.toHaveProperty('hasSovereigns');
 });

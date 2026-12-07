@@ -30,6 +30,7 @@ const siege = () => {
     logger,
     debug: TEST_DEBUG_CONFIG,
     map: TWO_LANE_MAP,
+    hasSovereigns: false,
   });
   const enraged: { readonly tick: number; readonly entityId: string }[] = [];
   simulation.on('status-applied', ({ entityId, statusId }) => {
@@ -106,6 +107,7 @@ const ambush = () => {
     logger,
     debug: TEST_DEBUG_CONFIG,
     map: TWO_LANE_MAP,
+    hasSovereigns: false,
   });
   simulation.enqueueCommand({
     type: 'dev-spawn',

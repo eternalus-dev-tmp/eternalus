@@ -39,6 +39,7 @@ const match = (
     debug: TEST_DEBUG_CONFIG,
     ...(withMap ? { map } : {}),
     roster,
+    hasSovereigns: false,
   });
 
 /** Each light bot's distance down its lane (x on the two-lane map) and its lane (by y). */
@@ -125,6 +126,7 @@ describe('Simulation with bot laners (minion plan M3)', () => {
           logger: new MemoryLogger(),
           debug: TEST_DEBUG_CONFIG,
           map: TWO_LANE_MAP,
+          hasSovereigns: false,
           roster: laners('light', 2),
         }),
     ).toThrow('limits.maxUnitsPerTeam allows 1');
@@ -224,6 +226,7 @@ describe('Simulation with bot laners (minion plan M3)', () => {
         logger,
         debug: TEST_DEBUG_CONFIG,
         map: TWO_LANE_MAP,
+        hasSovereigns: false,
         roster,
       });
       for (let tick = 0; tick < 20 * 30; tick += 1) {
@@ -306,6 +309,7 @@ describe('Simulation with bot laners (minion plan M3)', () => {
       logger: new MemoryLogger(),
       debug: TEST_DEBUG_CONFIG,
       map: TWO_LANE_MAP,
+      hasSovereigns: false,
       content: new ContentCatalogue([...defaults.all(), veteran]),
       roster: [
         {

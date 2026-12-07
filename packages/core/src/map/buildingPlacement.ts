@@ -1,8 +1,16 @@
 import { BUILDING_GEOMETRY as G } from '../content/maps/buildingGeometry';
-import type { MapDecoration, MapFeature, MapLayout } from '../content/maps/maps.types';
+import type {
+  MapDecoration,
+  MapDefinition,
+  MapFeature,
+  MapLayout,
+  Throne,
+} from '../content/maps/maps.types';
 import { boundsOf } from '../utils/geometry';
 import type { Rect, Vec2 } from '../utils/geometry.types';
+import { PLAYABLE_TEAMS } from '../teams/playableTeams';
 import type { PlayableTeam } from '../teams/teams.types';
+import { strongholdRing } from './strongholdRing';
 
 /** Rotates a sketch point to face the enemy while preserving the palace's oval footprint. */
 export const orientPalacePoint = (point: Vec2, team: PlayableTeam): Vec2 => {
@@ -70,6 +78,31 @@ export const throneRoomBounds = (
     corners.map((corner) => placePalacePoint(orientPalacePoint(corner, team), feature, ring)),
   );
 };
+/**
+ * Each team's throne on `map`, in `PLAYABLE_TEAMS` order: where its Sovereign stands
+ * (`throneStandingPoint`) and its throne room (`throneRoomBounds`), from its Stronghold and that
+ * Stronghold's generated wall ring (DEC-435, DEC-461). A team with no Stronghold on the map has no
+ * throne.
+ *
+ * @throws Error when a Stronghold has no generated wall ring (`strongholdRing`): it has no throne
+ *   room, so its team would have no Sovereign and could never lose (DEC-480 (4), critic N10).
+ */
+export const thronesOf = (map: MapDefinition): readonly Throne[] =>
+  PLAYABLE_TEAMS.flatMap((team) => {
+    const stronghold = map.features.find(
+      ({ kind, team: owner }) => kind === 'stronghold' && owner === team,
+    );
+    if (stronghold === undefined) return [];
+    const ring = strongholdRing(map, stronghold);
+    return [
+      {
+        team,
+        position: throneStandingPoint(stronghold, team, ring),
+        throneRoom: throneRoomBounds(stronghold, team, ring),
+      },
+    ];
+  });
+
 /** Fits authored palace polygons inside the generated ring without scaling gameplay geometry. */
 export const placePalace = (
   pieces: readonly MapDecoration[],

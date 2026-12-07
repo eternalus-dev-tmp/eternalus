@@ -1,6 +1,6 @@
-import type { Team } from '../../teams/teams.types';
+import type { PlayableTeam, Team } from '../../teams/teams.types';
 import type { MapObjectArt } from './mapObjects.types';
-import type { Polygon, Vec2 } from '../../utils/geometry.types';
+import type { Polygon, Rect, Vec2 } from '../../utils/geometry.types';
 
 /**
  * The kinds of placed things a generated map contains. Each kind becomes one entity kind when
@@ -47,6 +47,16 @@ export type MapFeature = {
   readonly footprint?: Polygon;
   /** Generated boundary dimensions; palace presentation must use the actual enclosing layout. */
   readonly wallBoundary?: Pick<MapLayout['wallRing'], 'radius' | 'thickness'>;
+};
+
+/**
+ * One team's throne on a generated map: where its Sovereign stands and the throne room it guards
+ * (DEC-435, DEC-461). `thronesOf` (map/) finds it; `SovereignSpawner` (entities/) builds the King.
+ */
+export type Throne = {
+  readonly team: PlayableTeam;
+  readonly position: Vec2;
+  readonly throneRoom: Rect;
 };
 
 /** The kinds of ground shapes that are not entities. Walls are features, not terrain. */
