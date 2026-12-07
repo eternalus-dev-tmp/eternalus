@@ -85,6 +85,42 @@ review comments under "Feedback". Answered decisions are recorded in
     `DefaultSystemPipeline.laneProgressOf` composes "field, else polyline", the port is required
     (`DamagePipeline` has no default steps), and the wiring test injects fake sources.
 
+- [ ] **HC-B82 — Better than the design, not built, sign-off asked: find the slowest test files
+      and make them faster** (DEC-459 critic, `chore/ci-windows-timeout-45`, 2026-12-06). The
+      tests are now the longest step of the CI `check` job on both systems. On
+      `phase/post-presentation` at `dd0abde7` (run 47700336658), the Linux tests took
+      13.2 minutes. The Windows job stopped at the old 25-minute limit. At that time its tests had
+      run for 11.9 minutes and were not done. DEC-459 raised the limit to 45 minutes, but the
+      limit gets tight again as the code grows.
+      This widens the open request "Make the tower horde test and the Duel kill-target test
+      faster" (DEC-289, DEC-325, under Requests) from two tests to the slowest test files. Its
+      CPU profile and its step 1 stay valid. Proposal: list the test files by run time, profile
+      the slowest ones, and fix the cause. Prefer one shared fix to many fixes in single files.
+      That profile puts most of the time in building the whole map, so one map build that the
+      tests share could make many files faster. No test is deleted or skipped, no assertion gets
+      weaker, no coverage threshold goes down, and no file leaves the coverage scope. A change to
+      a `vitest.config.ts` goes through guardrails §4. No gameplay number or behaviour changes.
+      Approve (built in its own PR) or drop.
+
+- [ ] **HC-B83 — Better than the design, not built, sign-off asked: split the CI job on each
+      system into two jobs** (DEC-459 critic, `chore/ci-windows-timeout-45`, 2026-12-06). Today
+      one `check` job per system runs every step of `npm run check` in turn. Proposal: on each
+      system, one job runs every check except the tests (format, no-JS, lint, typecheck, knip,
+      build, docs). A second job runs the tests with coverage and the tick bench. The two jobs
+      run at the same time, so the Windows jobs end sooner: about 20 minutes, by the step times
+      of #196. The one Windows job of #196 took 31.8 minutes. Costs: each job installs the
+      packages again (about 1.6 minutes). Each push uses two Windows runners, so a run can wait
+      longer for a free runner when many PRs push at once. Agents cannot edit `ci.yml`, so you
+      make the edit, as for DEC-459. This changes the CI guardrail. It is not a repair (DEC-352),
+      because CI already finishes in time. So it needs an ADR (`docs/process/sdlc.md` §6,
+      guardrails §4). The new ADR keeps ADR 0019: all checks still run on Linux and on Windows.
+      The required CI checks on `main` and `phase/*` have the names `npm run check (<os>)`. Two
+      options: (a) a repository admin changes them on GitHub to the new job names (guardrails
+      §5); (b) a short third job per system keeps the old name and fails unless both jobs
+      passed, so the branch rules stay the same. If you also approve HC-B82, build it first and
+      measure again: when the tests take less time than lint, the split saves less. Approve (ADR,
+      then its own PR) or drop.
+
 - [ ] **HC-B68 — Better than the design, not built, sign-off asked: three tidy-ups to the
       2-level limit tests (DEC-423)** (critic on `feat/corner-camp-clear-bonus`, 2026-11-27). No
       gameplay number or behaviour changes. (a) One `Progression` method, for example
