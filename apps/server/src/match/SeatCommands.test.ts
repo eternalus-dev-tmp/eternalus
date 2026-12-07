@@ -21,8 +21,10 @@ const unit = (
   elevation: null,
   progression: null,
   aether: null,
+  combat: null,
   area: null,
   capture: null,
+  aura: null,
   gem: null,
 });
 

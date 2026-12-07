@@ -7,6 +7,7 @@ import { loadingSlice } from './slices/loadingSlice';
 import { loadoutsSlice } from './slices/loadoutsSlice';
 import { matchSetupSlice } from './slices/matchSetupSlice';
 import { matchSlice } from './slices/matchSlice';
+import { persistenceSlice } from './slices/persistenceSlice';
 import { sessionSlice } from './slices/sessionSlice';
 import { settingsSlice } from './slices/settingsSlice';
 import { viewSlice } from './slices/viewSlice';
@@ -72,6 +73,9 @@ export function connectBusToStore(
     bus.on('developer-menu', (state) => dispatch(developerMenuSlice.actions.changed(state))),
     bus.on('settings', (settings) => dispatch(settingsSlice.actions.settingsChanged(settings))),
     bus.on('loadouts', (loadouts) => dispatch(loadoutsSlice.actions.loadoutsChanged(loadouts))),
+    bus.on('persistence-status', (event) =>
+      dispatch(persistenceSlice.actions.statusChanged(event)),
+    ),
   ];
   return () => {
     for (const unsubscribe of unsubscribers) unsubscribe();

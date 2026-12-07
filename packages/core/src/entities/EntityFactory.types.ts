@@ -44,6 +44,8 @@ export type Placement = {
   readonly facing?: Vec2;
   /** The ground a zone covers, as polygons in world units (zones only, `ZoneArea`). */
   readonly area?: readonly Polygon[];
+  /** The Legend spec a Legend keeps (`RosterSlot.specId`); absent = it has none. */
+  readonly specId?: string;
   /**
    * The loadout a Legend spawns with (Legends only; reference 08, 05 §12): the human's saved
    * loadout. A Legend given none spawns with its class's default loadout.

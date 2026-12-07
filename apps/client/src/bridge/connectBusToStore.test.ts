@@ -43,7 +43,14 @@ describe('connectBusToStore', () => {
 
   it('copies developer-menu into its slice and clears it on the next match-setup', () => {
     const { bus, store } = connected();
-    bus.emit('developer-menu', { isOpen: true, origins: [] });
+    bus.emit('developer-menu', {
+      isOpen: true,
+      origins: [],
+      humanLegendId: null,
+      followedLegendId: null,
+      legends: [],
+      controllerIds: { player: 'player', rover: 'rover', laner: 'bot-legend' },
+    });
     expect(store.getState().developerMenu.isOpen).toBe(true);
     bus.emit('match-setup', null);
     expect(store.getState().developerMenu.isOpen).toBe(false);
@@ -305,12 +312,24 @@ describe('connectBusToStore', () => {
     expect(store.getState().settings).toEqual(settings);
   });
 
+  it('copies the status and the detail of persistence-status (DEC-471)', () => {
+    const { bus, store } = connected();
+    expect(store.getState().persistence).toEqual({ status: 'ready', detail: null });
+    bus.emit('persistence-status', { status: 'degraded', detail: 'version' });
+    expect(store.getState().persistence).toEqual({ status: 'degraded', detail: 'version' });
+  });
+
   it('copies the loadouts state', () => {
     const { bus, store } = connected();
     const loadouts = {
-      options: { warrior: { defaultWeaponId: 'a', weapons: [{ id: 'a', displayName: 'A' }] } },
-      saved: { warrior: 'a' },
-      repaired: ['warrior'],
+      options: {
+        knight: {
+          defaultWeaponId: 'a',
+          weapons: [{ id: 'a', displayName: 'A' }],
+        },
+      },
+      saved: { knight: 'a' },
+      repaired: ['knight'],
     };
     bus.emit('loadouts', loadouts);
     expect(store.getState().loadouts).toEqual(loadouts);

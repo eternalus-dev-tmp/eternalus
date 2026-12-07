@@ -1,7 +1,12 @@
 import type { InputAction } from '../bridge/Binding.types';
 import type { DetailSlot, RoleRatingAxis } from '../bridge/catalogue.types';
 import type { MatchVerdict } from '../bridge/domain.types';
-import type { MenuRoute, SessionPhase, SessionReason } from '../bridge/events';
+import type {
+  MenuRoute,
+  PersistenceFailureKind,
+  SessionPhase,
+  SessionReason,
+} from '../bridge/events';
 import type { HudAllegiance, HudBlockReason } from '../bridge/hud.types';
 import type { DuelScoreSide, ResultsStatus } from '../bridge/selectors/selectResultsView';
 
@@ -20,6 +25,18 @@ const REASON_BANNERS: Readonly<Record<string, string>> = {
   Exclude<SessionReason, 'select-timeout' | 'match-crashed' | 'screen-crashed'>,
   string
 >;
+
+/**
+ * The save notice line per storage failure kind, the `detail` of `persistence-status`
+ * (architecture 14 §10). Any other kind (`unavailable`, an unknown failure) shows
+ * `persistence.degraded`. The keys are `PersistenceFailureKind`s, so a wrong key is a compile
+ * error (DEC-485).
+ */
+const PERSISTENCE_CAUSE_LINES: Readonly<Partial<Record<PersistenceFailureKind, string>>> = {
+  // DEC-471 (owner, HC-Q164 answer B): 14 §10's texts, with a capital first letter as in DEC-447.
+  version: 'Newer data found; update the game',
+  blocked: 'Close other tabs and reload',
+};
 
 /** A value not known yet, e.g. before the first publish (CD-13, DEC-17). */
 const NO_DATA_YET = 'No data yet';
@@ -75,6 +92,12 @@ export const STRINGS = {
     saved: (file: string): string => `The report was saved as ${file}.`,
     reportLabel: 'Report text',
   },
+  /** The notice for storage that fell back to memory (DEC-447, architecture 14 §10). */
+  persistence: {
+    // DEC-447 (owner, HC-Q145 answer B): the owner's text.
+    degraded: 'Your progress will not be saved this session',
+    byCause: PERSISTENCE_CAUSE_LINES,
+  },
   comingSoon: 'Coming in sprint 2.',
   about: {
     title: 'About / credits',
@@ -89,14 +112,14 @@ export const STRINGS = {
   loadouts: {
     title: 'Loadouts',
     classGroup: 'Class',
+    /** The Legend (sub-class, DEC-49) a loadout is saved for (DEC-354 (1)). */
+    legendGroup: 'Legend',
     weaponGroup: 'Primary weapon',
-    /** Shown when content has not published the weapons a class may take. */
-    weaponsUnavailable: 'The weapons of this class are not available yet.',
-    /** Prefix of the start weapon shown while the choices are unavailable, e.g. "Starts with X". */
-    startsWith: 'Starts with',
+    /** Shown when content has not published the weapons the picked Legend may take. */
+    weaponsUnavailable: 'The weapons of this Legend are not available yet.',
     /** Auto-build replaced a saved weapon that broke the loadout rules (08 "Saved to the profile"). */
     repaired: 'The saved weapon is no longer available, so auto-build replaced it.',
-    /** Fills every slot with the class's defaults (08 "Pre-game configuration and auto-build"). */
+    /** Fills every slot with the Legend's defaults (08 "Pre-game configuration and auto-build"). */
     autoBuild: 'Auto-build',
     save: 'Save loadout',
     pendingTitle: 'Coming with their content',
@@ -224,6 +247,7 @@ export const STRINGS = {
     renderScale: 'Render scale',
     reduceMotion: 'Reduce motion',
     colourBlindMode: 'Colour-blind mode',
+    showEveryHit: 'Damage numbers for every hit',
   },
   /**
    * The confirmation before leaving an online Duel: leaving forfeits (DEC-250 (4)), the opponent
@@ -252,6 +276,17 @@ export const STRINGS = {
     removeEntity: 'Remove entity',
     entityId: 'Entity id',
     remove: 'Remove',
+    simMode: 'Sim mode',
+    legendId: 'Legend id',
+    removeHuman: 'Remove human',
+    bot: 'Bot',
+    botGamePicks: 'Game picks',
+    botLaner: 'Lane bot',
+    botRover: 'Rover',
+    takeControl: 'Take control',
+    follow: 'Follow',
+    followNone: 'None',
+    followAway: 'not in the match now',
   },
   pause: { title: 'Paused', resume: 'Resume', settings: 'Settings', leave: 'Leave match' },
   /** The match viewport; the explorer labels show only with the developer flag (13 §4, DEC-32). */

@@ -4,6 +4,15 @@ import { LEGEND_CLASSES } from '../legends/legendCatalogue';
 import type { LegendSpecDefinition } from '../legends/specs/legendSpecs.types';
 import { SpecClassExistsRule } from './SpecClassExistsRule';
 
+/** A Legend with no detail row named or described. */
+const NO_ROWS = {
+  ultimate: null,
+  'ability-1': null,
+  'ability-2': null,
+  'ability-3': null,
+  proficiency: null,
+} as const;
+
 const spec = (classId: string): LegendSpecDefinition => ({
   id: 'test-legend',
   classId,
@@ -13,7 +22,8 @@ const spec = (classId: string): LegendSpecDefinition => ({
   roleLabel: null,
   description: null,
   roleRatings: null,
-  detailNames: { ultimate: null, 'ability-1': null, 'ability-2': null, 'ability-3': null },
+  detailNames: NO_ROWS,
+  detailDescriptions: NO_ROWS,
 });
 
 describe('SpecClassExistsRule', () => {

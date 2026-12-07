@@ -47,9 +47,9 @@ const HARBINGER_CARD: LegendClassCard = {
   description: null,
   accentToken: '--class-harbinger-accent',
   details: [
-    { slot: 'signature', displayName: null, iconAssetId: null },
-    { slot: 'proficiency', displayName: null, iconAssetId: null },
-    { slot: 'specialty', displayName: null, iconAssetId: null },
+    { slot: 'signature', displayName: null, description: null, iconAssetId: null },
+    { slot: 'proficiency', displayName: null, description: null, iconAssetId: null },
+    { slot: 'specialty', displayName: null, description: null, iconAssetId: null },
   ],
   art: {
     card: 'harbinger-card-art',
@@ -66,6 +66,12 @@ const HARBINGER_CARD: LegendClassCard = {
 const without = (id: string): ReadonlySet<string> => new Set([...KNOWN].filter((k) => k !== id));
 const omit = <T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([candidate]) => candidate !== key));
+
+const coreClass = (id: string) => {
+  const legend = CONTENT.legends.find((candidate) => candidate.id === id);
+  if (legend === undefined) throw new Error(`content has no class ${id}`);
+  return legend;
+};
 
 describe('buildDisplayCatalogue', () => {
   it('joins core detail names with presentation icons in slot order', () => {
@@ -85,16 +91,24 @@ describe('buildDisplayCatalogue', () => {
         .legendClasses,
       'magus',
     );
+    const { detailDescriptions } = coreClass('magus');
     expect(magus.details).toEqual([
       {
         slot: 'signature',
         displayName: 'Aetheric Recall',
+        description: detailDescriptions.signature,
         iconAssetId: 'magus-detail-aetheric-recall',
       },
-      { slot: 'proficiency', displayName: 'Staff Proficiency', iconAssetId: 'magus-detail-staff' },
+      {
+        slot: 'proficiency',
+        displayName: 'Staff Proficiency',
+        description: detailDescriptions.proficiency,
+        iconAssetId: 'magus-detail-staff',
+      },
       {
         slot: 'specialty',
         displayName: 'Arcane Intellect',
+        description: detailDescriptions.specialty,
         iconAssetId: 'magus-detail-arcane-intellect',
       },
     ]);
@@ -106,23 +120,76 @@ describe('buildDisplayCatalogue', () => {
     expect(magus.layoutOverrides.alternate?.details?.[2]?.displayName).toBe('Arcane Intellect');
     expect(magus.layoutOverrides.alternate?.description).toMatch(/^The masters of Aether/);
     // The Legend whose detail rows core names; presentation gives them icons. Ultimate on top,
-    // then abilities 1 to 3, no Aetheric Recall (DEC-65); Unison Ward is ability 1 (DEC-103).
+    // then abilities 1 to 3, no Aetheric Recall (DEC-65); Unison Ward is ability 1 (DEC-103); then
+    // the Magus's weapon proficiency (DEC-445), with no icon.
     const detailed = CONTENT.specs.find((spec) => spec.detailNames.ultimate !== null);
     expect(magus.specs.find((spec) => spec.specId === detailed?.id)?.details).toEqual([
       {
         slot: 'ultimate',
         displayName: 'Severed Accord',
+        description: null,
         iconAssetId: 'oracle-detail-severed-accord',
       },
-      { slot: 'ability-1', displayName: 'Unison Ward', iconAssetId: 'oracle-detail-unison-ward' },
-      { slot: 'ability-2', displayName: null, iconAssetId: null },
-      { slot: 'ability-3', displayName: null, iconAssetId: null },
+      {
+        slot: 'ability-1',
+        displayName: 'Unison Ward',
+        description: null,
+        iconAssetId: 'oracle-detail-unison-ward',
+      },
+      { slot: 'ability-2', displayName: null, description: null, iconAssetId: null },
+      { slot: 'ability-3', displayName: null, description: null, iconAssetId: null },
+      {
+        slot: 'proficiency',
+        displayName: 'Staff Proficiency',
+        description: detailDescriptions.proficiency,
+        iconAssetId: null,
+      },
     ]);
-    expect(classCard(build().legendClasses, 'warrior').details).toEqual([
-      { slot: 'signature', displayName: null, iconAssetId: null },
-      { slot: 'proficiency', displayName: null, iconAssetId: null },
-      { slot: 'specialty', displayName: null, iconAssetId: null },
+  });
+
+  it("passes each row's core description through, the Legend's weapon proficiency last", () => {
+    const legends = CONTENT.legends.map((legend) =>
+      legend.id === 'warrior'
+        ? { ...legend, detailDescriptions: { signature: 'S.', proficiency: 'P.', specialty: null } }
+        : legend,
+    );
+    const specs = CONTENT.specs.map((spec) =>
+      spec.id === 'assassin' ? { ...spec, detailDescriptions: { proficiency: 'Pr.' } } : spec,
+    );
+    const warrior = classCard(build({ content: { legends, specs } }).legendClasses, 'warrior');
+    const zealot = warrior.specs.find((spec) => spec.specId === 'assassin');
+
+    expect(warrior.details.map((row) => [row.slot, row.description])).toEqual([
+      ['signature', 'S.'],
+      ['proficiency', 'P.'],
+      ['specialty', null],
     ]);
+    expect(zealot?.details.map((row) => [row.slot, row.description])).toEqual([
+      ['ultimate', null],
+      ['ability-1', null],
+      ['ability-2', null],
+      ['ability-3', null],
+      ['proficiency', 'Pr.'],
+    ]);
+  });
+
+  it('draws one row for each detail name core gives a class or a Legend', () => {
+    const cards = build().legendClasses;
+
+    for (const legend of CONTENT.legends) {
+      const card = classCard(cards, legend.id);
+
+      expect(card.details.map((row) => row.slot).sort()).toEqual(
+        Object.keys(legend.detailNames).sort(),
+      );
+      for (const spec of CONTENT.specs.filter((candidate) => candidate.classId === legend.id)) {
+        const shown = card.specs.find((candidate) => candidate.specId === spec.id);
+
+        expect(shown?.details.map((row) => row.slot).sort()).toEqual(
+          Object.keys(spec.detailNames).sort(),
+        );
+      }
+    }
   });
 
   it('takes the alternate layout description from core, next to the layout icons', () => {
@@ -157,6 +224,7 @@ describe('buildDisplayCatalogue', () => {
       { kind: 'cathedral', displayName: 'Cathedral' },
     ]);
     expect(hud.chrome).toBe(HUD_PRESENTATION.chrome);
+    expect(hud.weaponArt).toBe(HUD_PRESENTATION.weaponArt);
   });
 
   it('throws naming the id of a class or spec without presentation', () => {
@@ -184,6 +252,16 @@ describe('buildDisplayCatalogue', () => {
     expect(() => build({ content: { lockedClasses: [] } })).toThrow(
       `locked class presentation "${locked.id}" has no content entry`,
     );
+  });
+
+  it('throws naming a weapon-art key that names no core weapon (DEC-354 (2))', () => {
+    const weaponArt = { ...HUD_PRESENTATION.weaponArt, 'old-axe': 'warrior-weapon-battle-axe' };
+    expect(() => build({ presentation: { hud: { ...HUD_PRESENTATION, weaponArt } } })).toThrow(
+      'weapon art presentation "old-axe" has no content entry',
+    );
+    expect(() =>
+      build({ content: { weapons: CONTENT.weapons.filter(({ id }) => id !== 'wuuthrad') } }),
+    ).toThrow('weapon art presentation "wuuthrad" has no content entry');
   });
 
   it('throws naming a HUD kind or group without a core name', () => {

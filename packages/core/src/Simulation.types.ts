@@ -10,12 +10,13 @@ import type { AuthoredGuardPlan } from './content/structures/structures.types';
 import type { LevelCurveDefinition } from './content/progression/progression.types';
 import type { DefinitionSource, WeaponSource } from './entities/EntityFactory.types';
 import type { Loadout } from './loadout/Loadout.types';
+import type { LoadoutContent } from './loadout/LoadoutValidator.types';
 import type { StructureDefinition } from './content/structures/structures.types';
 import type { System } from './systems/System.types';
 import type { PlayableTeam } from './teams/teams.types';
 
-/** Where structure definitions are found by id (architecture 07 §1). */
-export type StructureSource = Pick<ContentCatalogue<StructureDefinition>, 'has' | 'get'>;
+/** Where structure definitions are found by id, and listed (architecture 07 §1). */
+export type StructureSource = Pick<ContentCatalogue<StructureDefinition>, 'has' | 'get' | 'all'>;
 
 /** Everything a `Simulation` is built from (architecture 03 §6). Only the first three are required. */
 export type SimulationOptions = {
@@ -27,7 +28,11 @@ export type SimulationOptions = {
   readonly seed: number;
   /** Where core's log records go. */
   readonly logger: Logger;
-  /** The tick's systems in execution order; the `DefaultSystemPipeline` when omitted. */
+  /**
+   * The tick's systems in execution order; the `DefaultSystemPipeline` when omitted. Custom
+   * systems replace all of it: without a `MapDestructionSystem` among them, a destroyed map
+   * object leaves no ruins and does not reopen the grid.
+   */
   readonly systems?: readonly System[];
   /** Invariant settings for the default pipeline; `RELEASE_DEBUG_CONFIG` when omitted. */
   readonly debug?: DebugConfig;
@@ -51,6 +56,11 @@ export type SimulationOptions = {
   /** Where Legends find their weapons by id; `loadWeapons(config.tickRate)` when omitted. */
   readonly weapons?: WeaponSource;
   /**
+   * Where Legends (sub-classes) are found by id, for the class of each Legend a spawn loadout
+   * names (DEC-418 (2)); `LEGEND_SPECS` when omitted.
+   */
+  readonly specs?: LoadoutContent['specs'];
+  /**
    * Each guard home's plan by definition id, as authored; `GUARD_PLANS` when omitted. Tests and
    * tools only: it is not recorded in `ReplaySetup`, so a match built with other plans replays
    * only through a target factory that passes the same plans (architecture 15 §7).
@@ -73,6 +83,12 @@ type RosterSlotBase = {
   readonly definitionId: string;
   /** A `laner` gets a lane at setup; the `rover` takes none and starts at its Stronghold (MS-20). */
   readonly role: BotRole;
+  /**
+   * The Legend (spec) of that class (DEC-198, ADR 0026 (PR #123)). The Legend keeps it and its
+   * snapshot names it, so the client draws its sprite (DEC-378 (2)). It gives no stats; absent =
+   * the slot names none.
+   */
+  readonly specId?: string;
 };
 
 /**

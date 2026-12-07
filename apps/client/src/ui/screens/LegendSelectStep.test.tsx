@@ -189,8 +189,8 @@ describe('LegendSelectStep', () => {
 
   // DEC-103: "for the view details on a specific legend, do a similar thing but with 4 abilities,
   // no legends in the corner, the legend name and subclass title on the left with their
-  // description"; Unison Ward is ability 1.
-  it('lays the shown Legend out again in View Details: four labelled rows, no ratings', () => {
+  // description"; Unison Ward is ability 1. DEC-445 adds the weapon proficiency as a fifth row.
+  it('lays the shown Legend out again in View Details: five labelled rows, no ratings', () => {
     const details = detailsPart(render(FIGMA_STATE));
     const texts = (className: string | undefined): (string | undefined)[] =>
       [...details.matchAll(new RegExp(`class="${String(className)}">([^<]+)<`, 'g'))].map(
@@ -204,8 +204,23 @@ describe('LegendSelectStep', () => {
     expect(details).toContain('>Elarion</h3>');
     expect(details).toContain('>Oracle  ·  Support</p>');
     expect(details).toContain('>A voice of the Unison.</p>');
-    expect(texts(detailsStyles.label)).toEqual(['Ultimate', 'Ability 1', 'Ability 2', 'Ability 3']);
-    expect(texts(detailsStyles.name)).toEqual(['Severed Accord', 'Unison Ward', '—', '—']);
+    expect(texts(detailsStyles.label)).toEqual([
+      'Ultimate',
+      'Ability 1',
+      'Ability 2',
+      'Ability 3',
+      'Weapon Proficiency',
+    ]);
+    expect(texts(detailsStyles.name)).toEqual([
+      'Severed Accord',
+      'Unison Ward',
+      '—',
+      '—',
+      'Staff Proficiency',
+    ]);
+    expect(texts(detailsStyles.description)).toEqual([
+      'Staves deal increased damage and have longer range.',
+    ]);
     expect(details).not.toContain('role="meter"');
     expect(details).not.toContain('>Legends<');
   });

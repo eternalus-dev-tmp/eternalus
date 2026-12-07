@@ -23,15 +23,27 @@ const unit = (weight: MinionWeight, team: EntitySnapshot['team'] = 'light'): Ent
   elevation: null,
   progression: null,
   aether: null,
+  combat: null,
   area: null,
   capture: null,
+  aura: null,
   gem: null,
 });
 const draw = (entity: EntitySnapshot, isFocused = false): RecordingRenderer => {
   const renderer = new RecordingRenderer();
   createDefaultViewRegistry()
     .viewFor(entity)
-    .draw({ facing: { x: 1, y: 0 }, entity, position: { x: 30, y: 40 }, isFocused }, renderer);
+    .draw(
+      {
+        facing: { x: 1, y: 0 },
+        entity,
+        position: { x: 30, y: 40 },
+        isFocused,
+        frameTick: 0,
+        time: 0,
+      },
+      renderer,
+    );
   return renderer;
 };
 const points = (renderer: RecordingRenderer) =>

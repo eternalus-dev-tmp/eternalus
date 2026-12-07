@@ -85,10 +85,10 @@ export type UiIntent =
   /** `action: null` resets every binding. */
   | { readonly kind: 'reset-bindings'; readonly action: InputAction | null }
   | { readonly kind: 'update-settings'; readonly patch: SettingsPatch }
-  /** Saves the primary weapon the player picked for a class on the Loadout screen (08). */
+  /** Saves the primary weapon the player picked for a Legend on the Loadout screen (08, DEC-354 (1)). */
   | {
       readonly kind: 'save-loadout';
-      readonly classId: LegendClassId;
+      readonly specId: string;
       readonly primaryWeaponId: string;
     }
   /** A screen threw while rendering (`ErrorBoundary`, ADR 0025 §5); all plain strings. */
@@ -103,7 +103,12 @@ export type UiIntent =
   | { readonly kind: 'save-crash-note'; readonly note: string }
   | { readonly kind: 'dismiss-crash-report' }
   /** The developer menu's gameplay button: `Match` enqueues the command; ignored while the menu is off (13 §4). */
-  | { readonly kind: 'dev-command'; readonly command: DevCommand };
+  | { readonly kind: 'dev-command'; readonly command: DevCommand }
+  /**
+   * The developer menu's Follow (13 §4 spectate, client-only, no `Command`): with no human seated,
+   * the camera follows this Legend; `null` stops following. Ignored while the menu is off.
+   */
+  | { readonly kind: 'dev-follow'; readonly legendId: string | null };
 
 /** One Legend shown on the selection and loading screens, built before the simulation exists. */
 export type RosterEntry = {
@@ -136,7 +141,9 @@ export type SessionReason =
 /**
  * When assets load (13 §2): `selection` holds what both class layouts and the Legend step show, the
  * layout groups the rest (14 §14); the `-raster` groups hold only plates, loaded only on the
- * `'figma-raster'` effects renderer (DEC-54). Restated in `data/resources/AssetManifest.types.ts`.
+ * `'figma-raster'` effects renderer (DEC-54). A `sprite-atlas:<asset id>` group holds one sprite
+ * sheet (one group family, DEC-398); `match-loading` loads the sheet of every Legend in the match
+ * after `match` (DEC-378 (2)). Restated in `data/resources/AssetManifest.types.ts`.
  */
 export type AssetGroup =
   | 'boot'
@@ -146,14 +153,7 @@ export type AssetGroup =
   | 'selection-raster'
   | 'selection-primary-raster'
   | 'match'
-  | 'atlas-assassin'
-  | 'atlas-knight'
-  | 'atlas-paladin'
-  | 'atlas-colossus'
-  | 'atlas-juggernaut'
-  | 'atlas-catalyst'
-  | 'atlas-oracle'
-  | 'atlas-necromancer';
+  | `sprite-atlas:${AssetId}`;
 
 /**
  * URLs of a group's loaded images and the draw boxes its entries declare (both `{}` after
@@ -224,6 +224,20 @@ export type MatchClock = {
   readonly countdown: number | null;
 };
 
+/**
+ * Whether the player's progress is being saved (architecture 13 §5, 14 §2 and §10, column
+ * "Status shown by `persistenceSlice`"). Only `ready` and `degraded` are built; `opening` waits for
+ * the full `PersistenceController.status` (plan phase 5).
+ */
+export type PersistenceStatus = 'ready' | 'degraded';
+
+/**
+ * Why storage is `degraded`: the architecture 14 §10 kinds that make storage fall back
+ * (`degraded`), and `unknown` for any other failure. One type for the failure kinds, so the
+ * compiler checks the notice lines against it (DEC-485).
+ */
+export type PersistenceFailureKind = 'unavailable' | 'version' | 'blocked' | 'unknown';
+
 /** Every message on the bridge bus, keyed by event name. */
 export type BridgeEventMap = {
   'ui-intent': UiIntent;
@@ -289,4 +303,13 @@ export type BridgeEventMap = {
   settings: SettingsSliceState;
   /** The saved loadouts and what each class may take, published at boot and on every save. */
   loadouts: LoadoutsSliceState;
+  /**
+   * Whether the player's progress is saved (architecture 13 §5, 14 §10). Published once with
+   * `degraded`, when storage falls back to memory; `detail` is the failure kind of that fallback.
+   * The UI then shows the notice line for that kind (DEC-447, DEC-471, DEC-485).
+   */
+  'persistence-status': {
+    readonly status: PersistenceStatus;
+    readonly detail: PersistenceFailureKind | null;
+  };
 };

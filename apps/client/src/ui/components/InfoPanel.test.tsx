@@ -12,12 +12,19 @@ const MAGUS_ROWS: readonly DetailRow[] = [
   {
     slot: 'signature',
     displayName: 'Aetheric Recall',
+    description: null,
     iconAssetId: 'magus-detail-aetheric-recall',
   },
-  { slot: 'proficiency', displayName: 'Staff Proficiency', iconAssetId: 'magus-detail-staff' },
+  {
+    slot: 'proficiency',
+    displayName: 'Staff Proficiency',
+    description: null,
+    iconAssetId: 'magus-detail-staff',
+  },
   {
     slot: 'specialty',
     displayName: 'Arcane Intellect',
+    description: null,
     iconAssetId: 'magus-detail-arcane-intellect',
   },
 ];

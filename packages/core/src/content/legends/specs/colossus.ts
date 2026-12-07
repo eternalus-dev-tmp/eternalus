@@ -3,7 +3,8 @@ import type { LegendSpecDefinition } from './legendSpecs.types';
 /**
  * A Sentinel Legend whose sub-class title is "Colossus" (DEC-49), the same on both teams. The
  * Legend has no name yet (`legendName: null`). The description is the owner's (DEC-49, as
- * relayed on 2026-10-17); role, ratings and detail rows are not written.
+ * relayed on 2026-10-17), and so is its weapon proficiency (DEC-63, DEC-445); role, ratings, ultimate
+ * and ability rows are not written.
  */
 export const COLOSSUS = {
   id: 'colossus',
@@ -14,5 +15,15 @@ export const COLOSSUS = {
   roleLabel: null,
   description: 'Heaviest, slowest, strongest — a walking tank that specialises in fortifications.',
   roleRatings: null,
-  detailNames: { ultimate: null, 'ability-1': null, 'ability-2': null, 'ability-3': null },
+  detailNames: {
+    ultimate: null,
+    'ability-1': null,
+    'ability-2': null,
+    'ability-3': null,
+    proficiency: 'Strong-Arm Proficiency', // DEC-63 ("name pending"); DEC-469: shown now
+  },
+  detailDescriptions: {
+    // DEC-63's examples, as a list; its "TBD on others" is left out.
+    proficiency: 'Bastions and default melee (fists).',
+  },
 } as const satisfies LegendSpecDefinition;

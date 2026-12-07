@@ -4,7 +4,7 @@ import { sessionSlice } from './slices/sessionSlice';
 import { createAppStore, store } from './store';
 
 describe('store', () => {
-  it('registers the ten contract slices', () => {
+  it('registers every contract slice', () => {
     expect(Object.keys(store.getState()).sort()).toEqual(
       [
         'assets',
@@ -15,6 +15,7 @@ describe('store', () => {
         'loadouts',
         'match',
         'matchSetup',
+        'persistence',
         'session',
         'settings',
         'view',

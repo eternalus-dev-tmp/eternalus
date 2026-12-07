@@ -45,7 +45,7 @@ describe('rosterSlots', () => {
       allies: [entry('light', 0, 'magus', true)],
       enemies: [entry('dark', 0, 'magus')],
     };
-    const staff = { classId: 'magus', primaryWeaponId: 'magus-staff' };
+    const staff = { classId: 'magus', specId: 'oracle', primaryWeaponId: 'magus-staff' };
 
     expect(rosterSlots(rosters, DIFFICULTIES, staff)[0]).toEqual({
       pilot: 'human',
@@ -59,7 +59,7 @@ describe('rosterSlots', () => {
 
   it('leaves the loadout out when it is for another class, so core spawns the class default', () => {
     const rosters = { allies: [entry('light', 0, 'magus', true)], enemies: [] };
-    const talons = { classId: 'warrior', primaryWeaponId: 'raptor-talons' };
+    const talons = { classId: 'warrior', specId: 'knight', primaryWeaponId: 'raptor-talons' };
 
     expect(rosterSlots(rosters, DIFFICULTIES, talons)[0]).not.toHaveProperty('loadout');
   });
@@ -74,5 +74,21 @@ describe('rosterSlots', () => {
       'easy',
       'hard',
     ]);
+  });
+
+  it('carries a Legend’s spec id to its slot, and none without one', () => {
+    const slots = rosterSlots(
+      {
+        allies: [
+          { ...entry('light', 0, 'magus', true), specId: 'oracle' },
+          entry('light', 1, 'warrior'),
+        ],
+        enemies: [{ ...entry('dark', 0, 'magus'), specId: 'catalyst' }],
+      },
+      DIFFICULTIES,
+    );
+
+    expect(slots.map((slot) => slot.specId)).toEqual(['oracle', undefined, 'catalyst']);
+    expect('specId' in (slots[1] ?? {})).toBe(false);
   });
 });

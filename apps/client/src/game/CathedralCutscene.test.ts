@@ -55,8 +55,10 @@ const GEM: EntitySnapshot = {
   health: { current: 1, max: 1 },
   progression: null,
   aether: null,
+  combat: null,
   area: null,
   capture: null,
+  aura: null,
   gem: null,
 };
 

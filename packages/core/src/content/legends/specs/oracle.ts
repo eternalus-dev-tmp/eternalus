@@ -1,3 +1,4 @@
+import { MAGUS } from '../magus';
 import type { LegendSpecDefinition } from './legendSpecs.types';
 
 /**
@@ -5,7 +6,8 @@ import type { LegendSpecDefinition } from './legendSpecs.types';
  * same on both teams. Its Legend is Elarion on the Light team and Noirale on the Dark team (both
  * owner-stated). The role line, description, ratings and detail names are the Figma's Cantor data,
  * the names in DEC-65's and DEC-103's rows; the description's one title word reads "Oracle"
- * (register CD-26, pending the owner's HC-C1).
+ * (register CD-26, pending the owner's HC-C1). Its weapon proficiency is the Magus's (DEC-63,
+ * DEC-445).
  */
 export const ORACLE = {
   id: 'oracle',
@@ -30,5 +32,10 @@ export const ORACLE = {
     'ability-1': 'Unison Ward',
     'ability-2': null,
     'ability-3': null,
+    proficiency: MAGUS.detailNames.proficiency, // DEC-63: every Magus Legend
+  },
+  detailDescriptions: {
+    // The Magus's (DEC-63: every Magus Legend).
+    proficiency: MAGUS.detailDescriptions.proficiency,
   },
 } as const satisfies LegendSpecDefinition;

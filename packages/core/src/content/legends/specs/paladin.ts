@@ -2,8 +2,9 @@ import type { LegendSpecDefinition } from './legendSpecs.types';
 
 /**
  * A warrior Legend whose sub-class title is its `displayName` (content id `paladin`; DEC-49). The title
- * is the same on both teams. The Legend has no name yet (`legendName: null`): only its class and
- * sub-class title exist, so its description, role, ratings and detail rows are not written.
+ * is the same on both teams. The Legend has no name yet (`legendName: null`). Its description is the
+ * game document's focus line (DEC-446) and its weapon proficiency is the owner's (DEC-63, DEC-445);
+ * its role, ratings, ultimate and ability rows are not written.
  */
 export const PALADIN = {
   id: 'paladin',
@@ -12,7 +13,17 @@ export const PALADIN = {
   displayName: 'Paladin',
   legendName: null,
   roleLabel: null,
-  description: null,
+  description: 'Heavier, higher sustain damage', // DEC-446: the game document's focus line until the full text
   roleRatings: null,
-  detailNames: { ultimate: null, 'ability-1': null, 'ability-2': null, 'ability-3': null },
+  detailNames: {
+    ultimate: null,
+    'ability-1': null,
+    'ability-2': null,
+    'ability-3': null,
+    proficiency: 'Heavy Weapon Proficiency', // DEC-63
+  },
+  detailDescriptions: {
+    // DEC-63's examples, as a list; DEC-63 does not close the list.
+    proficiency: 'Broad and great swords, battle axe, heavy bows and mace.',
+  },
 } as const satisfies LegendSpecDefinition;

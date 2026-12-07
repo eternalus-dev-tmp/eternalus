@@ -19,8 +19,9 @@ export function rosterSlots(
   playerLoadout: Loadout | null = null,
 ): readonly RosterSlot[] {
   return [...rosters.allies, ...rosters.enemies].map(
-    ({ team, classId, isPlayer, isRover }): RosterSlot => {
+    ({ team, classId, specId, isPlayer, isRover }): RosterSlot => {
       const role: BotRole = isRover ? 'rover' : 'laner';
+      const kit = specId === null ? {} : { specId };
       if (isPlayer) {
         const isForClass = playerLoadout !== null && playerLoadout.classId === classId;
         return {
@@ -28,10 +29,18 @@ export function rosterSlots(
           team,
           definitionId: classId,
           role,
+          ...kit,
           ...(isForClass && { loadout: playerLoadout }),
         };
       }
-      return { pilot: 'bot', team, definitionId: classId, role, difficulty: difficulties[role] };
+      return {
+        pilot: 'bot',
+        team,
+        definitionId: classId,
+        role,
+        difficulty: difficulties[role],
+        ...kit,
+      };
     },
   );
 }

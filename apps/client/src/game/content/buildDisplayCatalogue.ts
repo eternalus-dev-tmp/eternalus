@@ -25,25 +25,35 @@ import type {
   HudPresentation,
 } from './CataloguePresentation.types';
 
-/**
- * Panel order of the detail rows; a card lists the slots its core `detailNames` has: a class its
- * three, a Legend the ultimate on top, then abilities 1 to 3 (DEC-65).
- */
-const DETAIL_SLOT_ORDER: readonly DetailSlot[] = [
+/** Panel order of a class's detail rows (72:757). */
+const CLASS_ROW_ORDER: readonly (keyof ClassDetailNames)[] = [
   'signature',
   'proficiency',
   'specialty',
+];
+
+/**
+ * Panel order of a Legend's detail rows: the ultimate on top, then abilities 1 to 3 (DEC-65), then
+ * its weapon proficiency (DEC-445). The step panel draws the first four; View Details draws all.
+ */
+const SPEC_ROW_ORDER: readonly (keyof LegendSpecDefinition['detailNames'])[] = [
   'ultimate',
   'ability-1',
   'ability-2',
   'ability-3',
+  'proficiency',
 ];
 
-/** A locked card's detail rows: the class slots, unnamed and without icons (placeholder rows). */
-const LOCKED_DETAIL_NAMES: ClassDetailNames = {
-  signature: null,
-  proficiency: null,
-  specialty: null,
+/** The class slots, unnamed and undescribed. */
+const NO_CLASS_TEXT: ClassDetailNames = { signature: null, proficiency: null, specialty: null };
+
+/** A locked card's detail text: the class slots, empty, so its rows are placeholder rows. */
+const LOCKED_DETAILS = { detailNames: NO_CLASS_TEXT, detailDescriptions: NO_CLASS_TEXT };
+
+/** The core names and descriptions of a card's detail rows, by slot; a Legend describes fewer. */
+type DetailText<TSlot extends DetailSlot> = {
+  readonly detailNames: Readonly<Record<TSlot, string | null>>;
+  readonly detailDescriptions: Readonly<Partial<Record<TSlot, string | null>>>;
 };
 
 /** What each effects renderer keeps of the full catalogue (DEC-54; a new renderer is one entry). */
@@ -68,14 +78,16 @@ const fail = (problem: string): never => {
   throw new Error(`buildDisplayCatalogue: ${problem}`);
 };
 
-/** Core names × presentation icons, in panel order. */
-function detailRows(
-  names: Readonly<Partial<Record<DetailSlot, string | null>>>,
+/** Core names and descriptions × presentation icons, in the given panel order. */
+function detailRows<TSlot extends DetailSlot>(
+  order: readonly TSlot[],
+  text: DetailText<TSlot>,
   icons: DetailIcons,
 ): readonly DetailRow[] {
-  return DETAIL_SLOT_ORDER.filter((slot) => Object.hasOwn(names, slot)).map((slot) => ({
+  return order.map((slot) => ({
     slot,
-    displayName: names[slot] ?? null,
+    displayName: text.detailNames[slot],
+    description: text.detailDescriptions[slot] ?? null,
     iconAssetId: icons[slot] ?? null,
   }));
 }
@@ -94,7 +106,12 @@ function layoutOverrides(
         layout,
         detailIcons === undefined
           ? {}
-          : { details: detailRows(legend.detailNames, { ...shown.detailIcons, ...detailIcons }) },
+          : {
+              details: detailRows(CLASS_ROW_ORDER, legend, {
+                ...shown.detailIcons,
+                ...detailIcons,
+              }),
+            },
       ],
     ),
   );
@@ -122,9 +139,8 @@ function toSpecCard(
     status: spec.isSelectable ? 'available' : 'locked',
     accentToken: shown.accentToken,
     ratings: spec.roleRatings,
-    details: detailRows(spec.detailNames, shown.detailIcons),
+    details: detailRows(SPEC_ROW_ORDER, spec, shown.detailIcons),
     art: shown.art,
-    hudWeapon: shown.hudWeapon ?? null,
   };
 }
 
@@ -144,7 +160,7 @@ function toClassCard(
     tagline: legend.tagline,
     description: legend.description,
     accentToken: shown.accentToken,
-    details: detailRows(legend.detailNames, shown.detailIcons),
+    details: detailRows(CLASS_ROW_ORDER, legend, shown.detailIcons),
     art: shown.art,
     specs: content.specs
       .filter((spec) => spec.classId === legend.id)
@@ -171,7 +187,7 @@ function toLockedCard(
     tagline: null,
     description: null,
     accentToken: shown.accentToken,
-    details: detailRows(LOCKED_DETAIL_NAMES, {}),
+    details: detailRows(CLASS_ROW_ORDER, LOCKED_DETAILS, {}),
     art: shown.art,
     specs: [],
     hud: null,
@@ -188,6 +204,7 @@ function checkNoLeftoverPresentation(
     ['class', presentation.classes, content.legends],
     ['spec', presentation.specs, content.specs],
     ['locked class', presentation.lockedClasses, content.lockedClasses],
+    ['weapon art', presentation.hud.weaponArt, content.weapons],
   ];
   for (const [what, byId, entries] of keyed) {
     const leftover = Object.keys(byId).find((key) => !entries.some((entry) => entry.id === key));
@@ -220,6 +237,7 @@ function hudCatalogue(
       displayName: nameOf(kind) ?? fail(`HUD objective kind "${kind}" has no core display name`),
     })),
     chrome: hud.chrome,
+    weaponArt: hud.weaponArt,
   };
 }
 
@@ -237,13 +255,9 @@ function classAssetIds(card: LegendClassCard): (AssetId | null)[] {
     art.model,
     ...Object.values(art.cardPlates),
     art.rowPlate,
-    ...card.specs.flatMap((spec) => [
-      ...Object.values(spec.art),
-      spec.hudWeapon?.iconAssetId ?? null,
-    ]),
+    ...card.specs.flatMap((spec) => Object.values(spec.art)),
     ...rows.map((row) => row.iconAssetId),
     card.hud?.emblemAssetId ?? null,
-    card.hud?.weapon?.iconAssetId ?? null,
     ...(card.hud?.slots.map((slot) => slot.iconAssetId) ?? []),
   ];
 }
@@ -260,6 +274,7 @@ function catalogueAssetIds(catalogue: DisplayCatalogue): AssetId[] {
     catalogue.selectClassChromeAssetId,
     catalogue.lockInChromeAssetId,
     ...catalogue.hud.structureKinds.map((entry) => entry.iconAssetId),
+    ...Object.values(catalogue.hud.weaponArt),
     ...(chrome === null
       ? []
       : [
@@ -272,12 +287,12 @@ function catalogueAssetIds(catalogue: DisplayCatalogue): AssetId[] {
 }
 
 /**
- * Joins core display content with client presentation. Detail rows: core names × presentation
- * icons, in slot order. HUD kinds: core names by kind (an aggregated group takes its first named
- * kind's name).
+ * Joins core display content with client presentation. Detail rows: core names and descriptions ×
+ * presentation icons, in panel order. HUD kinds: core names by kind (an aggregated group takes its
+ * first named kind's name).
  * @throws Error naming the id: a core class, spec or locked class without presentation, a
- *   presentation key without a core entry, a HUD kind or group without a core name, or an asset id
- *   that is not in `knownAssetIds` (checked at boot).
+ *   presentation key (a weapon-art key included) without a core entry, a HUD kind or group without
+ *   a core name, or an asset id that is not in `knownAssetIds` (checked at boot).
  */
 export function buildDisplayCatalogue(inputs: {
   readonly content: DisplayContent;

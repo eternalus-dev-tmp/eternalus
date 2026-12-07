@@ -4,7 +4,7 @@ import type { ChordModifier } from '../../bridge/Binding.types';
 import { settingsSlice } from '../../bridge/slices/settingsSlice';
 import {
   type PersistedSettings,
-  validateSettingsDto,
+  validateSettingsGroupDto,
 } from '../../data/persistence/dto/SettingsDto';
 import { MODIFIER_FLAGS } from '../input/InputMapper.constants';
 import { DEFAULT_CHORDS, PRESETS } from '../input/keybindings';
@@ -34,6 +34,18 @@ describe('settingsWithDefaults', () => {
     expect(settings.bindings.find((binding) => binding.action === 'move-down')?.chords).toEqual(
       DEFAULT_CHORDS['move-down'],
     );
+  });
+});
+
+describe('settingsWithDefaults and the hud group (DEC-410)', () => {
+  it('gives a save from before the hud group the default, and keeps a saved one', () => {
+    const { audio, video, accessibility } = settingsSlice.getInitialState();
+    const old = { bindings: [], audio, video, accessibility };
+
+    expect(settingsWithDefaults(old).hud).toEqual({ shouldShowEveryHit: false });
+    expect(settingsWithDefaults({ ...old, hud: { shouldShowEveryHit: true } }).hud).toEqual({
+      shouldShowEveryHit: true,
+    });
   });
 });
 
@@ -78,6 +90,16 @@ describe('applySettingsIntent', () => {
     expect(next.video).toEqual(start.video);
     expect(next.bindings).toBe(start.bindings);
   });
+
+  it('merges a hud patch (DEC-410)', () => {
+    const next = applySettingsIntent(start, {
+      kind: 'update-settings',
+      patch: { hud: { shouldShowEveryHit: true } },
+    });
+
+    expect(next.hud).toEqual({ shouldShowEveryHit: true });
+    expect(next.accessibility).toEqual(start.accessibility);
+  });
 });
 
 // bridge/ and data/ never import each other, so each states the chord modifiers; game/ sees both.
@@ -90,13 +112,18 @@ describe('stored chord modifiers', () => {
     expectTypeOf<StoredModifier>().toEqualTypeOf<ChordModifier>();
     const modifiers = MODIFIER_FLAGS.map(([modifier]) => modifier);
     const record = {
-      ...settingsWithDefaults(null),
       schemaVersion: 1,
       profileId: 'local',
-      bindings: [
-        { action: 'attack', chords: [{ device: 'keyboard', code: 'F3', label: 'F3', modifiers }] },
-      ],
+      group: 'bindings',
+      value: {
+        bindings: [
+          {
+            action: 'attack',
+            chords: [{ device: 'keyboard', code: 'F3', label: 'F3', modifiers }],
+          },
+        ],
+      },
     };
-    expect(validateSettingsDto(record, new Set(['attack'])).ok).toBe(true);
+    expect(validateSettingsGroupDto('bindings', record, new Set(['attack'])).ok).toBe(true);
   });
 });

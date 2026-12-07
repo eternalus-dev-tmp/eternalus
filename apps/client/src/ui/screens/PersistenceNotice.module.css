@@ -1,0 +1,20 @@
+/* The "progress will not be saved" line (DEC-447), fixed above every screen. The bottom-left
+   corner keeps it off the select screens' banner title (62:145) and below their Esc Back prompt
+   (58:328, stage y 971 to 996). Recommendation: the corner is the recorder's choice (DEC-447).
+   Limit (from these numbers, not rendered): in a window under about 690 px tall (1280 × 720,
+   or 1366 × 768 with browser bars), the notice touches or covers that prompt by up to ~5 px.
+   DEC-470: the owner keeps it on every screen but the match. */
+.notice {
+  position: fixed;
+  bottom: var(--space-3);
+  left: var(--space-3);
+  z-index: 10;
+  max-width: min(36rem, 90vw);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--theme-primary);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  text-align: center;
+}

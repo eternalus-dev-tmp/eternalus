@@ -15,6 +15,7 @@ import { CrashReportNotice } from './screens/CrashReportNotice';
 import { LoadoutScreen } from './screens/LoadoutScreen';
 import { MainMenuScreen } from './screens/MainMenuScreen';
 import { MatchScreen } from './screens/MatchScreen';
+import { PersistenceNotice } from './screens/PersistenceNotice';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { ResultsScreen } from './screens/ResultsScreen';
 import type { ScreenProps } from './screens/screen.types';
@@ -48,9 +49,11 @@ const MENU_SCREENS: Readonly<Record<MenuRoute, ComponentType<ScreenProps>>> = {
  * Shows the screen for the current session phase and menu route, inside the one `ErrorBoundary`
  * (keyed by phase and route, ADR 0025 §5). Outside the boundary it mounts the crash popup (every
  * phase) and, through the `menu` phase, the select-timeout popup (DEC-102), above every menu route
- * so a dismissal holds across them. Everything sits inside the app's one polite `LiveRegion`
- * (DEC-282 (7)), which is mounted once, outside the screen switch, so it is in the page before any
- * screen says a line into it.
+ * so a dismissal holds across them. In every phase but `match` it mounts the persistence notice
+ * (DEC-447), so the player sees "progress will not be saved" before and between matches, not
+ * over the HUD. Everything sits inside the app's one polite `LiveRegion` (DEC-282 (7)), which is
+ * mounted once, outside the screen switch, so it is in the page before any screen says a line
+ * into it.
  */
 export function App({ viewport }: { readonly viewport?: ReactNode }): ReactElement {
   const phase = useAppSelector(sessionSlice.selectors.selectSessionPhase);
@@ -63,6 +66,7 @@ export function App({ viewport }: { readonly viewport?: ReactNode }): ReactEleme
         <Screen viewport={viewport} />
       </ErrorBoundary>
       {phase === 'menu' && <SelectTimeoutNotice />}
+      {phase !== 'match' && <PersistenceNotice />}
       <CrashReportNotice />
     </LiveRegion>
   );

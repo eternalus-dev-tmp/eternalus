@@ -71,6 +71,11 @@ const createFakeContext = (): DrawContext => ({
   strokeStyle: '',
   lineWidth: 1,
   lineJoin: 'miter',
+  font: '',
+  textAlign: 'start',
+  textBaseline: 'alphabetic',
+  fillText: vi.fn(),
+  strokeText: vi.fn(),
 });
 
 /** Where a point lies against the ellipse filling `area`: 1 on it, below 1 inside. */
@@ -354,8 +359,10 @@ describe('MiniMapView unit markers (DEC-187)', () => {
       elevation: null,
       progression: null,
       aether: null,
+      combat: null,
       area: null,
       capture: null,
+      aura: null,
       gem: null,
     };
     const counters = { unitsRequested: 0, unitsSuppressed: 0, towersLostByLane: {} };

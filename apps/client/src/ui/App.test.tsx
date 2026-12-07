@@ -32,6 +32,18 @@ describe('App', () => {
     expect(at(sessionAt('loading', { reason: 'select-timeout' }))).not.toContain(title);
   });
 
+  it('shows the persistence notice when degraded in every phase but match (DEC-447)', () => {
+    const notice = STRINGS.persistence.degraded;
+    for (const phase of SESSION_PHASES) {
+      const html = renderWithStore(<App />, {
+        session: sessionAt(phase),
+        persistence: { status: 'degraded', detail: 'unavailable' },
+      });
+      expect(html.includes(notice)).toBe(phase !== 'match');
+    }
+    expect(renderWithStore(<App />, { session: sessionAt('menu') })).not.toContain(notice);
+  });
+
   // DEC-282 (7): the one polite region is in the page in every phase, after the screen and outside
   // it, so a screen that appears holding a line (the match-start overlay at 10 s) says it there.
   it('mounts one polite live region, outside the screen, in every phase', () => {

@@ -94,36 +94,66 @@ describe('LEGEND_SPECS', () => {
       'ability-1': 'Unison Ward',
       'ability-2': null,
       'ability-3': null,
+      proficiency: 'Staff Proficiency',
     });
   });
 
-  it("uses the owner's Sentinel descriptions and writes none for the warrior Legends", () => {
+  it("uses the owner's Sentinel descriptions and the game document's Vanguard lines (DEC-446)", () => {
     expect(LEGEND_SPECS.get('colossus').description).toBe(
       'Heaviest, slowest, strongest — a walking tank that specialises in fortifications.',
     );
     expect(LEGEND_SPECS.get('juggernaut').description).toBe(
       'A siege-breaker — faster, lower health, used to assault front lines.',
     );
-    for (const id of ['assassin', 'knight', 'paladin'] as const) {
-      expect(LEGEND_SPECS.get(id).description).toBeNull();
+    expect(LEGEND_SPECS.get('assassin').description).toBe('Lighter, higher burst damage');
+    expect(LEGEND_SPECS.get('knight').description).toBe('Balanced weight, balanced damage');
+    expect(LEGEND_SPECS.get('paladin').description).toBe('Heavier, higher sustain damage');
+  });
+
+  it("names each Legend's exact weapon proficiency (DEC-63, DEC-445) and describes it", () => {
+    expect(LEGEND_SPECS.all().map((spec) => spec.detailNames.proficiency)).toEqual([
+      'Light Weapon Proficiency',
+      'Medium Melee Proficiency',
+      'Heavy Weapon Proficiency',
+      'Strong-Arm Proficiency',
+      'Breaker Proficiency',
+      'Staff Proficiency',
+      'Staff Proficiency',
+      'Staff Proficiency',
+    ]);
+    for (const spec of LEGEND_SPECS.all()) {
+      expect(spec.detailDescriptions.proficiency).toMatch(/^\S.*\.$/);
     }
   });
 
-  it('invents no role, ratings or detail names where the sources give none', () => {
+  it("describes only each Legend's weapon proficiency row, and that row is named", () => {
+    for (const spec of LEGEND_SPECS.all()) {
+      expect(Object.keys(spec.detailDescriptions)).toEqual(['proficiency']);
+      expect(spec.detailNames.proficiency).not.toBeNull();
+    }
+  });
+
+  it('gives the Catalyst and the Heretic a draft description (DEC-443)', () => {
+    for (const id of ['catalyst', 'necromancer'] as const) {
+      const spec = LEGEND_SPECS.get(id);
+
+      expect(spec.description).toContain(spec.displayName);
+    }
+  });
+
+  it('invents no role, ratings or ability names where the sources give none', () => {
     for (const id of [...UNNAMED, 'catalyst', 'necromancer']) {
       const spec = LEGEND_SPECS.get(id);
 
       expect(spec.roleLabel).toBeNull();
       expect(spec.roleRatings).toBeNull();
-      expect(spec.detailNames).toEqual({
+      expect(spec.detailNames).toMatchObject({
         ultimate: null,
         'ability-1': null,
         'ability-2': null,
         'ability-3': null,
       });
     }
-    expect(LEGEND_SPECS.get('catalyst').description).toBeNull();
-    expect(LEGEND_SPECS.get('necromancer').description).toBeNull();
   });
 
   it('makes every Legend selectable (DEC-49)', () => {

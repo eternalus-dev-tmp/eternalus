@@ -30,6 +30,20 @@ export const MAGUS = {
     proficiency: 'Staff Proficiency', // Figma 72:767
     specialty: 'Arcane Intellect', // Figma 72:761
   },
+  // Figma 145:150, 148:182 and 148:189 (View Details Example) without their "(PLEASE ENHANCE AND
+  // MAKE THEMATIC)" note (DEC-468). The owner let an agent enhance them: each is an agent rewording
+  // that keeps the frame's facts (148:189 is DEC-63's Arcane Intellect text). The "5 seconds" is
+  // the frame's; no doc has that rule yet. 148:182 ends with ", ...": its list of staff effects is
+  // open.
+  detailDescriptions: {
+    signature:
+      'Draw an intact fallen ally Legend back through the Aether. For 5 seconds after they rise, ' +
+      'they take reduced damage and de-buffs.', // DRAFT (DEC-443): agent text; Sam edits it before a release
+    proficiency: 'Staves channel the Aether with greater force: more damage and longer range.', // DRAFT (DEC-443): agent text; Sam edits it before a release
+    specialty:
+      'Arcane study sharpens every spell: each ability grows stronger and costs less Aether as it ' +
+      'levels up.', // DRAFT (DEC-443): agent text; Sam edits it before a release
+  },
   baseHealth: 800, // TUNE:
   baseAether: 140, // TUNE: balancing.md (level 1)
   weaponBias: 'staff',
@@ -38,6 +52,7 @@ export const MAGUS = {
   passiveOptions: ['studious', 'necromancy'],
   defaultAction: 'revive',
   referenceHeight: 3, // TUNE: ~10 ft (Hades)
+  spriteWidth: 7.8, // TUNE: tuneable after game testing (DEC-424: the body ratio of DEC-06; the Warrior's x 1.5)
   footprintRadius: 0.75, // DEC-06
   visionRadius: 25, // TUNE:
   movementProfile: {
@@ -47,5 +62,10 @@ export const MAGUS = {
   },
   defaultLoadout: { primaryWeaponId: 'magus-staff' }, // TUNE: default weapon (05 §10 table) until the owner picks one (INBOX)
   levelCurveId: 'legend',
-  levelScaling: { healthPerLevel: 0.08, aetherPerLevel: 10 }, // TUNE: balancing.md
+  levelScaling: {
+    healthPerLevel: 0.08, // TUNE: balancing.md
+    aetherPerLevel: 10, // TUNE: balancing.md
+    basicAttackPerLevel: 0.08, // TUNE: DEC-380 (2), keeps pace with health until playtests
+    basicAttackPerLevelOnStructures: 0.04, // TUNE: DEC-405 default, HC-Q119 option C's example
+  },
 } as const satisfies LegendDefinition;

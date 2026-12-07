@@ -4,7 +4,7 @@ description: Sprint checklists for the three Legend classes, the ability framewo
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-19
+last-reviewed: 2026-11-27
 tags: [plan, phase-4, legends, abilities, loadouts, progression, hud]
 paths:
   ['packages/core/src/abilities/**', 'packages/core/src/loadout/**', 'apps/client/src/ui/hud/**']
@@ -135,8 +135,10 @@ Owner: _ (sim lane). Week 8.
 - [ ] **`WeaponDefinition` content** (`TUNE`: classes Glove, Bow, Sword, Spear/Battle axe,
       Staff; named weapons Raptor Talons, the unnamed bow, A Fine Line, Wuuthrad, Lightbringer;
       unique class weapons Barricades (needs work; **MVP-if-time**), Staff, Short blades;
-      non-unique weapons usable by any class). Owner: _. Test: validation rejects a class-locked
-      weapon in the wrong loadout. Done when: a new weapon is a content entry.
+      non-unique weapons usable by any class; each Legend's start weapon (DEC-57), with the
+      Paladin's long sword (DEC-354 (1)); Wuuthrad stays in the catalogue). Owner: _. Test:
+      validation rejects a class-locked weapon in the wrong loadout. Done when: a new weapon is a
+      content entry.
 - [ ] **`AttackStrategy` implementations** (`melee`, `ranged-projectile`, `melee-with-ranged- flex`; heavy attack with cooldown for Wuuthrad and Lightbringer; parry as a status).
       Owner: _. Test: each named weapon's documented effect (bleed, protection reduction stacks,
       piercing, concussion, lightning stun) as a scenario. Done when: weapons select strategies
@@ -160,9 +162,21 @@ Owner: _ (sim lane). Week 8.
 
 - [ ] **`Loadout` domain model + validation** (primary and secondary weapon, passive, artifacts
       1–2, armour set, abilities 1–3, per-class skin; validated against content and class
-      restrictions; auto-build default per class). Owner: _. Test: an invalid combination
-      reports every violation; the auto-build validates for all three classes. Done when: the
+      restrictions; auto-build default per Legend: a `defaultLoadout` on each
+      `LegendSpecDefinition`, from Sprint 4.4's start weapons (DEC-354 (1); sub-class gameplay,
+      `INBOX.md` HC-Q17); core already finds a Legend's class from `Loadout.specId`, DEC-418 (2)). Owner: _. Test: an invalid combination reports every violation; the
+      auto-build validates for every Legend. Done when: the
       same validator runs in core tests and the Phase 5 `LoadoutScreen`.
+- [ ] **Bots spawn with their Legend's loadout** (DEC-61, DEC-102): the bot's `RosterSlot`
+      carries the bot's Legend, so a bot spawns with its Legend's auto-build, not the class default
+      (architecture 05 §18). Owner: _. Test: a bot whose Legend has its own start weapon spawns
+      with that weapon. Done when: no bot spawns with `specId: null`.
+- [ ] **One core function builds a Legend's loadout from its slots**:
+      `loadoutOfLegend(specId, slots, content)` in `loadoutApi.ts` builds a Legend's loadout from
+      its id and its saved slots. The client's loadout state and the bot roster both use it. It
+      waits for the owner's sign-off of `INBOX.md` "Better than design: three loadout
+      items" (3). Owner: _. Test: the function returns the same loadout the client builds today
+      for a saved weapon. Done when: the client's `legendLoadout` calls it and copies no slots.
 - [ ] **`Progression` component + `ProgressionSystem`** (XP from kills, assists, structures,
       checkpoints, camps and boss events; level curve; scaling of ability potency, health and
       aether per level, `TUNE`; "Ability upgrades on hold beyond basic level scaling" per the
@@ -185,6 +199,8 @@ assist, checkpoint, camp and boss XP and potency scaling remain, so the box stay
 destroying team; a dead Legend is paid on respawn once GL-12 exists). The curve and the Legend
 kill and structure numbers follow DEC-190. They are not final and can change after the soak
 metric "Legend level at 10 and 20 minutes".
+**Status (2026-11-26, `feat/legend-level-damage`):** basic-attack potency is built (DEC-380 (2):
+`Progression.potency`, `BasicAttackLevelStep`); ability potency remains.
 
 **Success metric:** a bot-vs-bot match ends with every Legend at a level consistent with its
 XP events (asserted by an invariant), and loadout validation rejects 100% of a fixture set of

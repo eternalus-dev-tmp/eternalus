@@ -136,6 +136,7 @@ export class SessionController {
         this.clearMatchSetup();
       },
       selection: () => this.selection,
+      rosters: () => this.rosters,
       recordSelection: (selection) => {
         this.selection = selection;
         deps.bus.emit('class-selection', selection);
@@ -330,7 +331,7 @@ export class SessionController {
         roster: rosterSlots(
           rosters,
           this.context.catalogue.botRoster.difficulties,
-          this.deps.playerLoadout(selection.classId),
+          this.deps.playerLoadout(selection.specId),
         ),
         observer,
       },

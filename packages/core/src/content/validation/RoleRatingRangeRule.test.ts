@@ -3,6 +3,15 @@ import { describe, expect, it } from 'vitest';
 import type { LegendSpecDefinition, RoleRatings } from '../legends/specs/legendSpecs.types';
 import { RoleRatingRangeRule } from './RoleRatingRangeRule';
 
+/** A Legend with no detail row named or described. */
+const NO_ROWS = {
+  ultimate: null,
+  'ability-1': null,
+  'ability-2': null,
+  'ability-3': null,
+  proficiency: null,
+} as const;
+
 const spec = (roleRatings: RoleRatings | null): LegendSpecDefinition => ({
   id: 'test-legend',
   classId: 'magus',
@@ -12,7 +21,8 @@ const spec = (roleRatings: RoleRatings | null): LegendSpecDefinition => ({
   roleLabel: null,
   description: null,
   roleRatings,
-  detailNames: { ultimate: null, 'ability-1': null, 'ability-2': null, 'ability-3': null },
+  detailNames: NO_ROWS,
+  detailDescriptions: NO_ROWS,
 });
 
 describe('RoleRatingRangeRule', () => {
