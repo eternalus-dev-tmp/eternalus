@@ -28,10 +28,12 @@ export const SENTINEL = {
     signature:
       'Inflict fear on nearby enemies and gain a short burst of movement speed and acceleration.',
     proficiency: 'Breaker or Strong-Arm weapons, by Legend.', // DRAFT (DEC-443): agent text; Sam edits it before a release
-    // Reworded after DEC-63. Its open "5 or 10% of health remaining" is left out (HC-Q166).
+    // Reworded after DEC-63. TUNE: DEC-473 picks 10% for DEC-63's open "5 or 10% of health
+    // remaining". No Enduring mechanic is built: the session that builds it moves the number into
+    // content and builds this text from it.
     specialty:
-      'Increases armour strength when near death and health regeneration out of combat. Immune ' +
-      'to fear, and takes less poison damage.',
+      'Increases armour strength when near death (10% of health remaining) and health ' +
+      'regeneration out of combat. Immune to fear, and takes less poison damage.',
   },
   baseHealth: 1200, // TUNE:
   baseAether: 80, // TUNE: balancing.md (level 1)

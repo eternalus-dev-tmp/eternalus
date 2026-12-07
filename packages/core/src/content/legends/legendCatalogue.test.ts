@@ -86,9 +86,10 @@ describe('LEGEND_CLASSES', () => {
         expect(description).toMatch(/^\S.*\.$/);
       }
     }
-    // Figma 148:189: DEC-63's Arcane Intellect text.
+    // Figma 148:189: DEC-63's Arcane Intellect facts, in the DEC-468 draft wording.
     expect(LEGEND_CLASSES.get('magus').detailDescriptions.specialty).toBe(
-      'Increases strength of abilities and reduces Aether cost for each ability as they level up.',
+      'Arcane study sharpens every spell: each ability grows stronger and costs less Aether as it ' +
+        'levels up.',
     );
   });
 

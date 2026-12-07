@@ -10,11 +10,20 @@ describe('persistenceSlice', () => {
     );
   });
 
-  it('takes the status of each persistence-status event', () => {
+  it('takes the status and the detail of each persistence-status event (DEC-471)', () => {
     const { statusChanged } = persistenceSlice.actions;
-    const degraded = persistenceSlice.reducer(undefined, statusChanged('degraded'));
-    const ready = persistenceSlice.reducer(degraded, statusChanged('ready'));
-    expect(degraded).toEqual({ status: 'degraded' });
-    expect(ready).toEqual({ status: 'ready' });
+    const degraded = persistenceSlice.reducer(
+      undefined,
+      statusChanged({ status: 'degraded', detail: 'blocked' }),
+    );
+    const ready = persistenceSlice.reducer(
+      degraded,
+      statusChanged({ status: 'ready', detail: null }),
+    );
+    expect(degraded).toEqual({ status: 'degraded', detail: 'blocked' });
+    expect(persistenceSlice.selectors.selectPersistenceDetail({ persistence: degraded })).toBe(
+      'blocked',
+    );
+    expect(ready).toEqual({ status: 'ready', detail: null });
   });
 });

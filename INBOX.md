@@ -13,11 +13,13 @@ review comments under "Feedback". Answered decisions are recorded in
 
 ## Decisions needed from Sam
 
-- [ ] **Draft select-screen text for you to edit, and six small questions (DEC-443 to DEC-447,
-      PR #179, 2026-11-30).** You chose "an agent writes draft text; Sam edits it before a
-      release" (HC-Q134). Ten texts on the class and Legend select screens are agent drafts.
-      Change a text in its file (each line ends with `// DRAFT (DEC-443)`), or write the new text
-      here. All files are in `packages/core/src/content/legends/`. No draft holds a number.
+- [ ] **Draft select-screen text for you to edit (DEC-443 to DEC-447, PR #179, 2026-11-30; the
+      six questions are answered, DEC-468 to DEC-473, see Done).** You chose "an agent writes
+      draft text; Sam edits it before a release" (HC-Q134). Thirteen texts on the class and Legend
+      select screens are agent drafts ((11) to (13) since 2026-12-06, DEC-468). Change a text in
+      its file (each line ends with `// DRAFT (DEC-443)`), or write the new text here. All files
+      are in `packages/core/src/content/legends/`. No draft adds a number: the "5 seconds" in (11)
+      is Figma's.
       (1) Vanguard class line: "Aether · Swift Assault" (`warrior.ts`, `tagline`).
       (2) Vanguard description: "Light and swift, the Vanguard strikes first and strikes fast.
       Wielding steel and Aether alike, it breaks the enemy line and rallies nearby allies to the
@@ -39,31 +41,21 @@ review comments under "Feedback". Answered decisions are recorded in
       every spell, turning a single word into a storm of ruin." (`specs/catalyst.ts`).
       (10) Heretic description: "A forbidden voice in the Aether. The Heretic withers the enemy
       with curses and calls the fallen back to fight for its side." (`specs/necromancer.ts`).
+      (11) Magus Aetheric Recall description: "Draw an intact fallen ally Legend back through the
+      Aether. For 5 seconds after they rise, they take reduced damage and de-buffs." (`magus.ts`,
+      `detailDescriptions.signature`). Figma 145:150: "Revive an intact Ally Legend. Revived
+      Legends take reduced damage and de-buffs for 5 seconds post-revive."
+      (12) Magus Staff Proficiency description: "Staves channel the Aether with greater force: more
+      damage and longer range." (`magus.ts`, `detailDescriptions.proficiency`; every Magus Legend
+      shows it too). Figma 148:182: "Staves deal increased damage and have longer range."
+      (13) Magus Arcane Intellect description: "Arcane study sharpens every spell: each ability
+      grows stronger and costs less Aether as it levels up." (`magus.ts`,
+      `detailDescriptions.specialty`). Figma 148:189 and DEC-63: "Increases strength of abilities
+      and reduces Aether cost for each ability as they level up."
       The names and descriptions of each Legend's ultimate and abilities 1 to 3 are not drafted
       here: PR #123 (`feat/ability-framework`) fills those rows from the ability content.
-      Questions (none blocks PR #179; each has the agent's recommendation). Owner Calls v118
-      asks them as cards HC-Q161 to HC-Q166, (A) to (F) in that order:
-      (A) Figma's three Magus View Details texts start with "(PLEASE ENHANCE AND MAKE
-      THEMATIC)". The game shows the Figma text without that note. The Aetheric Recall text says
-      revived Legends take reduced damage and de-buffs "for 5 seconds post-revive"; no document
-      has this 5-second rule yet. _Recommendation:_ keep it so, and rewrite these three when you
-      edit the drafts.
-      (B) The Colossus's weapon skill row shows "Strong-Arm Proficiency". DEC-63 marks this name
-      "pending", and your HC-Q135 answer named only the two Sentinel class rows.
-      _Recommendation:_ show it now, as with Mountain Fall and Enduring.
-      (C) The notice "Your progress will not be saved this session" shows on every screen but the
-      match, so it does not cover the HUD. _Recommendation:_ keep it so.
-      (D) Architecture 14 §10 has its own texts for two rare causes: a newer save version
-      ("newer data found; update the game") and an old open tab ("close other tabs and reload").
-      The game shows your one sentence for every cause, and that sentence is true for each.
-      _Recommendation:_ keep one text.
-      (E) Your HC-Q136 answer says "Legend box shows the exact skill". The Legend step panel keeps
-      its four rows (Ultimate, Abilities 1 to 3; DEC-65) and its Figma frame, so the exact skill
-      shows only in the Legend's View Details, as a fifth row. _Recommendation:_ keep it so. The
-      other choice is a fifth row on the step panel too, which changes the Figma layout.
-      (F) The Enduring description leaves out "5 or 10% of health remaining", because DEC-63
-      leaves the number open. _Recommendation:_ add the number when you pick it.
-      Decision: …
+      Questions (A) to (F) (cards HC-Q161 to HC-Q166): answered 2026-12-06 (DEC-468 to DEC-473;
+      see Done).
 
 - [ ] **Boss body parts: the built defaults (DEC-381, `feat/boss-hit-area` on PR #160,
       2026-11-27).** You said: build defaults, then ask with options. Built: the Greater Boss's
@@ -4460,6 +4452,16 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     - This should actively be planned for, but is not yet a hard requirement (not until sprint 3)
 
 ## Done
+
+- 2026-12-06 — **Your answers HC-Q161 to HC-Q166: questions (A) to (F) of the draft-text item
+  (DEC-468 to DEC-473)** (`feat/loadout-per-legend`, PR #179). (A) DEC-468: the three Magus texts
+  show without Figma's note; an agent reworded them with the same facts, as drafts (11) to (13) of
+  the open item. (B) DEC-469: the Colossus row shows "Strong-Arm Proficiency" now. (C) DEC-470:
+  the save notice shows on every screen but the match. (D) DEC-471: the notice shows "Newer data
+  found; update the game" for a newer save version and "Close other tabs and reload" for an old
+  open tab; every other cause keeps "Your progress will not be saved this session". (E) DEC-472:
+  the exact weapon skill shows only in the Legend's View Details. (F) DEC-473: the Enduring text
+  says "10% of health remaining", marked `TUNE`. Decisions: DEC-468 to DEC-473.
 
 - 2026-11-27 — **Your answer HC-Q131: the 2-level limit of a mini boss kill includes the corner
   camp's clear bonus (DEC-423)** (`feat/corner-camp-clear-bonus`, with DEC-393): nothing changes

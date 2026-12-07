@@ -30,16 +30,18 @@ export const MAGUS = {
     proficiency: 'Staff Proficiency', // Figma 72:767
     specialty: 'Arcane Intellect', // Figma 72:761
   },
-  // Figma 145:150, 148:182 and 148:189 (View Details Example), each without its "(PLEASE ENHANCE AND
-  // MAKE THEMATIC)" note. 148:189 is DEC-63's Arcane Intellect text. Sam edits these with the DRAFT
-  // (DEC-443) lines (INBOX draft-text item, question A; HC-Q161). No doc has the "5 seconds" rule yet.
+  // Figma 145:150, 148:182 and 148:189 (View Details Example) without their "(PLEASE ENHANCE AND
+  // MAKE THEMATIC)" note (DEC-468). The owner let an agent enhance them: each is an agent rewording
+  // that keeps the frame's facts (148:189 is DEC-63's Arcane Intellect text). The "5 seconds" is
+  // the frame's; no doc has that rule yet.
   detailDescriptions: {
     signature:
-      'Revive an intact Ally Legend. Revived Legends take reduced damage and de-buffs for 5 ' +
-      'seconds post-revive.',
-    proficiency: 'Staves deal increased damage and have longer range.', // 148:182 ends ", ..."
+      'Draw an intact fallen ally Legend back through the Aether. For 5 seconds after they rise, ' +
+      'they take reduced damage and de-buffs.', // DRAFT (DEC-443): agent text; Sam edits it before a release
+    proficiency: 'Staves channel the Aether with greater force: more damage and longer range.', // DRAFT (DEC-443): agent text; Sam edits it before a release
     specialty:
-      'Increases strength of abilities and reduces Aether cost for each ability as they level up.',
+      'Arcane study sharpens every spell: each ability grows stronger and costs less Aether as it ' +
+      'levels up.', // DRAFT (DEC-443): agent text; Sam edits it before a release
   },
   baseHealth: 800, // TUNE:
   baseAether: 140, // TUNE: balancing.md (level 1)

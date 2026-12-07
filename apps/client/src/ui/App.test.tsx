@@ -37,7 +37,7 @@ describe('App', () => {
     for (const phase of SESSION_PHASES) {
       const html = renderWithStore(<App />, {
         session: sessionAt(phase),
-        persistence: { status: 'degraded' },
+        persistence: { status: 'degraded', detail: 'unavailable' },
       });
       expect(html.includes(notice)).toBe(phase !== 'match');
     }

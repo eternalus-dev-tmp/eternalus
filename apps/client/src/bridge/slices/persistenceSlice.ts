@@ -2,26 +2,28 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import type { PersistenceStatus } from '../events';
 
-/** The persistence status the UI reads. */
+/** The persistence status the UI reads (the `persistence-status` event). */
 type PersistenceSliceState = {
   readonly status: PersistenceStatus;
+  /** The failure's `StorageError` kind; `null` while `ready`. */
+  readonly detail: string | null;
 };
 
-const initialState: PersistenceSliceState = { status: 'ready' };
+const initialState: PersistenceSliceState = { status: 'ready', detail: null };
 
 /**
  * Mirror of the `persistence-status` event. `degraded` means storage fell back to memory, so
- * nothing is saved past the session.
+ * nothing is saved past the session; `detail` picks the notice line (DEC-471).
  */
 export const persistenceSlice = createSlice({
   name: 'persistence',
   initialState,
   reducers: {
-    statusChanged: (_state, action: PayloadAction<PersistenceStatus>): PersistenceSliceState => ({
-      status: action.payload,
-    }),
+    statusChanged: (_state, action: PayloadAction<PersistenceSliceState>): PersistenceSliceState =>
+      action.payload,
   },
   selectors: {
     selectPersistenceStatus: (state) => state.status,
+    selectPersistenceDetail: (state) => state.detail,
   },
 });

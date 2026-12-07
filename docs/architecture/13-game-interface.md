@@ -4,7 +4,7 @@ description: The presentation layer of the client - React screens and HUD, the S
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-06
 tags: [architecture, ui, react, redux, hud, bridge, input, keybindings, developer-menu]
 paths:
   [
@@ -748,6 +748,9 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   when storage falls back to memory; its `detail` is the failure's `StorageError` kind.
   `persistenceSlice` holds the status, and `App` mounts `PersistenceNotice` ("Your progress
   will not be saved this session") in every phase but `match`, so it does not cover the HUD.
+  **Appended 2026-12-06 (DEC-470, DEC-471):** the owner keeps the notice off the match (DEC-470).
+  `persistenceSlice` also keeps the event's `detail`, and the notice shows 14 §10's own line for
+  `version` and `blocked` (DEC-471).
 - **HUD data.** `MatchBridge` publishes `match-clock` and `hud-state` every 6 ticks and
   `structure-state` and `capture-state` every 30, from `Match`'s tick. It joins the HUD player
   from the player's `EntitySnapshot` groups (health, maximum health, aether, level and XP live;
@@ -836,7 +839,9 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   proficiency (DEC-445), and a Legend's `detailDescriptions` holds only that row. Ten texts are
   agent drafts that Sam edits before a release (DEC-443, `INBOX.md`). The rows of a Legend's
   ultimate and abilities 1 to 3 still show no description: PR #123 (`feat/ability-framework`) fills
-  them from the ability content.
+  them from the ability content. **Appended 2026-12-06 (DEC-468, DEC-472):** the three Magus texts
+  are agent drafts too (DEC-468), and the Legend's exact weapon skill stays in View Details only
+  (DEC-472).
 - **Developer chrome and pause.** The developer flag is the `?dev=1` query only, because
   `settings.developer.menuEnabled` does not exist yet. The free camera, the overview, the explorer
   toolbar and the map legend start shown with it, or are shown by the hotkey of DEC-105

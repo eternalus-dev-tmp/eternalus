@@ -312,11 +312,11 @@ describe('connectBusToStore', () => {
     expect(store.getState().settings).toEqual(settings);
   });
 
-  it('copies the status of persistence-status', () => {
+  it('copies the status and the detail of persistence-status (DEC-471)', () => {
     const { bus, store } = connected();
-    expect(store.getState().persistence.status).toBe('ready');
-    bus.emit('persistence-status', { status: 'degraded', detail: 'unavailable' });
-    expect(store.getState().persistence.status).toBe('degraded');
+    expect(store.getState().persistence).toEqual({ status: 'ready', detail: null });
+    bus.emit('persistence-status', { status: 'degraded', detail: 'version' });
+    expect(store.getState().persistence).toEqual({ status: 'degraded', detail: 'version' });
   });
 
   it('copies the loadouts state', () => {

@@ -20,7 +20,7 @@ export const COLOSSUS = {
     'ability-1': null,
     'ability-2': null,
     'ability-3': null,
-    proficiency: 'Strong-Arm Proficiency', // DEC-63 ("name pending"), the name the DEC-445 card shows
+    proficiency: 'Strong-Arm Proficiency', // DEC-63 ("name pending"); DEC-469: shown now
   },
   detailDescriptions: {
     // DEC-63's examples, as a list; its "TBD on others" is left out.

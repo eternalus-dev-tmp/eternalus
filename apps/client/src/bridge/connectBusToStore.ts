@@ -73,8 +73,8 @@ export function connectBusToStore(
     bus.on('developer-menu', (state) => dispatch(developerMenuSlice.actions.changed(state))),
     bus.on('settings', (settings) => dispatch(settingsSlice.actions.settingsChanged(settings))),
     bus.on('loadouts', (loadouts) => dispatch(loadoutsSlice.actions.loadoutsChanged(loadouts))),
-    bus.on('persistence-status', ({ status }) =>
-      dispatch(persistenceSlice.actions.statusChanged(status)),
+    bus.on('persistence-status', (event) =>
+      dispatch(persistenceSlice.actions.statusChanged(event)),
     ),
   ];
   return () => {

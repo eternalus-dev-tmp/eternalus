@@ -4,7 +4,7 @@ description: The "single access with a controller in front" design for local dat
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-06
 tags: [architecture, persistence, indexeddb, repositories, dto, migrations, resources, assets]
 paths: ['apps/client/src/data/**']
 related:
@@ -570,12 +570,13 @@ imports core types only (§1). The `degraded` state of §10 is built in the clie
 (`degraded`, with the failure's `StorageError` kind as `detail`) on the bus,
 `bridge/slices/persistenceSlice.ts` moves from `ready` to `degraded`, and
 `ui/screens/PersistenceNotice.tsx` shows "Your progress will not be saved this session" in every
-session phase but the match (DEC-447). Every open failure shows this one text; §10's own texts for
-`version` and `blocked` are not built. A `versionchange` (another tab upgrades the database) closes
-the connection, so later saves reject, but nothing reports `degraded` and no notice shows: §4's
-"reload to continue" detail is not built. §12's contract suite and the adapter's own cases (reads
-and writes, upgrade, newer version, blocked, abort, `versionchange`) run against `fake-indexeddb`
-(DEC-354 (4)), one fresh `IDBFactory` per test.
+session phase but the match (DEC-447, DEC-470). The slice also keeps the event's `detail`: for
+`version` and `blocked` the notice shows §10's own text, and for every other kind DEC-447's text
+(DEC-471; the lines are `persistence.byCause` in `ui/strings.ts`). A `versionchange` (another tab
+upgrades the database) closes the connection, so later saves reject, but nothing reports `degraded`
+and no notice shows: §4's "reload to continue" detail is not built. §12's contract suite and the
+adapter's own cases (reads and writes, upgrade, newer version, blocked, abort, `versionchange`) run
+against `fake-indexeddb` (DEC-354 (4)), one fresh `IDBFactory` per test.
 
 ADR 0028 (DEC-298) registers contributor-confirmed art using attachmentReferenceId and the user-authorised-art licence. hasAssetProvenance checks each reference against its documented record. Sprite atlases use the `sprite-atlas` asset type and the sprite sheet group family of §11 (DEC-398, card PR170 (9)): each sheet is its own group, `sprite-atlas:<asset id>`, and the whole family sits in one manifest file (`legendSpriteAssets.ts`) and one folder (`assets/match/legends/`).
 

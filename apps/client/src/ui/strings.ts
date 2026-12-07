@@ -21,6 +21,17 @@ const REASON_BANNERS: Readonly<Record<string, string>> = {
   string
 >;
 
+/**
+ * The save notice line per storage failure kind, the `detail` of `persistence-status`
+ * (architecture 14 §10). Any other kind (`unavailable`, an unknown failure) shows
+ * `persistence.degraded`.
+ */
+const PERSISTENCE_CAUSE_LINES: Readonly<Record<string, string>> = {
+  // DEC-471 (owner, HC-Q164 answer B): 14 §10's texts, with a capital first letter as in DEC-447.
+  version: 'Newer data found; update the game',
+  blocked: 'Close other tabs and reload',
+};
+
 /** A value not known yet, e.g. before the first publish (CD-13, DEC-17). */
 const NO_DATA_YET = 'No data yet';
 
@@ -79,6 +90,7 @@ export const STRINGS = {
   persistence: {
     // DEC-447 (owner, HC-Q145 answer B): the owner's text.
     degraded: 'Your progress will not be saved this session',
+    byCause: PERSISTENCE_CAUSE_LINES,
   },
   comingSoon: 'Coming in sprint 2.',
   about: {

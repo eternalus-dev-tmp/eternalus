@@ -27,6 +27,7 @@ afterEach(() => {
 
 // DEC-286 (4), DEC-447: storage can fall back late (open rejects after the first screen), so the
 // notice appears already holding its line; the line must go into the region that was there first.
+// DEC-471: the region says the same line as the notice, here an old open tab's.
 describe('PersistenceNotice screen-reader line', () => {
   it('says the line in the app region when storage falls back after the region mounted', () => {
     const store = createAppStore({ content: TEST_CONTENT });
@@ -46,13 +47,15 @@ describe('PersistenceNotice screen-reader line', () => {
     const before = region?.textContent;
 
     act(() => {
-      store.dispatch(persistenceSlice.actions.statusChanged('degraded'));
+      store.dispatch(
+        persistenceSlice.actions.statusChanged({ status: 'degraded', detail: 'blocked' }),
+      );
     });
 
     expect(region).not.toBeNull();
     expect(before).toBe('');
     expect(container.querySelectorAll('[aria-live]')).toHaveLength(1);
     expect(container.querySelector('[aria-live="polite"]')).toBe(region);
-    expect(region?.textContent).toBe(STRINGS.persistence.degraded);
+    expect(region?.textContent).toBe(STRINGS.persistence.byCause.blocked);
   });
 });
