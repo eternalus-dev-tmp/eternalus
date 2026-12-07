@@ -3888,6 +3888,21 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     by `PathQuery.version` and an optional "only inside this area" test. It closes the
     `ponytail:` note in `heading`. Docs: 11 §6 names it. Low priority (2 Kings).
 
+- [ ] **HC-B86 — The King's cleave: better than the design, not built, for sign-off (DEC-139;
+      `feat/king-move-casters`, PR C of DEC-480, critic items D1 and D2; Owner Calls v135).**
+      Approve each part to schedule it, or say no. Neither changes what the player sees.
+      Recommended: approve both, in one follow-up PR after the King clean-up PRs.
+  - (1) Size the cleave's neighbour search from the loaded content. Today the largest body
+    radius (22 m, the Greater Boss) is a typed constant, `LARGEST_BODY_RADIUS`, with a test that
+    fails when a bigger unit is added. `DefaultSystemPipeline` measures it from
+    `progression.units` and passes it through `CombatSystem` to
+    `createDefaultStrategyRegistry(bodyRadius)`; the constant and its drift test go. Custom content
+    then works too.
+  - (2) One owner of the neighbour search. Five places copy the same few lines: `Perception.ts`,
+    `BossMoveSystem.ts`, `VeterancySystem.ts`, `PathingSystem.ts` and `CleaveAttackStrategy`. One
+    state-level query (a `SpaceQuery` method or a `state/` helper) returns the ids in store order
+    into its own buffer, and all five use it.
+
 ## Requests for the agent - THESE SESSIONS ARE NO LONGER AROUND; THESE DECISIONS MUST BE MADE BY UPCOMING SESSIONS
 
 - [ ] DEC-298 (5), (7) — Selected-subclass portrait follow-up. Carry the credited Juggernaut portrait with its notice intact for the class-project MVP and replace it after delivery. Build the selected, forward-facing character cutouts using the Oracle reference and propose their actual encoded bytes for review. DEC-378 (4) (2026-11-26) adds the five non-Magus sprite sheets of PR #170 (Zealot, Templar, Paladin, Colossus, Bulwark; 1x and 2x): they ship for the class project, and they are replaced after the MVP too.
@@ -4197,7 +4212,8 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
       The owner approved every part of HC-B77 (answer A, DEC-480). Part (1) is built with DEC-461
       (`feat/king-throne-room`). PR split (coordinator, 2026-12-06): B = (3), (7)(a), (4) with
       N10; C = (2), (5), (6); D = (7)(b), (7)(d), (7)(e), (7)(c). None of them changes what the
-      player sees. Close each part when its PR merges.
+      player sees. Close each part when its PR merges. PR C is `feat/king-move-casters`; PR D is
+      `feat/king-guard-homes`.
   - (2) Move casters in a neutral module. Boss content imports the King's profiles to build
     `MOVE_CASTERS`. A `content/ai/moveCasters.ts` file lists every caster, and `BOSS_MOVES` and
     `loadBossTelegraphTicks` read it.
@@ -4225,11 +4241,14 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
       (`loadGuardPlans`), and make the field required.
     - (c) The extension recipes (`17-extension-recipes.md`) get a numbered recipe "R19. Add an
       entity family", in the same form as R1 to R7. Today a loose paragraph in 17 §2 says it.
+      PR D numbers it R7a, as R13a and R17a are: R19 is the HUD-element recipe.
     - (d) A home with two guard plans pays the camp-clear award once. Today each cleared plan
       that respawns as a group sends `camp-cleared`, so such a home could pay two times. This
       cannot happen today: only the Stronghold has two plans, and both respawn guard by guard.
       Send the plan ID with `camp-cleared`, or send it only when the last plan of the home
-      clears.
+      clears. PR D sends it when the last `group` plan of the home clears. An `each` or `never`
+      plan never clears as a group, so it does not count: a `group` palace still clears while the
+      `each` throne-room guards live (18 §7.1; `GuardRoster.test.ts` pins it).
     - (e) One typed test helper replaces the four `as typeof GUARD_PLANS` casts in
       `SpawnSystem.guards.test.ts`. This is a later tidy PR.
 

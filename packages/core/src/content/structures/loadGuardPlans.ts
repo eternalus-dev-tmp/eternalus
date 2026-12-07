@@ -5,7 +5,8 @@ import type { AuthoredGuardPlan, GuardPlanDefinition } from './structures.types'
 
 /**
  * Loads the guard plans: the activation delay and the respawn time from seconds to ticks, once
- * (architecture 03 §8, as `loadStatusEffects` does for statuses), rounded with no one-tick floor.
+ * (architecture 03 §8, as `loadStatusEffects` does for statuses), rounded with no one-tick floor,
+ * and each plan's home, its own key when not named (DEC-480 (7)(b)).
  *
  * @param tickRate - Ticks per second (`GameConfig.tickRate`).
  * @param authored - Each guard plan, by its home's structure or zone definition id or by a plan id
@@ -33,6 +34,7 @@ export const loadGuardPlans = (
       id,
       {
         ...rest,
+        home: rest.home ?? id,
         activation:
           activation.at === 'countdown-end'
             ? { at: activation.at, delayTicks: rate.roundToTicks(activation.delaySeconds) }

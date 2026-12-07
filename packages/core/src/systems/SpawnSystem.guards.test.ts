@@ -4,6 +4,7 @@ import { ContentValidationError } from '../content/ContentValidationError';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import type { MapDefinition } from '../content/maps/maps.types';
 import { GUARD_PLANS } from '../content/structures/guardPlans';
+import type { AuthoredGuardPlan } from '../content/structures/structures.types';
 import { NullLogger } from '../diagnostics/NullLogger';
 import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
 import { EntityFactory } from '../entities/EntityFactory';
@@ -13,6 +14,13 @@ import { GameState } from '../state/GameState';
 import { spawnMapStructures } from '../state/__fixtures__/spawnMapStructures';
 import { matchWorldOf } from '../state/__fixtures__/matchWorld';
 import { newSystem, NO_OPENING, TICK_RATE } from './__fixtures__/spawnSystemSetup';
+
+/** The shipped guard plan `id` with one row naming the unknown mob "nope". */
+const withUnknownMob = (id: string): AuthoredGuardPlan => {
+  const plan = GUARD_PLANS[id];
+  if (plan === undefined) throw new Error(`No guard plan "${id}".`);
+  return { ...plan, table: [{ mobId: 'nope', count: 1 }] };
+};
 
 describe('SpawnSystem', () => {
   describe('guards (18 §7)', () => {
@@ -41,11 +49,9 @@ describe('SpawnSystem', () => {
       const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(TWO_LANE_MAP));
       spawnMapStructures(state);
       const factory = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(30));
-      const guards = {
-        stronghold: { ...GUARD_PLANS.stronghold, table: [{ mobId: 'nope', count: 1 }] },
-      };
+      const guards = { stronghold: withUnknownMob('stronghold') };
 
-      expect(() => newSystem(state, factory, { guards: guards as typeof GUARD_PLANS })).toThrow(
+      expect(() => newSystem(state, factory, { guards })).toThrow(
         /stronghold guard plan names unknown mob "nope"/,
       );
     });
@@ -54,14 +60,9 @@ describe('SpawnSystem', () => {
       const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(TWO_LANE_MAP));
       spawnMapStructures(state);
       const factory = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(30));
-      const guards = {
-        'stronghold-throne-room': {
-          ...GUARD_PLANS['stronghold-throne-room'],
-          table: [{ mobId: 'nope', count: 1 }],
-        },
-      };
+      const guards = { 'stronghold-throne-room': withUnknownMob('stronghold-throne-room') };
 
-      expect(() => newSystem(state, factory, { guards: guards as typeof GUARD_PLANS })).toThrow(
+      expect(() => newSystem(state, factory, { guards })).toThrow(
         /stronghold-throne-room guard plan names unknown mob "nope"/,
       );
     });
@@ -86,11 +87,9 @@ describe('SpawnSystem', () => {
           area: [floor],
         }),
       );
-      const guards = {
-        'capture-point': { ...GUARD_PLANS.stronghold, table: [{ mobId: 'nope', count: 1 }] },
-      };
+      const guards = { 'capture-point': withUnknownMob('stronghold') };
 
-      expect(() => newSystem(state, factory, { guards: guards as typeof GUARD_PLANS })).toThrow(
+      expect(() => newSystem(state, factory, { guards })).toThrow(
         /capture-point guard plan names unknown mob "nope"/,
       );
     });
@@ -113,14 +112,9 @@ describe('SpawnSystem', () => {
       const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(map));
       spawnMapStructures(state);
       const factory = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(30));
-      const guards = {
-        'forest-camp-light': {
-          ...GUARD_PLANS['forest-camp-light'],
-          table: [{ mobId: 'nope', count: 1 }],
-        },
-      };
+      const guards = { 'forest-camp-light': withUnknownMob('forest-camp-light') };
 
-      const build = () => newSystem(state, factory, { guards: guards as typeof GUARD_PLANS });
+      const build = () => newSystem(state, factory, { guards });
       expect(build).toThrow(ContentValidationError);
       expect(build).toThrow(/forest-camp-light guard plan names unknown mob "nope"/);
     });

@@ -133,12 +133,6 @@ export type GuardPostAnchor = 'home' | 'sovereign';
 /** The fields of a guard plan that are the same as authored and as loaded. */
 type GuardPlanBase = {
   readonly table: readonly GuardTableEntry[];
-  /**
-   * The definition id of the structure or zone whose guards this plan places; the plan's own key
-   * when left out. A home can have more than one plan (DEC-454: the Stronghold's palace guards and
-   * its throne-room Host).
-   */
-  readonly home?: string;
   /** What the posts stand around and the leash is measured from; `home` when left out. */
   readonly anchor?: GuardPostAnchor;
   /** How far past the anchor's edge a guard may chase ("don't leave the tower's perimeter"). */
@@ -182,12 +176,23 @@ export type CheckpointDefenderPlanDefinition = {
  * stands). Distances are measured from the home's edge; a zone's edge is its anchor (radius 0).
  */
 export type AuthoredGuardPlan = GuardPlanBase & {
+  /**
+   * The definition id of the structure or zone whose guards this plan places; the plan's own key
+   * when left out. A home can have more than one plan (DEC-454: the Stronghold's palace guards and
+   * its throne-room Host).
+   */
+  readonly home?: string;
   readonly activation: AuthoredGuardActivation;
   readonly respawn: AuthoredGuardRespawn;
 };
 
-/** A guard plan as loaded (`loadGuardPlans`): its activation delay and respawn time in ticks. */
+/**
+ * A guard plan as loaded (`loadGuardPlans`): its home always named, and its activation delay and
+ * respawn time in ticks.
+ */
 export type GuardPlanDefinition = GuardPlanBase & {
+  /** As `AuthoredGuardPlan.home`, filled with the plan's own key when left out (DEC-480 (7)(b)). */
+  readonly home: string;
   readonly activation: GuardActivation;
   readonly respawn: GuardRespawn;
 };

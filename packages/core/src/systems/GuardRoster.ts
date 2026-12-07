@@ -45,13 +45,13 @@ import { ringTurns } from './ringTurns';
  * post comes back is its plan's respawn rule (`each`, `group` or `never`, DEC-168), which also
  * announces a cleared home. A row with `shrink` keeps `count` fewer posts per lost structure of
  * the kind it names (DISC-21: the Stronghold's light guards per lost SpawnerTower); a guard on a
- * dropped post stays until it dies. A home's plans are the plans whose `home`, else whose key,
- * is its definition id (DEC-454: the Stronghold has two), and each post keeps its plan's key; a
- * capture point's checkpoint defenders (`defend`, 07 §7) are posts of their own, marked with their
- * checkpoint and set, which never refill, stay when the point changes owner (DEC-261) and are
- * announced cleared by `CheckpointGuardRespawn`. A point holds at most `defenderLimit` of them,
- * living or waiting for room under the unit cap; a team's waiting ones are cancelled when the point
- * changes owner (`cancelWaitingDefenders`, DEC-350).
+ * dropped post stays until it dies. A home's plans are the plans whose `home` (filled by
+ * `loadGuardPlans`) is its definition id (DEC-454: the Stronghold has two), and each post keeps its
+ * plan's key; a capture point's checkpoint defenders (`defend`, 07 §7) are posts of their own,
+ * marked with their checkpoint and set, which never refill, stay when the point changes owner
+ * (DEC-261) and are announced cleared by `CheckpointGuardRespawn`. A point holds at most
+ * `defenderLimit` of them, living or waiting for room under the unit cap; a team's waiting ones are
+ * cancelled when the point changes owner (`cancelWaitingDefenders`, DEC-350).
  */
 export class GuardRoster {
   /** Each plan's respawn rule, by its `respawn.kind` (DEC-168). */
@@ -59,7 +59,7 @@ export class GuardRoster {
     Record<GuardPlanDefinition['respawn']['kind'], GuardRespawnRule>
   > = {
     each: new EachGuardRespawn(),
-    group: new GroupGuardRespawn(),
+    group: new GroupGuardRespawn((planId) => this.plans[planId]?.respawn.kind === 'group'),
     never: new NeverGuardRespawn(),
   };
 
@@ -69,8 +69,8 @@ export class GuardRoster {
   /**
    * @param factory - Builds the guards.
    * @param definitions - Where each guard's mob definition, and so its kind, is looked up.
-   * @param plans - The guard plans, keyed by structure or zone definition id or by a plan id that
-   *   names its `home` (content, loaded in ticks).
+   * @param plans - The guard plans by plan id, each with its `home` filled by `loadGuardPlans`
+   *   (content, loaded in ticks).
    * @param defenders - Each capture-point checkpoint's defenders, keyed by checkpoint (content).
    * @param defenderLimit - The most checkpoint defenders one capture point holds (content,
    *   DEC-350).
@@ -95,7 +95,7 @@ export class GuardRoster {
    */
   public layOut(state: GameState): void {
     const plansOf = (home: Entity): [string, GuardPlanDefinition][] =>
-      Object.entries(this.plans).filter(([id, plan]) => (plan.home ?? id) === home.definitionId);
+      Object.entries(this.plans).filter(([, plan]) => plan.home === home.definitionId);
     const homes: (Structure | Zone)[] = [];
     state.entities.forEach((entity) => {
       if (GuardRoster.isHome(entity) && plansOf(entity).length > 0) {

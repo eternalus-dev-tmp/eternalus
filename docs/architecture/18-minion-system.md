@@ -591,8 +591,10 @@ and melee guards at the `Stronghold`, per the game doc) are Mobs owned by their 
   it (`systems/ringTurns.ts`, DEC-461). The guard plans and the guard aggro profiles read the leash
   radii and the post gap from one place, `GUARD_LEASH` in `content/structures/guardLeash.ts`.
 - A plan is keyed by its home's definition id, or by its own id when it names its `home`, so a
-  home can have more than one plan. Each post keeps its plan's key (`GuardSlot.planId`), and its
-  respawn, activation and shrink rules come from that plan. The Stronghold has two plans
+  home can have more than one plan. `loadGuardPlans` fills each loaded plan's `home` with its key
+  when it names none, so every reader takes the home from that one field (DEC-480 (7)(b)). Each
+  post keeps its plan's key (`GuardSlot.planId`), and its respawn, activation and shrink rules
+  come from that plan. The Stronghold has two plans
   (DEC-454): `stronghold`, its palace guards round the palace, and `stronghold-throne-room`, its
   throne-room Host round the King.
 - A plan may name an `anchor`: what its posts ring and its leash is measured from. Each anchor
@@ -654,9 +656,11 @@ without a new controller. Only the home changes, and it is data on the spawning 
   (DEC-167). When
   the last one dies, the match learns of it through `camp-cleared` (Phase 3 sprint 3.4), which M6
   adds to 03's event catalogue; `Recommendation:` `SpawnSystem` emits it, since it owns the
-  camp's spawner. It names who killed the last mob and that killer's team. Its rewards belong to
-  `ProgressionSystem`, not to AI. A minion, a guard or a bot Legend on a team fights back against
-  a camp mob that attacks it, but does not seek one out (§6.1, 11 §4.2; DEC-166).
+  camp's spawner. It names who killed the last mob and that killer's team. A home with more than
+  one `group` plan sends it once: when no `group` plan of the home holds a guard at that moment (a
+  refilled group counts; DEC-480 (7)(d)). Its rewards belong to `ProgressionSystem`, not to AI.
+  One event pays one award. A minion, a guard or a bot Legend on a team fights back against a
+  camp mob that attacks it, but does not seek one out (§6.1, 11 §4.2; DEC-166).
 - **Zone defenders (checkpoint assist spawns).** `CaptureSystem` announces `checkpoint-reached`,
   and `SpawnSystem`'s `GuardRoster` adds that checkpoint's posts from its defender table
   (`CHECKPOINT_DEFENDERS`, 07 §7), filled on the next tick like any other post. Only a push with
@@ -682,10 +686,10 @@ without a new controller. Only the home changes, and it is data on the spawning 
 - **Posts on the floor (content rule).** A zone plan's `postGap` and `leashRadius` are chosen so
   its posts stay on the zone's floor. The roster does not enforce it (a blocked post searches out
   to the leash edge), so each zone plan's tests check that its posts are inside its `ZoneArea`.
-- **One plan per home, plus checkpoint posts.** A home has exactly one guard plan, looked up by its
-  definition id. A capture point's checkpoint defenders are not a second plan: their posts are
+- **A home's plans, plus checkpoint posts.** A home's guard plans are the plans whose `home` is
+  its definition id (§7). A capture point's checkpoint defenders are not a plan: their posts are
   marked with their checkpoint (`GuardSlot.checkpoint`), never refill, are never looked up in
-  the home's plan and are not in a `group` plan's group (its timer and `camp-cleared` count only
+  a plan and are not in a `group` plan's group (its timer and `camp-cleared` count only
   the home's own posts), so they sit beside the zone's own plan (#99's mini-boss and support mobs) on
   the same home. Every guard of a home and team counts as a mate of the others
   (`GuardController`), so neutral defenders and the neutral boss group answer each other's calls.
