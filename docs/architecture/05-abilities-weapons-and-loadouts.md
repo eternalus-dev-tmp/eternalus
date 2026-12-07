@@ -446,15 +446,15 @@ ability.
    ([03 §3](03-game-model.md#3-commands)); gadgets are the same command with `slot: 'gadget-1' |
 'gadget-2'`, so artifacts need no second path.
 2. `CommandApplySystem` → `applyCommand`: the actor is alive and owns the slot; the
-   `CastValidator` that `Simulation` injects into the handler (ADR 0026 decision 2) checks that
-   the ability is built, then cooldown, aether or charge, `casting`, the `cannot-cast` flag on
-   `StatusEffects`, the countdown hold (DEC-88) and the caster not in the air (DEC-420 (4); a
-   basic attack does not pass here), targeting range and every restriction in order. Two kinds of
-   ability may cast in the air: a gadget (DEC-474) and an ability with a step of its own that moves
-   its caster, a dash or its teleport variant (DEC-466). The effect strategy states that it moves
-   its caster (`AbilityEffect.isCasterMotion`), so a new kind of motion joins the rule without a
-   change to `CastValidator`. Failure emits `command-rejected { command, reason }` (the HUD greys
-   the slot with the reason); success sets `pendingCast`.
+   `CastValidator` that `Simulation` injects into the handler (ADR 0026 decision 2) checks that the
+   ability is built, then `casting`, the `cannot-cast` flag on `StatusEffects`, the countdown hold
+   (DEC-88) and the caster not in the air (DEC-420 (4); a basic attack does not pass here), then
+   cooldown, charge (an ultimate) and aether, targeting range and every restriction in order. Two
+   kinds of ability may cast in the air: a gadget (DEC-474) and an ability with a step of its own
+   that moves its caster, a dash or its teleport variant (DEC-466). The effect strategy states that
+   it moves its caster (`AbilityEffect.isCasterMotion`), so a new kind of motion joins the rule
+   without a change to `CastValidator`. Failure emits `command-rejected { command, reason }` (the
+   HUD greys the slot with the reason); success sets `pendingCast`.
 3. `AbilitySystem` (after `AiSystem`, before `MovementSystem`) walks Legends in id order: for each
    `pendingCast` it checks the cast again with the same `CastValidator` (a cast that now fails
    emits `command-rejected` and spends nothing; ADR 0026 decision 2), spends aether or zeroes
