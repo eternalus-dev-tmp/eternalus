@@ -294,12 +294,15 @@ team, enemy or neutral, whose centre is in the room's box (edges included). He a
 of another team that has him as its attack target and that he can reach, even outside the box
 (DEC-484), so an enemy just past the room's front edge cannot hit him unanswered. He keeps that
 target while it stays an intruder, walks toward it, and attacks it with his own weapon (the
-cleave). His goal point never leaves the room: it is clamped, per axis, to the box less a margin,
-and he stands while his target is in reach. Where blocked ground (the throne furniture) lies on
-the straight line to his goal, he walks to the next A\* waypoint of `state.paths` round it, as a
-bot Legend does (§4.2). He takes only a waypoint inside the box: the box is convex and holds both
-ends of the leg, so the leg stays in the room. With no such way, he stands. With no target he drops his target and walks back
-to the throne point.
+cleave). The cleave also hits each other living unit of another team that is in his reach and in
+front of him. It finds them through `state.space`, in store order (03 §2). The search widens by the
+largest unit body (`content/units/largestBodyRadius.ts`), because reach counts to body edges and
+the index holds only centres (DEC-480 (6)). His goal point never leaves the room: it is clamped,
+per axis, to the box less a margin, and he stands while his target is in reach. Where blocked
+ground (the throne furniture) lies on the straight line to his goal, he walks to the next A\*
+waypoint of `state.paths` round it, as a bot Legend does (§4.2). He takes only a waypoint inside
+the box: the box is convex and holds both ends of the leg, so the leg stays in the room. With no
+such way, he stands. With no target he drops his target and walks back to the throne point.
 
 He snipes an enemy that attacks him from out of his reach. An enemy is a sniper when its attack
 target is the King, the King is in its reach, and it is not in his reach; this needs no landed
@@ -308,8 +311,11 @@ same sniper in range, he stands, takes the sniper as his attack target, and star
 through the boss-move pipeline of §4.6 (`boss-move`, `BossMoveSystem`, the `line` effect). Two
 rules make that pipeline serve him: `BossMoveHandler` accepts a move from any unit whose AI profile
 lists it, and `BossMoveSystem` turns a caster with a living attack target to face it when the move
-lands (a boss sets no attack target, so it keeps its facing). The beam hits every non-neutral unit
-on its line; the damage pipeline blocks friendly fire.
+lands (a boss sets no attack target, so it keeps its facing). One content module lists every
+caster profile with its moves, for both families (`content/ai/moveCasters.ts`, DEC-480 (2)). The
+beam hits every non-neutral unit on its line; the damage pipeline blocks friendly fire. The snipe
+has the Greater Boss beam's shape (`content/ai/beamShape.ts`, DEC-480 (5)); its damage and timings
+are his own.
 
 The Citadel Host guards the throne room: the Stronghold's second guard plan, its throne-room
 Host, is anchored on the team's Sovereign. Its posts ring his throne point and its leash is his

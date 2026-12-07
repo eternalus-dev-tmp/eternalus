@@ -1,5 +1,6 @@
 import { MONARCH } from '../../sovereigns/monarch';
 import type { SovereignProfileDefinition } from '../ai.types';
+import { BEAM_SHAPE } from '../beamShape';
 
 /**
  * The Monarch's `SovereignController` profile (DEC-72): it holds the throne room, fights every
@@ -17,12 +18,7 @@ export const MONARCH_PROFILE = {
   snipePatienceSeconds: 3,
   snipe: {
     id: 'monarch-snipe',
-    effect: 'line',
-    // TUNE: the Greater Boss's beam: the Magus's Death Ray (balancing.md, 30 m × 1.5 m), the only
-    // beam in the docs
-    length: 30,
-    width: 1.5,
-    range: 30, // TUNE: snipes an attacker within the beam's length
+    ...BEAM_SHAPE, // the Greater Boss's beam: snipes an attacker within the beam's length
     damage: MONARCH.attack.damage, // TUNE: DEC-74, its hit: the mini-boss anchor in balancing.md
     telegraphSeconds: 1, // TUNE: provisional, DEC-432, kept by DEC-455: as the Greater Boss's beam
     recoverSeconds: 1, // TUNE: provisional, DEC-432: as the Greater Boss's beam

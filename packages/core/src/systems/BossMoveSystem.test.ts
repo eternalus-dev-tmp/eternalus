@@ -8,7 +8,7 @@ import { Movement } from '../components/Movement';
 import { Transform } from '../components/Transform';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { NullLogger } from '../diagnostics/NullLogger';
-import { BOSS_MOVES } from '../content/ai/bosses/bossProfiles';
+import { BOSS_MOVES } from '../content/ai/moveCasters';
 import { GREATER_BOSS_PROFILE } from '../content/ai/bosses/greaterBoss';
 import { MONARCH_PROFILE } from '../content/ai/sovereigns/sovereignProfiles';
 import { loadDefaultContent } from '../content/loadDefaultContent';
