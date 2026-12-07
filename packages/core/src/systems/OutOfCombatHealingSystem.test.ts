@@ -279,6 +279,18 @@ describe('OutOfCombatHealingSystem', () => {
     expect(gainAt(DELAY, health)).toBeCloseTo(perTick(health, 2), 9);
   });
 
+  it('heals a Sovereign by its own rule: after 90 s, 2% a second, with no Stronghold bonus (DEC-74)', () => {
+    const { add, wound, gainAt } = setUp();
+    const rule = OUT_OF_COMBAT_HEALING.familyRules.sovereign;
+    if (rule === undefined) throw new Error('no sovereign rule');
+    const health = wound(add('monarch', 'monarch', 'light', shieldInside('light', EDGE)));
+    const own = rule.delaySeconds * TICK_RATE;
+
+    expect(own).toBeGreaterThan(DELAY);
+    expect(gainAt(own - 1, health)).toBe(0);
+    expect(gainAt(own, health)).toBeCloseTo(perTick(health, rule.healthFractionPerSecond * 100), 9);
+  });
+
   it('never heals the dead', () => {
     const { minion, wound, gainAt } = setUp();
     const health = wound(minion(), 1);

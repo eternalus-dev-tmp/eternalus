@@ -15,6 +15,7 @@ import { FriendlyFireStep } from './FriendlyFireStep';
 import { InteriorAttackStep } from './InteriorAttackStep';
 import { MinionStrengthStep } from './MinionStrengthStep';
 import type { LaneProgressOf } from './MinionStrengthStep.types';
+import { SovereignProtectionStep } from './SovereignProtectionStep';
 import { StatusModifierStep } from './StatusModifierStep';
 
 /**
@@ -30,6 +31,7 @@ export const createDefaultDamageSteps = (
   units: Pick<ContentCatalogue<EntityDefinitionBase>, 'has' | 'get'> = LEGEND_CLASSES,
 ): readonly DamageStep[] => [
   new BreakabilityStep(),
+  new SovereignProtectionStep(),
   new FriendlyFireStep(),
   new BasicAttackLevelStep(units, STRUCTURE_MAP_OBJECT_KINDS),
   new StatusModifierStep(),

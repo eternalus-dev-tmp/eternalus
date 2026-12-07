@@ -4,7 +4,7 @@ description: The mini engine in apps/client/src/game/engine/ (GameLoop, FrameSch
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, engine, rendering, game-loop, performance]
 paths:
   [
@@ -418,6 +418,10 @@ Legend sprites (PR #170, `feat/character-sprites-phase3`, 2026-11-25):
   and the bots can drop a little (DEC-378 (2)). How they drop is not decided: for example, the
   bots draw at 1x or at a lower frame rate. The `ponytail:` note in `LegendSprites.ts` marks the
   place.
+
+`SovereignView` draws the King through the `Renderer` as filled shapes in his team's colours, like
+every other game object; nothing is drawn over the canvas (DEC-434). While a BuffTower of his team
+stands, the snapshot's `isProtected` is true and the view adds a shield mark (DEC-433).
 
 HUD and character select (`feat/hud-and-character-select`, 2026-10-26; DEC-50):
 

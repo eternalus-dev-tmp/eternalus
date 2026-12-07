@@ -359,8 +359,7 @@ text since 2026-10-28 (the owner approved them, `INBOX.md` HC-T1):
   `content/validation/BotRosterClassRule.ts` and `BotRosterDifficultyRule.ts`), the profile
   screen's name in `content/profile/profileDisplayName.ts`, the results screen's verdict lines in
   `content/narrative/verdictLines.ts` and each team's sovereign display name in
-  `content/sovereigns/sovereignDisplayNames.ts` (game-loop plan GL-5; a stand-in until GL-3 puts
-  the name on the `monarch` definition, plan §4.3); core exports the type
+  `content/sovereigns/monarch.ts` (the `monarch` definition; DEC-74); core exports the type
   `VerdictLines`.
 - **Merge of the phase branch and roofs (2026-11-02).** With the phase branch's buildings (#30),
   `game/prepareMatchWorld.ts` builds the map's presentation and map objects once, and

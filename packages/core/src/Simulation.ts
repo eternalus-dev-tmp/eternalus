@@ -23,6 +23,7 @@ import { REPLAY_CHECKPOINT_EVERY } from './diagnostics/Replay.constants';
 import { loadAggroRules } from './content/ai/aggro/loadAggroRules';
 import { AI_CADENCE } from './content/ai/cadence';
 import { BOSS_PROFILES, loadBossTelegraphTicks } from './content/ai/bosses/bossProfiles';
+import { SOVEREIGN_PROFILES } from './content/ai/sovereigns/sovereignProfiles';
 import { LANE_ASSESSMENT_WEIGHTS } from './content/ai/laneAssessmentWeights';
 import { ROVER_TACTICS } from './content/ai/rover';
 import { LEGEND_KIND_IDS } from './content/legends/legendKinds';
@@ -58,7 +59,9 @@ import { createDefaultMatchDirector } from './match/defaultMatchDirector';
 import { MatchTimeline } from './match/MatchTimeline';
 import { timelineFrameOf } from './config/timelineFrameOf';
 import type { DefinitionSource, WeaponSource } from './entities/EntityFactory.types';
-import { Unit } from './entities/Unit';
+import { cappedUnitsOf } from './entities/unitCap';
+import { throneStandingPoint } from './map/buildingPlacement';
+import { MONARCH } from './content/sovereigns/monarch';
 import type {
   GameEventHandler,
   GameEventMap,
@@ -223,6 +226,12 @@ export class Simulation {
     // Before the pipeline: zones can be guard homes, which SpawnSystem finds when it is built.
     const zones =
       arena?.hasCaptureObjectives === false ? [] : Simulation.spawnZones(this.state, factory);
+    // The first units of the match (DEC-435). Only a full match has Sovereigns: the rule that
+    // ends it when one dies runs in the default pipeline's director, and a Duel has none.
+    const sovereigns =
+      systems === undefined && duel === undefined
+        ? Simulation.spawnSovereigns(this.state, factory)
+        : [];
     this.commandContext = { state: this.state, factory };
     if (mapObjects !== undefined && map === undefined)
       throw new Error('Map objects require a generated map');
@@ -297,12 +306,22 @@ export class Simulation {
     } else {
       this.pipeline = new SystemPipeline(systems);
     }
+    for (const sovereign of sovereigns) {
+      this.state.events.emit('entity-spawned', sovereign);
+    }
     Simulation.spawnRoster(this.state, factory, roster, controllers, logger, duelStarts);
     // Announced only now, so the director and the systems hear every spawn (plan §4.4).
     for (const zone of zones) {
       this.state.events.emit('entity-spawned', zone);
     }
+    // After the end, every bot and human command is rejected as `match-ended` through the run-on
+    // (DEC-92). Only the first is logged, so the rejections do not flood the TRACE ring (HC-S9).
+    let wasMatchEndLogged = false;
     this.state.events.on('command-rejected', ({ command, reason }) => {
+      if (reason === 'match-ended') {
+        if (wasMatchEndLogged) return;
+        wasMatchEndLogged = true;
+      }
       logger.log(
         makeLogRecord('INFO', 'core.commands', `Rejected ${command.type}: ${reason}`, {
           tick: this.state.tick,
@@ -608,7 +627,7 @@ export class Simulation {
         );
       }
       // Legends are Units, so the roster also fits under the Unit cap (as dev spawns do).
-      const units = state.entities.countOnTeam(team, Unit) + size;
+      const units = cappedUnitsOf(state.entities, team) + size;
       if (units > maxUnitsPerTeam) {
         throw new Error(
           `The ${team} roster would make ${String(units)} Units; limits.maxUnitsPerTeam allows ${String(maxUnitsPerTeam)}.`,
@@ -684,6 +703,36 @@ export class Simulation {
       spawned.push({ entityId: entity.id, kind, team: feature.team });
     }
     return spawned;
+  }
+
+  /**
+   * Creates each team's Sovereign (the `monarch` definition) at the throne point of its Stronghold,
+   * facing the enemy Stronghold, before any other unit (DEC-435). A Stronghold without a wall ring
+   * has no throne room, so its team gets none. Setup, like the zones: the caller announces them
+   * once the pipeline listens.
+   *
+   * @returns Each Sovereign's `entity-spawned` payload, in spawn order.
+   */
+  private static spawnSovereigns(
+    state: GameState,
+    factory: EntityFactory,
+  ): GameEventMap['entity-spawned'][] {
+    const features = state.world?.definition.features ?? [];
+    return PLAYABLE_TEAMS.flatMap((team) => {
+      const stronghold = features.find(
+        ({ kind, team: owner }) => kind === 'stronghold' && owner === team,
+      );
+      if (stronghold?.wallBoundary === undefined) return [];
+      const position = throneStandingPoint(stronghold, team, stronghold.wallBoundary);
+      const { kind } = factory.definitions.get(MONARCH.id);
+      const entity = factory.create(kind, MONARCH.id, {
+        team,
+        position,
+        ...state.world?.startFacing(team, position),
+      });
+      state.entities.add(entity);
+      return [{ entityId: entity.id, kind, team }];
+    });
   }
 
   /** The controller a bot of `slot`'s role plays with: a Rover's or a lane bot's. */
@@ -774,6 +823,7 @@ export class Simulation {
         laneWeights: LANE_ASSESSMENT_WEIGHTS,
       },
       bosses: BOSS_PROFILES,
+      sovereigns: SOVEREIGN_PROFILES,
     });
   }
 

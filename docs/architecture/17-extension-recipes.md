@@ -4,7 +4,7 @@ description: One recipe per kind of addition, from a Legend class to a port and 
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-19
+last-reviewed: 2026-11-30
 tags: [architecture, recipes, extension-points, ocp, registries]
 paths:
   [
@@ -70,6 +70,14 @@ R14 "new view" and R16 "new command".
 | [`adr`](../../.claude/skills/adr/SKILL.md)                     | when a recipe would need a fourth change  | 01 §7         |
 
 ## 2. Entities and content (R1–R7)
+
+A new entity **family** (a new abstract class under `Entity` or `Unit`, such as the `sovereign`
+family of the King, DEC-71) needs five more lines than an R1 or R4 kind. Add its literal to
+`EntityFamily` in `core/entities/Entity.types.ts`. If it is a `Unit`, add it to `UNIT_FAMILIES`
+in `core/entities/unitFamilies.ts`. Add a `defaultEntityRegistry.ts` line for each kind. Add a
+`registerFamily` line for its view in `client/game/views/defaultViewRegistry.ts`. Give it a
+controller (R18), with its id in `core/content/ai/controllerIds.ts`. A new kind in a family that
+exists needs only the lines of its own recipe (R1, R3 to R7).
 
 ### R1. Add a Legend class
 

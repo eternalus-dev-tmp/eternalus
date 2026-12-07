@@ -80,8 +80,12 @@ describe('GUARD_PLANS', () => {
     // targets another neutral home's mob (the corner boss, the largest unit, is one).
     const isNeutralHome = (homeId: string): boolean =>
       ZONE_DEFINITIONS.has(homeId) || STRUCTURE_DEFINITIONS.get(homeId).kind === 'camp';
+    // Each plan with the definition id of the home it guards: its `home`, else its key.
+    const plansByHome = Object.entries(GUARD_PLANS).map(
+      ([id, plan]) => [plan.home ?? id, plan] as const,
+    );
     const neutralMobs = new Set(
-      Object.entries(GUARD_PLANS)
+      plansByHome
         .filter(([homeId]) => isNeutralHome(homeId))
         .flatMap(([, plan]) => plan.table.map(({ mobId }) => mobId)),
     );
@@ -91,7 +95,7 @@ describe('GUARD_PLANS', () => {
           .filter(({ id }) => (!isNeutral || !neutralMobs.has(id)) && !CENTRE_ONLY.has(id))
           .map((unit) => unit.footprintRadius),
       );
-    for (const [homeId, plan] of Object.entries(GUARD_PLANS)) {
+    for (const [homeId, plan] of plansByHome) {
       for (const { mobId } of plan.table) {
         const guard = MOB_DEFINITIONS.get(mobId);
         const ticks = AI_CADENCE.everyTicks.guard + wait;
@@ -107,10 +111,10 @@ describe('GUARD_PLANS', () => {
     }
   });
 
-  it('keys every plan by a structure or zone definition id, so no plan is silently left unused', () => {
-    const unknown = Object.keys(GUARD_PLANS).filter(
-      (id) => !STRUCTURE_DEFINITIONS.has(id) && !ZONE_DEFINITIONS.has(id),
-    );
+  it('gives every plan a structure or zone home (its `home`, else its key), so no plan is silently left unused', () => {
+    const unknown = Object.entries(GUARD_PLANS)
+      .map(([id, plan]) => plan.home ?? id)
+      .filter((id) => !STRUCTURE_DEFINITIONS.has(id) && !ZONE_DEFINITIONS.has(id));
 
     expect(unknown).toEqual([]);
   });
@@ -129,6 +133,7 @@ describe('GUARD_PLANS', () => {
       'forest-camp-medium',
       'spawner-tower',
       'stronghold',
+      'stronghold-throne-room',
     ]);
     expect(Object.values(CHECKPOINT_DEFENDERS).every(({ canLevel }) => canLevel)).toBe(true);
   });

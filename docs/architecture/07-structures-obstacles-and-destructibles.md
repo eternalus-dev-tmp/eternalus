@@ -4,7 +4,7 @@ description: The Structure entity family (strongholds, towers, walls, gates, tur
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, structures, obstacles, destructibles, combat]
 paths:
   [
@@ -58,17 +58,17 @@ export abstract class Structure extends Entity {
 }
 ```
 
-| Class          | Extra components                     | Responsibility                                                                             | MVP status                          |
-| -------------- | ------------------------------------ | ------------------------------------------------------------------------------------------ | ----------------------------------- |
-| `Stronghold`   | `Spawner`, `Aura`                    | Capital; its death ends the match; spawns initial hordes and later waves                   | MVP                                 |
-| `SpawnerTower` | `Spawner`, `Combat` (self-defence)   | Front line; spawns light hordes every 60 s after the countdown; guards                     | MVP                                 |
-| `BuffTower`    | `Spawner`, `Aura`, `Combat`          | Second line; damage aura for allies and against enemies (DEC-315 (4)); shield source       | MVP                                 |
-| `WallSegment`  | none                                 | Ring collider; unbreakable until the rule in §3 passes                                     | MVP                                 |
-| `Gate`         | `GateState`, `Combat` (fire defence) | Opens for allies/hordes, closes otherwise; burns enemies passing through                   | MVP (fire: MVP-if-time)             |
-| `Turret`       | `TurretState`, `Combat`              | Auto-fires bolts; Warrior Legends may take manual control                                  | MVP (manual: MVP-if-time)           |
-| `Camp`         | `Spawner`                            | Neutral spawner for forest/corner camps; activates when the match countdown ends (DEC-167) | MVP (corner: MVP-if-time)           |
-| `Cathedral`    | `Spawner` (gem), `Aura`              | Middle capture point's building; summons the `GreaterBoss` mid-match                       | MVP (boss summon: per plan phase 3) |
-| `CathedralGem` | `CathedralGemState`                  | Its own unbreakable body (DEC-292); stuns and burns hitters; blocks movement (DEC-346)     | MVP                                 |
+| Class          | Extra components                     | Responsibility                                                                                                                                  | MVP status                          |
+| -------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `Stronghold`   | `Spawner`, `Aura`                    | Holds the King, its throne room and its Host (DEC-71, DEC-72); its death does not end the match; spawns initial hordes and later waves          | MVP                                 |
+| `SpawnerTower` | `Spawner`, `Combat` (self-defence)   | Front line; spawns light hordes every 60 s after the countdown; guards                                                                          | MVP                                 |
+| `BuffTower`    | `Spawner`, `Aura`, `Combat`          | Second line; damage aura for allies and against enemies (DEC-315 (4)); shield source; its team's King takes no damage while one stands (DEC-73) | MVP                                 |
+| `WallSegment`  | none                                 | Ring collider; unbreakable until the rule in §3 passes                                                                                          | MVP                                 |
+| `Gate`         | `GateState`, `Combat` (fire defence) | Opens for allies/hordes, closes otherwise; burns enemies passing through                                                                        | MVP (fire: MVP-if-time)             |
+| `Turret`       | `TurretState`, `Combat`              | Auto-fires bolts; Warrior Legends may take manual control                                                                                       | MVP (manual: MVP-if-time)           |
+| `Camp`         | `Spawner`                            | Neutral spawner for forest/corner camps; activates when the match countdown ends (DEC-167)                                                      | MVP (corner: MVP-if-time)           |
+| `Cathedral`    | `Spawner` (gem), `Aura`              | Middle capture point's building; summons the `GreaterBoss` mid-match                                                                            | MVP (boss summon: per plan phase 3) |
+| `CathedralGem` | `CathedralGemState`                  | Its own unbreakable body (DEC-292); stuns and burns hitters; blocks movement (DEC-346)                                                          | MVP                                 |
 
 Not a structure: `CapturePoint` is a `Zone` (no collider, §7). Anti-air buildings and form-change
 stations (Ascendance/Enchantment) are **post-MVP** (§14).
@@ -208,9 +208,10 @@ export class Spawner {
 }
 ```
 
-`SpawnSystem` walks every `Spawner` in id order and emits `spawn-requested` events that
-`EntityFactory` fulfils at the end of the tick (deferred spawns, deterministic order); a horde
-batch is fulfilled in one step together with its horde record ([18](18-minion-system.md) §3.2):
+`SpawnSystem` processes spawners in id order and fulfils each horde batch together with its horde
+record through `EntityFactory` ([18](18-minion-system.md) §3.2). Timeline actions emit
+`spawn-requested`, and `SpawnSystem` fulfils it (DEC-136, [12](12-game-story-and-match-director.md)
+§1). The King does not use this path: `Simulation` creates him before any other unit (DEC-435).
 
 | Source          | Waves                                                                                   | Guards                                    | MVP status  |
 | --------------- | --------------------------------------------------------------------------------------- | ----------------------------------------- | ----------- |
@@ -234,7 +235,10 @@ update.
 Guards use `GuardController` with `leashRadius` ("don't leave the tower's perimeter") and respawn
 after `respawnTicks` (TUNE: 2 minutes = 3600 ticks). A zone (§7) can be a guard home too: its
 plan is keyed by the zone's definition id, posts and leash are measured from its anchor, and it
-always stands ([18](18-minion-system.md) §7.1). A plan may activate a set time after the countdown
+always stands ([18](18-minion-system.md) §7.1). A home may have more than one plan: a second plan
+names its `home`. The Stronghold has two (DEC-454): its palace guards stand round the palace, and
+its throne-room Host is anchored on the team's Sovereign, so those guards stand in the throne room
+round the King with the throne room as their leash ([18](18-minion-system.md) §7). A plan may activate a set time after the countdown
 ends and may never respawn (a once-per-match guard). Horde sizes are
 `GameConfig.match.hordeSizes` (FR-037) and cadences are spawner data (DISC-10); the owner may move
 either ([18-minion-system](18-minion-system.md) §10), and the `Stronghold` and `BuffTower` rows
@@ -319,13 +323,13 @@ lock the outer zones (`lockedBy`) until they die (`MatchDirector` timeline).
 
 ## 8. Structure destruction effects
 
-| Event                          | Effect (all data in content)                                               | MVP status |
-| ------------------------------ | -------------------------------------------------------------------------- | ---------- |
-| any lane structure destroyed   | `enraged` status on enemy minions in that lane (lane gets harder)          | MVP        |
-| `SpawnerTower` destroyed       | stronghold guard table shrinks; walls lose a bar if it was a shield source | MVP        |
-| `BuffTower` destroyed          | its shield bars removed everywhere; team buff and enemy debuff aura end    | MVP        |
-| `Gate`/`WallSegment` destroyed | footprint cleared; flow fields rebuilt; minimap terrain dirty              | MVP        |
-| `Stronghold` destroyed         | `match-ended` with the winner                                              | MVP        |
+| Event                          | Effect (all data in content)                                                                                                                                                                      | MVP status |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| any lane structure destroyed   | `enraged` status on enemy minions in that lane (lane gets harder)                                                                                                                                 | MVP        |
+| `SpawnerTower` destroyed       | stronghold guard table shrinks; walls lose a bar if it was a shield source                                                                                                                        | MVP        |
+| `BuffTower` destroyed          | its shield bars removed everywhere; team buff and enemy debuff aura end; the fall of the team's last one lets its King take damage (DEC-73; a damage step reads the living count, not a listener) | MVP        |
+| `Gate`/`WallSegment` destroyed | footprint cleared; flow fields rebuilt; minimap terrain dirty                                                                                                                                     | MVP        |
+| `Stronghold` destroyed         | the match goes on (DEC-71: only the King's death ends it); its posts are not refilled (DEC-162)                                                                                                   | MVP        |
 
 Every effect is a listener on `structure-destroyed` in the owning system; `StructureSystem` never
 calls another system (rule 12).
@@ -375,7 +379,7 @@ out of the still-stamped cells, so nothing tunnels during the gap.
 
 Emitted (typed `GameEvents`): `structure-damaged`, `shield-bar-removed`,
 `structure-breakability-changed`, `structure-destroyed`, `gate-state-changed`,
-`turret-control-changed`, `turret-fired`, `spawn-requested`, `capture-progress`,
+`turret-control-changed`, `turret-fired`, `capture-progress`,
 `checkpoint-reached`, `checkpoint-cleared`, `capture-point-captured`, `obstacle-destroyed`, `tree-felled`,
 `terrain-changed`, `entity-removed { cause: RemovalCause }`.
 

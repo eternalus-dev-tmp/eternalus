@@ -7,7 +7,7 @@ import type { Entity } from '../entities/Entity';
 import type { EntityFactory } from '../entities/EntityFactory';
 import { Structure } from '../entities/structures/Structure';
 import { CapturePoint } from '../entities/zones/CapturePoint';
-import { Unit } from '../entities/Unit';
+import { cappedUnitsOf } from '../entities/unitCap';
 import type { EntityId } from '../state/EntityStore.types';
 import type { GameState } from '../state/GameState';
 import type { HordeRequest } from '../state/HordeRequest.types';
@@ -266,7 +266,7 @@ export class SpawnSystem implements System {
   /** Spawns one horde and its record in a grid around its origin, clipped to the unit cap. */
   private spawnHorde(state: GameState, routes: LaneRoutes, request: HordeRequest): void {
     const { team, mobId, weightClass, lane, origin, count: requested } = request;
-    const room = state.config.limits.maxUnitsPerTeam - state.entities.countOnTeam(team, Unit);
+    const room = state.config.limits.maxUnitsPerTeam - cappedUnitsOf(state.entities, team);
     const count = Math.min(requested, Math.max(0, room));
     state.recordSpawnRequest(team, requested, count);
     if (count === 0) {

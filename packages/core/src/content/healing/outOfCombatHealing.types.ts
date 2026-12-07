@@ -32,6 +32,23 @@ type StructureHealingBonus = {
 type StructureBonuses<Bonus> = Readonly<Partial<Record<StructureKind, Bonus>>>;
 
 /**
+ * A unit family's own out-of-combat healing, as authored: it replaces the base delay and rate, and
+ * the family takes no structure bonus (DEC-74: the Sovereign).
+ */
+type AuthoredFamilyHealing = {
+  /** Seconds without dealing or taking damage before healing starts. */
+  readonly delaySeconds: number;
+  /** A fraction of max health per second. */
+  readonly healthFractionPerSecond: number;
+};
+
+/** A family's own healing as loaded: its delay in ticks and its rate per tick. */
+type FamilyHealing = {
+  readonly delayTicks: number;
+  readonly healthFractionPerTick: number;
+};
+
+/**
  * Out-of-combat healing for every Legend and mob (DEC-188), as authored: times in seconds, rates
  * per second.
  */
@@ -48,6 +65,11 @@ export type AuthoredOutOfCombatHealing = {
    */
   readonly structureQuietSeconds: number;
   readonly structureBonuses: StructureBonuses<AuthoredStructureHealingBonus>;
+  /**
+   * Keyed by unit family (`sovereign`): a family with its own rule heals by it instead of the base
+   * one, with no structure bonus. Legends and mobs heal by the base rule.
+   */
+  readonly familyRules: Readonly<Record<string, AuthoredFamilyHealing>>;
 };
 
 /**
@@ -62,4 +84,6 @@ export type OutOfCombatHealing = {
   /** A structure is under attack until it has taken no damage for this many ticks. */
   readonly structureQuietTicks: number;
   readonly structureBonuses: StructureBonuses<StructureHealingBonus>;
+  /** Each family's own rule, in ticks and per tick. */
+  readonly familyRules: Readonly<Record<string, FamilyHealing>>;
 };

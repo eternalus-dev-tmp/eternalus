@@ -43,8 +43,8 @@ export type DefaultSystemPipelineOptions = {
     readonly decide: readonly System[];
     readonly collisions?: readonly System[];
     /**
-     * Each guard home's plan by definition id, as authored (`loadGuardPlans` loads it);
-     * `GUARD_PLANS` when omitted.
+     * Each guard plan, as authored, by its home's definition id or by a plan id that names its
+     * `home` (DEC-454; `loadGuardPlans` loads it); `GUARD_PLANS` when omitted.
      */
     readonly guards?: Readonly<Record<string, AuthoredGuardPlan>>;
   };

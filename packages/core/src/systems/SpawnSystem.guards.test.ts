@@ -50,6 +50,22 @@ describe('SpawnSystem', () => {
       );
     });
 
+    it("checks a guard plan that names its home, as the Stronghold's throne-room Host does (DEC-454)", () => {
+      const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(TWO_LANE_MAP));
+      spawnMapStructures(state);
+      const factory = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(30));
+      const guards = {
+        'stronghold-throne-room': {
+          ...GUARD_PLANS['stronghold-throne-room'],
+          table: [{ mobId: 'nope', count: 1 }],
+        },
+      };
+
+      expect(() => newSystem(state, factory, { guards: guards as typeof GUARD_PLANS })).toThrow(
+        /stronghold-throne-room guard plan names unknown mob "nope"/,
+      );
+    });
+
     it('checks the guard plans of the zones on the map', () => {
       const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(TWO_LANE_MAP));
       spawnMapStructures(state);

@@ -306,3 +306,31 @@ export type BossProfileDefinition = {
   /** Its moves, in rotation order: the boss uses them one after another, then starts again. */
   readonly moves: readonly BossMoveDefinition[];
 };
+
+/**
+ * A Sovereign's AI profile (DEC-72): every number `SovereignController` reads. Metres and seconds.
+ * The throne point is where the Sovereign stands at its first decision: its spawn position.
+ */
+export type SovereignProfileDefinition = {
+  readonly id: string;
+  readonly controller: 'sovereign';
+  /**
+   * The throne room: a circle of this radius around the throne point. The Sovereign attacks every
+   * enemy and neutral unit whose centre is in it, and it never leaves it.
+   */
+  readonly roomRadius: number;
+  /** Its centre stays this far inside the room's edge, so one decision's walk never takes it out. */
+  readonly roomMargin: number;
+  /**
+   * A point this close counts as reached: the throne point it walks back to with no target, or the
+   * room point nearest a target it walks to.
+   */
+  readonly arrivalRadius: number;
+  /**
+   * An enemy that attacks the Sovereign from out of its reach for this long is sniped (DEC-72):
+   * the enemy has the Sovereign as its attack target and in its own reach.
+   */
+  readonly snipePatienceSeconds: number;
+  /** The snipe: a beam along the line to the sniper, landed by `BossMoveSystem` (DEC-72). */
+  readonly snipe: BossMoveOf<'line'>;
+};

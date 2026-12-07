@@ -28,6 +28,7 @@ const cadenceWith = (maxDecisionsPerTick: number): AiCadence => ({
     guard: EVERY,
     turret: EVERY,
     boss: EVERY,
+    sovereign: EVERY,
   },
   maxDecisionsPerTick,
 });

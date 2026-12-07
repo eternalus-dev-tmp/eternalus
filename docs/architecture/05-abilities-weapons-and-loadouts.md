@@ -591,7 +591,8 @@ modifier lets a unit in the zone live (DEC-371 "BOSS guards" C). Each modifier a
 `DamageStep` (`adjust(hit, state) → amount`, 0 blocks) and **the order is the list in
 `combat/defaultDamageSteps.ts`**; shields-then-base stays inside `Health`. The steps today are
 `BreakabilityStep` (first: an unbreakable wall or gate rejects the hit before any multiplier,
-which gives the same result as §9's late check; 07 §3), `FriendlyFireStep` (no damage between same-team entities; awaiting the owner's sign-off in
+which gives the same result as §9's late check; 07 §3), `SovereignProtectionStep` (no damage to a
+Sovereign while a BuffTower of its team stands, DEC-73), `FriendlyFireStep` (no damage between same-team entities; awaiting the owner's sign-off in
 `INBOX.md`), `BasicAttackLevelStep` (a Legend's `weapon` hit × its `Progression.potency` at its
 class's `basicAttackPerLevel`, or at the lower `basicAttackPerLevelOnStructures` when the target
 is a structure, §13, DEC-380 (2), DEC-405; an ability hit is scaled at cast instead, so it

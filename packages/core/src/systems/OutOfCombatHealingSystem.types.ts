@@ -7,3 +7,10 @@ export type BonusZone = {
   readonly bonusPerTick: number;
   readonly zone: HealingZone;
 };
+
+/** How one unit heals: its delay in ticks, its rate per tick, and whether zone bonuses add. */
+export type HealRule = {
+  readonly delayTicks: number;
+  readonly healthFractionPerTick: number;
+  readonly hasStructureBonus: boolean;
+};

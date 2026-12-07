@@ -4,7 +4,7 @@ description: How a match unfolds over time - the MatchDirector state machine ove
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, match, timeline, phases, scoring, story, lore]
 paths:
   [
@@ -94,6 +94,11 @@ One class per phase under `phases/` (`CountdownPhase` … `DefeatPhase`), regist
 every `MatchPhase`, so a missing phase class does not compile. The director never `switch`es on the
 phase: adding a phase is a class, a registry line and a timeline entry (OCP). Transitions are
 strictly forward; `victory` and `defeat` are terminal.
+
+The sovereign is not a timeline entry. `Simulation` creates one Monarch for each Citadel when it
+builds the match, before any other unit, at the standing point in front of its throne (DEC-435).
+The unit cap leaves the sovereign out (`entities/unitCap.ts`), so a full team still gets its
+sovereign. A Duel has no sovereign.
 
 | Phase                | Enters when                                                                                                                                             | What happens and who owns it                                                                                                                                                                                                                                                                                                                                                                                                                                         | Status                              |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
@@ -439,7 +444,8 @@ quarter-mark`), a stub `GameState` stepped to tick 25; assert the `phase-changed
 Invariants this doc contributes to `defaultInvariants.ts`: `PhaseMonotonicInvariant`,
 `LockedZoneOwnerInvariant` (a zone with a living mini-boss never changes owner),
 `BossIsNeutralInvariant`, `RewardTargetsAliveInvariant` (every reward event names a living Legend
-or a team) and `SinglePlayerBrainInvariant` (at most one `player` controller).
+or a team), `SinglePlayerBrainInvariant` (at most one `player` controller) and
+`OneSovereignPerTeamInvariant` (at most one Sovereign per playable team, DEC-71; 15 §3).
 
 ## 13. Implementation status
 
@@ -540,14 +546,19 @@ work that fills them.
 
 The verdict lines (§9, GL-5) are built: `content/narrative/verdictLines.ts` holds the
 `objective-lost` lines (the owner's placeholders, DEC-83), with `{name}` for the fallen side's
-sovereign, whose display name per team is in `content/sovereigns/sovereignDisplayNames.ts`
-(DEC-74; a stand-in until GL-3 puts the name on the `monarch` definition, plan §4.3);
+sovereign, whose display name per team is on the `monarch` definition,
+`content/sovereigns/monarch.ts` (DEC-74);
 `loadDisplayContent()` returns both, and the client's results screen shows the line.
 `forfeit` and `aborted` have no lines yet (no condition produces them).
 
+The sovereign is built in part: `Simulation` creates each team's sovereign at its throne point
+when it builds a standard match, before the roster (DEC-435). A Duel has none, and a Stronghold
+without a wall ring has no throne room, so its team gets none.
+A sovereign takes no damage while a BuffTower of its team stands (DEC-73,
+`combat/SovereignProtectionStep.ts`), and its death ends the match.
+
 Not built yet: `atmosphere` in `MatchState` (the interim is the boolean
-`MatchState.isGemErupted`, below); the rest of `content/narrative/` (§9); an entity
-that carries `WinObjective` (the sovereign); `MatchResult.timeline` and `achievements` (with
+`MatchState.isGemErupted`, below); the rest of `content/narrative/` (§9); `MatchResult.timeline` and `achievements` (with
 their producers); the other §5 counters and `TeamStats` fields; a condition for `forfeit` or
 `aborted` (the ids exist); the timeline actions other than `enter-phase` and
 `summon-greater-boss`; the Greater Boss turning its killer into an Eternal (§7;

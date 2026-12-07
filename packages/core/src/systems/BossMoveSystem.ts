@@ -6,6 +6,7 @@ import type { EntityId } from '../state/EntityStore.types';
 import type { GameState } from '../state/GameState';
 import { compareById } from '../utils/compareById';
 import type { Vec2 } from '../utils/geometry.types';
+import type { MutableVec2 } from '../utils/vec2.types';
 import type { BossMoveEffects, BossMoveLanding } from './BossMoveSystem.types';
 import type { System, SystemContext } from './System.types';
 
@@ -13,12 +14,16 @@ import type { System, SystemContext } from './System.types';
  * Lands boss moves (architecture 11 §4.6) on their landing tick: the move's effect strategy (by
  * its `effect` id) hits the living non-neutral units inside its shape through the damage pipeline,
  * in id order, then `boss-move-executed` is emitted. A unit that left the shape during the
- * telegraph is not hit. Interim for doc 05's `AbilitySystem` and its `AbilityEffect` strategies.
+ * telegraph is not hit. A caster with a living attack target turns to face it first (a
+ * Sovereign's snipe, DEC-72); a boss has none, so it keeps its facing. Interim for doc 05's
+ * `AbilitySystem` and its `AbilityEffect` strategies.
  */
 export class BossMoveSystem implements System {
   public readonly name = 'boss-move';
   private found = new Int32Array(0);
   private readonly hit: EntityId[] = [];
+  /** Scratch for the point a caster with an attack target faces. */
+  private readonly aim: MutableVec2 = { x: 0, y: 0 };
 
   /**
    * @param damage - The match's one damage pipeline.
@@ -44,6 +49,14 @@ export class BossMoveSystem implements System {
       const transform = boss.findComponent(Transform);
       if (move === undefined || transform === undefined || !state.entities.isAlive(boss.id)) {
         return;
+      }
+      const targetId = state.entities.attackTargetOf(boss.id);
+      if (
+        targetId !== null &&
+        state.entities.isAlive(targetId) &&
+        state.entities.facingPointOf(boss.id, targetId, this.aim)
+      ) {
+        transform.lookAt(this.aim);
       }
       this.land(move, {
         state,

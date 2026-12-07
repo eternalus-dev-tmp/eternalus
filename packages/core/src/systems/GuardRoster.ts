@@ -8,7 +8,7 @@ import type { Entity } from '../entities/Entity';
 import type { DefinitionSource } from '../entities/EntityFactory.types';
 import type { EntityFactory } from '../entities/EntityFactory';
 import { Structure } from '../entities/structures/Structure';
-import { Unit } from '../entities/Unit';
+import { cappedUnitsOf } from '../entities/unitCap';
 import { Zone } from '../entities/Zone';
 import type { EntityId } from '../state/EntityStore.types';
 import type { GameState } from '../state/GameState';
@@ -22,7 +22,7 @@ import { cos, sin } from '../utils/deterministicMath';
 import { clearGuardPost } from './clearGuardPost';
 import { EachGuardRespawn } from './EachGuardRespawn';
 import { GroupGuardRespawn } from './GroupGuardRespawn';
-import { GUARD_FIRST_TICKS } from './GuardRoster.constants';
+import { GUARD_FIRST_TICKS, GUARD_POST_ANCHORS } from './GuardRoster.constants';
 import type {
   ActivationKind,
   ActivationOf,
@@ -35,14 +35,16 @@ import { NeverGuardRespawn } from './NeverGuardRespawn';
 /**
  * Runs every home's guard plan for `SpawnSystem` (architecture 18 §7, 07 §6). A home is a
  * structure or a zone; a zone's edge is its anchor (home radius 0) and, having no `Health`, it
- * always stands. It lays out one post per guard on a ring around the home (`state.guards`); each
+ * always stands. It lays out one post per guard on a ring around the home, or around its team's
+ * Sovereign when the plan's `anchor` says so (DEC-72: the Citadel's Host), in `state.guards`; each
  * tick a post whose guard died or left the post's team (`team-changed`) empties, and an empty post
  * whose time has come is filled while its home stands and the unit cap has room. When an emptied
  * post comes back is its plan's respawn rule (`each`, `group` or `never`, DEC-168), which also
  * announces a cleared home. A row with `shrink` keeps `count` fewer posts per lost structure of
  * the kind it names (DISC-21: the Stronghold's light guards per lost SpawnerTower); a guard on a
- * dropped post stays until it dies. Plans are looked up by the home's definition id; a capture
- * point's checkpoint defenders (`defend`, 07 §7) are posts of their own, marked with their
+ * dropped post stays until it dies. A home's plans are the plans whose `home`, else whose key,
+ * is its definition id (DEC-454: the Stronghold has two), and each post keeps its plan's key; a
+ * capture point's checkpoint defenders (`defend`, 07 §7) are posts of their own, marked with their
  * checkpoint and set, which never refill, stay when the point changes owner (DEC-261) and are
  * announced cleared by `CheckpointGuardRespawn`. A point holds at most `defenderLimit` of them,
  * living or waiting for room under the unit cap; a team's waiting ones are cancelled when the point
@@ -64,8 +66,8 @@ export class GuardRoster {
   /**
    * @param factory - Builds the guards.
    * @param definitions - Where each guard's mob definition, and so its kind, is looked up.
-   * @param plans - Each home's guard plan, keyed by structure or zone definition id (content, loaded
-   *   in ticks).
+   * @param plans - The guard plans, keyed by structure or zone definition id or by a plan id that
+   *   names its `home` (content, loaded in ticks).
    * @param defenders - Each capture-point checkpoint's defenders, keyed by checkpoint (content).
    * @param defenderLimit - The most checkpoint defenders one capture point holds (content,
    *   DEC-350).
@@ -83,36 +85,59 @@ export class GuardRoster {
     return entity instanceof Structure || entity instanceof Zone;
   }
 
-  /** Lays out one post per guard of every home's plan, in home id order. */
+  /**
+   * Lays out one post per guard of every home's plans, in home id order, then plan order. A plan
+   * keyed by its home's definition id posts as `<home id>:<n>`, any other as
+   * `<home id>:<plan id>:<n>`.
+   */
   public layOut(state: GameState): void {
+    const plansOf = (home: Entity): [string, GuardPlanDefinition][] =>
+      Object.entries(this.plans).filter(([id, plan]) => (plan.home ?? id) === home.definitionId);
     const homes: (Structure | Zone)[] = [];
     state.entities.forEach((entity) => {
-      if (GuardRoster.isHome(entity) && this.plans[entity.definitionId] !== undefined) {
+      if (GuardRoster.isHome(entity) && plansOf(entity).length > 0) {
         homes.push(entity);
       }
     });
     for (const home of homes.sort((a, b) => compareById(a.id, b.id))) {
-      const plan = this.plans[home.definitionId];
       const team = state.entities.teamOf(home.id);
-      const transform = home.findComponent(Transform);
-      if (plan === undefined || team === undefined || transform === undefined) {
+      if (team === undefined || home.findComponent(Transform) === undefined) {
         continue;
       }
-      const homeRadius = home instanceof Zone ? 0 : transform.radius;
-      this.addPosts(state, {
-        home,
-        team,
-        table: plan.table,
-        ring: homeRadius + plan.postGap,
-        homeRadius,
-        leashRadius: plan.leashRadius,
-        leashTolerance: plan.leashTolerance,
-        // A `never` post is never refilled, so it has no respawn delay.
-        respawnTicks: plan.respawn.kind === 'never' ? 0 : plan.respawn.ticks,
-        firstTick: GuardRoster.firstTick(state, plan.activation),
-        canLevel: plan.canLevel,
-      });
+      for (const [planId, plan] of plansOf(home)) {
+        this.layOutPlan(state, home, team, planId, plan);
+      }
     }
+  }
+
+  /** Lays out the posts of `home`'s plan `planId` for `team`; none when its anchor is missing. */
+  private layOutPlan(
+    state: GameState,
+    home: Structure | Zone,
+    team: Team,
+    planId: string,
+    plan: GuardPlanDefinition,
+  ): void {
+    const anchor = GUARD_POST_ANCHORS[plan.anchor ?? 'home'](state, home, team);
+    if (anchor === null) {
+      return;
+    }
+    this.addPosts(state, {
+      home,
+      team,
+      planId,
+      idPrefix: planId === home.definitionId ? home.id : `${home.id}:${planId}`,
+      table: plan.table,
+      center: { x: anchor.center.x, y: anchor.center.y },
+      ring: anchor.radius + plan.postGap,
+      homeRadius: anchor.radius,
+      leashRadius: plan.leashRadius,
+      leashTolerance: plan.leashTolerance,
+      // A `never` post is never refilled, so it has no respawn delay.
+      respawnTicks: plan.respawn.kind === 'never' ? 0 : plan.respawn.ticks,
+      firstTick: GuardRoster.firstTick(state, plan.activation),
+      canLevel: plan.canLevel,
+    });
   }
 
   /**
@@ -144,6 +169,7 @@ export class GuardRoster {
       home,
       team,
       table,
+      center: transform.position,
       ring: plan.postGap,
       homeRadius: 0,
       leashRadius: transform.radius,
@@ -158,8 +184,8 @@ export class GuardRoster {
 
   /** Lays out one post per row entry of `posts.table` on a ring around `posts.home`. */
   private addPosts(state: GameState, posts: PostLayout): void {
-    const { home, team, table, ring, homeRadius, leashRadius, firstTick, checkpoint } = posts;
-    const center = home.getComponent(Transform).position;
+    const { home, team, table, center, ring, homeRadius, leashRadius, firstTick, checkpoint } =
+      posts;
     const total = table.reduce((sum, row) => sum + row.count, 0);
     const edge = homeRadius + leashRadius;
     const prefix = posts.idPrefix ?? home.id;
@@ -178,6 +204,7 @@ export class GuardRoster {
           {
             id: `${prefix}:${String(post)}`,
             homeId: home.id,
+            ...(posts.planId === undefined ? {} : { planId: posts.planId }),
             team,
             mobId: row.mobId,
             row: rowIndex,
@@ -259,7 +286,7 @@ export class GuardRoster {
     // camps count against no team's unit cap (18 §7.1).
     if (
       slot.team !== 'neutral' &&
-      state.entities.countOnTeam(slot.team, Unit) >= state.config.limits.maxUnitsPerTeam
+      cappedUnitsOf(state.entities, slot.team) >= state.config.limits.maxUnitsPerTeam
     ) {
       // A post comes due at its respawn tick, so a refill the cap blocks is counted then, once,
       // not again on each tick it waits (18 §3.4).
@@ -315,12 +342,13 @@ export class GuardRoster {
     return home !== undefined && home.findComponent(Health)?.isDead !== true;
   }
 
-  /** The home's own guard plan for `slot`; none for a checkpoint defender's post. */
+  /**
+   * The guard plan of `slot` while its home is in the match; none for a checkpoint defender's post.
+   */
   private planOf(state: GameState, slot: GuardSlot): GuardPlanDefinition | undefined {
-    const home = state.entities.get(slot.homeId);
-    return home === undefined || slot.checkpoint !== undefined
+    return slot.planId === undefined || !state.entities.has(slot.homeId)
       ? undefined
-      : this.plans[home.definitionId];
+      : this.plans[slot.planId];
   }
 
   /** A guard mob's body radius, from its definition's `footprintRadius`. */

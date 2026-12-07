@@ -5,6 +5,7 @@ import { Health } from '../../components/Health';
 import { createDefaultGameConfig } from '../../config/defaultGameConfig';
 import { loadBossTelegraphTicks } from '../../content/ai/bosses/bossProfiles';
 import { GREATER_BOSS_PROFILE } from '../../content/ai/bosses/greaterBoss';
+import { MONARCH_PROFILE } from '../../content/ai/sovereigns/sovereignProfiles';
 import { loadDefaultContent } from '../../content/loadDefaultContent';
 import { loadWeapons } from '../../content/weapons/loadWeapons';
 import { createDefaultEntityRegistry } from '../../entities/defaultEntityRegistry';
@@ -41,7 +42,7 @@ const setUp = () => {
   const handler = new BossMoveHandler(loadBossTelegraphTicks(CONFIG.tickRate));
   const handle = (actorId: string, moveId: string) =>
     handler.handle({ type: 'boss-move', actorId, moveId }, { state, factory });
-  return { boss, guard, handle, telegraphs };
+  return { state, factory, boss, guard, handle, telegraphs };
 };
 
 describe('BossMoveHandler', () => {
@@ -72,6 +73,21 @@ describe('BossMoveHandler', () => {
       false,
     ]);
     expect(telegraphs).toEqual([]);
+  });
+
+  it("accepts a Sovereign's snipe, the move its profile lists (DEC-72)", () => {
+    const { state, factory, handle, telegraphs } = setUp();
+    const king = factory.create('monarch', 'monarch', { position: { x: 6, y: 0 }, team: 'dark' });
+    state.entities.add(king);
+    const { snipe } = MONARCH_PROFILE;
+
+    expect(handle(king.id, SLAM.id)).toBe('unknown-definition');
+    expect(handle(king.id, snipe.id)).toBeNull();
+    expect(king.getComponent(BossMoveCast).fields).toEqual([
+      snipe.id,
+      5 + Math.round(snipe.telegraphSeconds * CONFIG.tickRate),
+    ]);
+    expect(telegraphs).toEqual([{ bossId: king.id, move: snipe.id }]);
   });
 
   it('rejects a dead boss', () => {

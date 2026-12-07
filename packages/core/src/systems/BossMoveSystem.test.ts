@@ -10,6 +10,7 @@ import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { NullLogger } from '../diagnostics/NullLogger';
 import { BOSS_MOVES } from '../content/ai/bosses/bossProfiles';
 import { GREATER_BOSS_PROFILE } from '../content/ai/bosses/greaterBoss';
+import { MONARCH_PROFILE } from '../content/ai/sovereigns/sovereignProfiles';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { loadWeapons } from '../content/weapons/loadWeapons';
 import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
@@ -24,6 +25,7 @@ import { BossMoveSystem } from './BossMoveSystem';
 import { createDefaultBossMoveEffects } from './defaultBossMoveEffects';
 
 const [SLAM, SWEEP, WIDE_SWEEP, BEAM, CHARGE, ROAR] = GREATER_BOSS_PROFILE.moves;
+const SNIPE = MONARCH_PROFILE.snipe;
 const BOSS_AT = { x: 50, y: 20 };
 
 /** A boss at `BOSS_AT` with a space index; `add` places units, `land` runs the system. */
@@ -280,6 +282,22 @@ describe('BossMoveSystem', () => {
 
     land();
     expect([inside, outside].map(damageOf)).toEqual([BEAM.damage, 0]);
+  });
+
+  it("turns a caster to its attack target first: a Sovereign's snipe beams at the sniper (DEC-72)", () => {
+    const { state, add, land, executed } = setUp();
+    const king = add('monarch', 'monarch', 'light', -10);
+    king.getComponent(Transform).face({ x: 0, y: 1 });
+    const sniper = add('warrior', 'warrior', 'dark', 10);
+    const aside = add('warrior', 'warrior', 'dark', 0);
+    aside.getComponent(Transform).moveTo({ x: BOSS_AT.x - 10, y: BOSS_AT.y + 5 });
+    state.entities.setAttackTarget(king.id, sniper.id);
+    state.entities.beginBossMove(king.id, SNIPE.id, 0);
+
+    land();
+    expect(king.getComponent(Transform).facing).toEqual({ x: 1, y: 0 });
+    expect([sniper, aside].map(damageOf)).toEqual([SNIPE.damage, 0]);
+    expect(executed).toEqual([{ bossId: king.id, move: SNIPE.id }]);
   });
 
   it('neither hits nor pushes a unit that died earlier in the tick', () => {

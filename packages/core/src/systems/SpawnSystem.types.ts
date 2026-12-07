@@ -26,8 +26,8 @@ export type SpawnPlan = {
   /** The formation every horde marches in. */
   readonly formationId: string;
   /**
-   * Each home's guard plan by structure or zone definition id (18 §7), in ticks
-   * (`loadGuardPlans`).
+   * Each guard plan, by its home's structure or zone definition id or by a plan id that names its
+   * `home` (18 §7, DEC-454), in ticks (`loadGuardPlans`).
    */
   readonly guards: Readonly<Record<string, GuardPlanDefinition>>;
   /** Each capture-point checkpoint's defenders, keyed by checkpoint (07 §7, 18 §7.1). */

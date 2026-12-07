@@ -8,8 +8,8 @@ import type { AuthoredGuardPlan, GuardPlanDefinition } from './structures.types'
  * (architecture 03 §8, as `loadStatusEffects` does for statuses), rounded with no one-tick floor.
  *
  * @param tickRate - Ticks per second (`GameConfig.tickRate`).
- * @param authored - Each home's guard plan, by structure or zone definition id; the shipped set by
- *   default.
+ * @param authored - Each guard plan, by its home's structure or zone definition id or by a plan id
+ *   that names its `home` (DEC-454); the shipped set by default.
  * @throws ContentValidationError when an activation delay or a respawn time is negative or not
  *   finite. Every authored plan is checked, also one of a home that a map does not build
  *   (DEC-241).

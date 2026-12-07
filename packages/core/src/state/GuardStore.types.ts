@@ -15,6 +15,11 @@ export type GuardSlot = {
    */
   readonly team: Team;
   readonly mobId: string;
+  /**
+   * The guard plan this post belongs to, by its key in the plans (`GUARD_PLANS`); absent for a
+   * checkpoint defender's post, which has no plan of its home.
+   */
+  readonly planId?: string;
   /** The guard plan row this post belongs to, and its place in that row. */
   readonly row: number;
   readonly indexInRow: number;

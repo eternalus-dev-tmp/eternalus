@@ -416,9 +416,11 @@ describe('createBrowserMatch', () => {
         : [],
     );
 
-    // Core spawns the lane bots first, then the Rovers at their Stronghold in roster order: the
-    // human slot first, then the bot Rover.
+    // Core spawns each team's King first (DEC-435), then the lane bots, then the Rovers at their
+    // Stronghold in roster order: the human slot first, then the bot Rover.
     expect(spawned).toEqual([
+      ['monarch', 'light'],
+      ['monarch', 'dark'],
       ['warrior', 'light'],
       ['sentinel', 'dark'],
       ['magus', 'light'],

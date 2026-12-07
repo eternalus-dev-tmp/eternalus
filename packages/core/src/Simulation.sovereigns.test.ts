@@ -1,0 +1,159 @@
+import { expect, it } from 'vitest';
+
+import { createDefaultGameConfig } from './config/defaultGameConfig';
+import { damageStepsWithoutLaneProgress } from './combat/__fixtures__/damageSteps';
+import { DamagePipeline } from './combat/DamagePipeline';
+import { Health } from './components/Health';
+import { MemoryLogger } from './diagnostics/MemoryLogger';
+import { NullLogger } from './diagnostics/NullLogger';
+import { isUnitFamily } from './entities/unitFamilies';
+import { runReplay } from './diagnostics/replay';
+import { MapGenerator } from './map/MapGenerator';
+import { MapObjectBuilder } from './map/MapObjectBuilder';
+import { MapPresentationBuilder } from './map/MapPresentationBuilder';
+import { MatchPathfinderFactory } from './map/MatchPathfinderFactory';
+import { Simulation } from './Simulation';
+import type { GameEventMap } from './state/GameEvents.types';
+import type { GameState } from './state/GameState';
+
+const seed = 7;
+const config = createDefaultGameConfig();
+const map = new MapGenerator().generate(config, seed);
+const mapObjects = new MapObjectBuilder().build(map, new MapPresentationBuilder().build(map));
+const build = () => new Simulation({ config, seed, map, mapObjects, logger: new NullLogger() });
+/** The simulation's state, for direct damage (tests only). */
+const stateOf = (simulation: Simulation): GameState =>
+  (simulation as unknown as { readonly state: GameState }).state;
+/** Deals entity `id` its whole health as environment damage. */
+const demolish = (state: GameState, id: string): void => {
+  const health = state.entities.get(id)?.getComponent(Health);
+  if (health === undefined) throw new Error('Missing test target');
+  new DamagePipeline(damageStepsWithoutLaneProgress()).apply(state, id, health.total, {
+    attackerId: null,
+    kind: 'environment',
+    definitionId: 'sovereign-test',
+  });
+};
+
+it('builds no sovereign in a Duel', () => {
+  const simulation = new Simulation({
+    config,
+    seed,
+    map,
+    mapObjects,
+    logger: new NullLogger(),
+    duel: { killTarget: 2 },
+  });
+  simulation.step();
+  expect(simulation.snapshot().entities.some(({ kind }) => kind === 'monarch')).toBe(false);
+});
+
+it('ends the match when a spawned Monarch falls after its BuffTowers', () => {
+  const simulation = build();
+  const results: GameEventMap['match-ended'][] = [];
+  simulation.on('match-ended', (event) => {
+    results.push(event);
+  });
+  simulation.step();
+  simulation.step();
+  const state = stateOf(simulation);
+  const enemies = simulation.snapshot().entities.filter(({ team }) => team === 'dark');
+  const monarch = enemies.find(({ kind }) => kind === 'monarch');
+  if (monarch === undefined) throw new Error('Missing enemy Monarch');
+  demolish(state, monarch.id);
+  expect(state.entities.isAlive(monarch.id)).toBe(true);
+  for (const { id, kind } of enemies) {
+    if (kind === 'buff-tower') demolish(state, id);
+  }
+  demolish(state, monarch.id);
+  simulation.step();
+  expect(results.map(({ result: { winner, condition } }) => ({ winner, condition }))).toEqual([
+    { winner: 'light', condition: 'objective-lost' },
+  ]);
+});
+
+it('ends the match on the tick the King dies, applies no later command and logs one rejection (FR-002, HC-S9, HC-S10)', () => {
+  const logger = new MemoryLogger();
+  const simulation = new Simulation({ config, seed, map, mapObjects, logger });
+  simulation.step();
+  simulation.step();
+  const state = stateOf(simulation);
+  const enemies = simulation.snapshot().entities.filter(({ team }) => team === 'dark');
+  const monarch = enemies.find(({ kind }) => kind === 'monarch');
+  const citadel = map.features.find(({ team, kind }) => team === 'light' && kind === 'stronghold');
+  if (monarch === undefined || citadel === undefined) throw new Error('Missing test King');
+  const deaths: number[] = [];
+  const ends: { readonly tick: number; readonly result: GameEventMap['match-ended']['result'] }[] =
+    [];
+  const rejected: string[] = [];
+  simulation.on('entity-died', ({ entityId }) => {
+    if (entityId === monarch.id) deaths.push(state.tick);
+  });
+  simulation.on('match-ended', ({ result }) => {
+    ends.push({ tick: state.tick, result });
+  });
+  simulation.on('command-rejected', ({ command, reason }) => {
+    if (command.type === 'dev-spawn') rejected.push(reason);
+  });
+  for (const { id, kind } of enemies) {
+    if (kind === 'buff-tower') demolish(state, id);
+  }
+  demolish(state, monarch.id);
+  simulation.step();
+  for (let step = 0; step < 3; step += 1) {
+    simulation.enqueueCommand({
+      type: 'dev-spawn',
+      kind: 'warrior',
+      definitionId: 'warrior',
+      team: 'light',
+      at: citadel.position,
+      count: 1,
+    });
+    simulation.step();
+  }
+
+  expect(deaths).toHaveLength(1);
+  expect(ends.map(({ tick, result: { winner } }) => ({ tick, winner }))).toEqual([
+    { tick: deaths[0], winner: 'light' },
+  ]);
+  expect(rejected).toEqual(['match-ended', 'match-ended', 'match-ended']);
+  expect(simulation.snapshot().entities.some(({ kind }) => kind === 'warrior')).toBe(false);
+  // Bots are rejected through the run-on too (DEC-92); only the first rejection is logged.
+  expect(logger.records.filter(({ body }) => body.endsWith(': match-ended'))).toHaveLength(1);
+});
+
+it('builds both Kings in their Citadels before any other unit (DEC-435)', () => {
+  const simulation = build();
+  const kings = () => simulation.snapshot().entities.filter(({ kind }) => kind === 'monarch');
+  // When the match is built, before the first tick.
+  expect(kings().map(({ team }) => team)).toEqual(['light', 'dark']);
+  const { grid } = new MatchPathfinderFactory().create(map, config, mapObjects);
+  for (const { team, transform } of kings()) {
+    const citadel = map.features.find(
+      (feature) => feature.team === team && feature.kind === 'stronghold',
+    );
+    if (citadel === undefined || transform === null) throw new Error('Missing test Citadel');
+    expect(transform.y).toBe(citadel.position.y);
+    expect((transform.x - citadel.position.x) * (team === 'light' ? -1 : 1)).toBeGreaterThan(0);
+    expect(grid.isWalkableAt(transform.x, transform.y)).toBe(true);
+  }
+  simulation.step();
+  const { state } = simulation as unknown as { readonly state: GameState };
+  const units: string[] = [];
+  state.entities.forEach(({ family }) => {
+    if (isUnitFamily(family)) units.push(family);
+  });
+  expect(units.length).toBeGreaterThan(2);
+  expect(units.slice(0, 2)).toEqual(['sovereign', 'sovereign']);
+  const replay = simulation.exportReplay();
+  const hash = simulation.hash();
+  expect(
+    runReplay(
+      {
+        ...replay,
+        checkpoints: [...replay.checkpoints, { tick: simulation.tick, hash }],
+      },
+      build,
+    ),
+  ).toEqual({ firstDivergence: null, finalHash: hash });
+});

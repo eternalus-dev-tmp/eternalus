@@ -10,6 +10,7 @@ export const AI_CADENCE = {
     guard: 10, // TUNE: mostly idle
     turret: 2, // TUNE: predictive aim wants fresh velocity
     boss: 3, // TUNE:
+    sovereign: 3, // TUNE: provisional, DEC-432: as the boss; one per team
   },
   // TUNE: 11 §6's Recommendation. At the 300-unit cap (DEC-137) about 650 brains (2 x 300 units
   // plus camp mobs) are in play, so some wait: the queue is first in, first out, so a brain waits
