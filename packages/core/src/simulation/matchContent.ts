@@ -60,7 +60,7 @@ const loadUnitContent = (
 
 /**
  * Every definition one `EntityFactory` builds from (architecture 04 §6): map objects first, then
- * zones, then `units`, then `structures`, so commands and spawning share one id counter.
+ * zones, then `units`, then `structures`.
  */
 const matchDefinitions = (
   units: DefinitionSource,

@@ -105,12 +105,15 @@ describe('RosterSpawner', () => {
     expect(state.entities.size).toBe(0);
   });
 
-  it('refuses a bot whose definition is not a Legend', () => {
+  it.each([
+    ['an unknown id', 'no-such-legend', 'unknown-definition'],
+    ['a definition that is not a Legend', 'training-dummy', 'not-a-legend'],
+  ])('refuses a bot slot with %s', (_case, definitionId, reason) => {
     const { spawner } = setUp();
 
     expect(() => {
-      spawner.spawn([bot('light', 'no-such-legend')]);
-    }).toThrow('cannot spawn "no-such-legend"');
+      spawner.spawn([bot('light', definitionId)]);
+    }).toThrow(`cannot spawn "${definitionId}": ${reason}.`);
   });
 
   it('logs a human slot it cannot spawn and spawns the rest', () => {
