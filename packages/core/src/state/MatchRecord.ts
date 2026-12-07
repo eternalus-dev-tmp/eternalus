@@ -165,8 +165,9 @@ export class MatchRecord implements MatchState {
   }
 
   /**
-   * Records the Legend of `team`'s human (default `playerTeam`). Called by `Simulation` only, once
-   * per team, when that human slot's Legend spawns; a second call for a team throws.
+   * Records the Legend of `team`'s human (default `playerTeam`). Called by `Simulation`'s
+   * `RosterSpawner` only, once per team, when that human slot's Legend spawns; a second call for a
+   * team throws.
    */
   public seatHuman(legendId: EntityId, team: PlayableTeam = this.playerTeam): void {
     if (this.seats.has(team)) {

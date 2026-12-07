@@ -113,6 +113,22 @@ review comments under "Feedback". Answered decisions are recorded in
 Each item below lists only what your 2026-10-09 answer left open, with your answer kept under it.
 Reply inline (`Decision: …`).
 
+- [ ] **Better than design: two follow-ups of the `simulation/` split (refactor/simulation-split
+      pre-PR critic, 2026-11-25; BTD1, the folder itself, is DEC-385).** (BTD2) A generic
+      `ReplayRecorderOf<Setup>` in `diagnostics/`, next to `ReplayOf` and `REPLAY_CHECKPOINT_EVERY`,
+      taking a ready `ReplaySetup`, would drop its dependency on `SimulationOptions` and serve any
+      replay target. (BTD3) A file-length guardrail: ESLint `max-lines` (about 300) and
+      `max-lines-per-function` (about 60) for `packages/core/src`, which NFR-003's verification
+      already names; a guardrail change, so it needs an ADR. Decision: …
+  - 2026-12-07 (PR #176 independent review, COORD-12): two more follow-ups for after the merge.
+    (R1) Move the last inline build steps out of the `Simulation` facade: the command-handler
+    wiring in the constructor goes to a `simulation/` function, and `matchMapObjects` goes to
+    `match/duelArena.ts`, next to `duelMapObjects`. The constructor (77 lines) then gets to about
+    70 lines, and 03 §6 "the constructor only sequences the build" is exactly true. (R2) One
+    structure-spawn function for production and the test fixture (DEC-225 (4), approved for "the
+    tidy PR"): `spawnMapStructures` calls the exported `spawnStructures` with its
+    `IdGenerator(1000)` factory.
+
 - [x] **HC-B31 — A repair to a guardrail needs only a row in the decisions log (DEC-331 critic,
       2026-11-22; better than the design, owner sign-off asked).** Owner: sholtzman.
       `docs/process/guardrails.md` §4 and `docs/process/sdlc.md` §6 ask for an ADR for every
@@ -3554,6 +3570,10 @@ Reply inline (`Decision: …`).
   - 2026-11-14 (HC-Q57 (5), DEC-250 (2)): the `SessionController` split also takes the match-mode
     strategy: `LocalMatchStart` and `DuelMatchStart` in a `Record<MatchMode, …>` registry, keyed
     by the setup's `mode`, so that `createMatch` and `canRepeatMatchSetup` hold no Duel branch.
+  - 2026-12-07 (PR #176 review, COORD-12): PR #176 (`refactor/simulation-split`) does the
+    `Simulation` half. The match build moved to `packages/core/src/simulation/` (DEC-385), with the
+    `RosterSpawner` class that the 2026-11-04 note proposed. `Simulation.ts` is 281 lines. The
+    `SessionController` half (asset loading and the match-mode strategy) stays open.
 - [ ] **HC-S8 — Scheduled with GL-3: filter the timeline rules by action kind (match-director
       critic).** `validateGameConfig` reads every timeline entry as `enter-phase`: the rules "at
       least one `enter-phase` entry" and "the first `enter-phase` entry ends the countdown" count
@@ -4287,6 +4307,10 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
   rule 7 points to 08 §9; a bucket holds the frames up to and including its edge; the overlay
   reads the median from the first bucket. The critic's three follow-ups are card HC-B44 (open,
   above) (answered 2026-11-26: DEC-368).
+
+- 2026-11-25 — **Your answer on the `simulation/` folder (DEC-385)** (`refactor/simulation-split`,
+  PR #176): "Keep the folder name". Recorded as DEC-385; closes BTD1 of "Better than design: the
+  `simulation/` folder and two follow-ups". BTD2 and BTD3 stay open.
 
 - 2026-11-23 — **Your answers on the five Cathedral gem cards (DEC-346)** (`feat/cathedral-gem-hittable`,
   PR #132): recorded as DEC-346. The gem blocks movement (an unbreakable plinth under it) and a

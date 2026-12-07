@@ -9,10 +9,11 @@ import type { GameState } from '../GameState';
 
 /**
  * Builds the map's structures the way `Simulation` does, with ids from 1001 up so the units a test
- * spawns keep `entity-1`, `entity-2`, …, then indexes them. As in `Simulation.spawnStructures`, a
- * structure whose definition `hasMapFootprint` gets as its `Footprint` the footprints of its
- * feature's map object of the same id in `mapObjects` and of the objects that are `partOf` it (a
- * lane tower's fort walls; the Stronghold's palace), blocking or not.
+ * spawns keep `entity-1`, `entity-2`, …, then indexes them. As in `spawnStructures`
+ * (`simulation/spawnMapEntities.ts`), a structure whose definition `hasMapFootprint` gets as its
+ * `Footprint` the footprints of its feature's map object of the same id in `mapObjects` and of the
+ * objects that are `partOf` it (a lane tower's fort walls; the Stronghold's palace), blocking or
+ * not.
  */
 export const spawnMapStructures = (
   state: GameState,

@@ -4,7 +4,7 @@ description: The domain model of a running match, from GameState and the Command
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-12-07
 tags: [architecture, game-model, state, commands, events, determinism, config]
 paths:
   [
@@ -12,6 +12,7 @@ paths:
     'packages/core/src/commands/**',
     'packages/core/src/config/**',
     'packages/core/src/Simulation.ts',
+    'packages/core/src/simulation/**',
   ]
 related:
   [
@@ -76,7 +77,7 @@ export class MatchRecord implements MatchState {
   public setPhase(next: MatchPhase): void; // MatchDirector only; stamps `phaseEnteredTick`, emits 'phase-changed'
   public holdIdle(isHeld: boolean): void; // the countdown phase only (DEC-88)
   public endMatch(result: MatchResult): void; // MatchDirector only, once; a second call throws
-  public seatHuman(legendId: EntityId): void; // Simulation only, once, when the human slot's Legend spawns
+  public seatHuman(legendId: EntityId): void; // Simulation's `RosterSpawner` only, once, when the human slot's Legend spawns
   public reseatHuman(legendId: EntityId | null): void; // DevSetControllerHandler only (sim mode, DEC-294); emits 'human-reseated'
   public advanceTimeline(): void; // MatchDirector only, once per fired timeline entry
   // the scoring data's only writer (DEC-211): written by Scoring only, in its fold (12 §5)
@@ -342,7 +343,11 @@ export class Simulation {
 
 The facade is what the client, tests and replays drive; its constructor is the composition root of
 core (registries, `SystemPipeline`, `MatchDirector`, `InvariantRunner`). It takes every dependency
-through `SimulationOptions`: no globals, no module-level singletons.
+through `SimulationOptions`: no globals, no module-level singletons. The constructor only
+sequences the build; each part lives in `packages/core/src/simulation/` (the match world, the
+map's structures and zones, the match content and its one `EntityFactory`, the default pipeline
+with its director, the `RosterSpawner` and the `ReplayRecorder`), so the facade stays small as
+features are added ([refactor review](../reviews/2026-11-25-simulation-refactor.md)).
 
 ## 7. The fixed-timestep contract
 
