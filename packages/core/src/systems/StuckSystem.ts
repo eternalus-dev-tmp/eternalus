@@ -6,7 +6,7 @@ import { Transform } from '../components/Transform';
 import type { StuckDetectionRule } from '../content/ai/ai.types';
 import type { Entity } from '../entities/Entity';
 import type { GameState } from '../state/GameState';
-import { pastHomeEdge } from '../state/guardLeashArea';
+import { isInLeash } from '../state/guardLeashArea';
 import { distance } from '../utils/geometry';
 import type { Vec2 } from '../utils/geometry.types';
 import type { MutableVec2 } from '../utils/vec2.types';
@@ -21,7 +21,7 @@ import type { System, SystemContext } from './System.types';
  * waypoint toward that point over the nav grid (`state.paths`), and asks again each time it comes
  * within `waypointRadius` of it, is stuck on the way, or the map changed since that plan (a wall
  * opened or closed: `PathQuery.version`, owner, DEC-392, as the bot path cache, DEC-379). A clear
- * straight line, no way, or (for a guard or camp mob) a waypoint outside its leash circle gives it
+ * straight line, no way, or (for a guard or camp mob) a waypoint outside its leash gives it
  * no waypoint, so it chases straight as before. A tower's court is court ground, which A\* walks
  * (`WorldMap.isRoutable`), so a way to a unit inside one goes in by a doorway (DEC-217 (15)); a
  * lane's field runs through it by the west and east doorways (DEC-315, amending owner 2026-11-05,
@@ -94,9 +94,9 @@ export class StuckSystem implements System {
     const { paths } = state;
     const isFound = paths?.waypoint(from, this.aim, this.step) === true;
     const post = state.guards.slotOf(entity.id);
-    const isInLeash = post === undefined || pastHomeEdge(post, this.step) <= post.leashRadius;
+    const isInPostLeash = post === undefined || isInLeash(post.leash, this.step);
     const isAim = this.step.x === this.aim.x && this.step.y === this.aim.y;
-    if (isFound && isInLeash && !isAim) {
+    if (isFound && isInPostLeash && !isAim) {
       watch.headFor(this.step.x, this.step.y, distance(from, this.step), state.tick, paths.version);
     } else {
       watch.dropWaypoint(distance(from, this.aim), state.tick);

@@ -265,7 +265,9 @@ moves are `BossMoveDefinition[]` (`telegraphTicks`, `cooldownTicks`, `range`, `e
 `AbilityEffect` strategy) chosen by utility (distance, targets inside the area, cooldown ready)
 with a seeded weighted pick. "Never stands still" (game doc): `roam` picks a new point inside the
 zone every cadence. Zone-restricted: the brain's `zoneId` binds it to a `CapturePoint` area and
-it leashes back like a guard. Targets anyone: the filter is `team !== 'neutral'` with a bias
+it leashes back like a guard. Its zone is its guard post's leash area (`LeashArea`, the one leash
+value of [18](18-minion-system.md) §7, DEC-486): a circle round a circle home, or a box. It roams,
+chases and lands its strip moves inside that area. Targets anyone: the filter is `team !== 'neutral'` with a bias
 toward the highest recent damage dealer. `CaptureSystem`, not AI, blocks capture while a bound
 boss lives.
 
@@ -299,7 +301,9 @@ and he stands while his target is in reach. Where blocked ground (the throne fur
 the straight line to his goal, he walks to the next A\* waypoint of `state.paths` round it, as a
 bot Legend does (§4.2). He takes only a waypoint inside the box: the box is convex and holds both
 ends of the leg, so the leg stays in the room. With no such way, he stands. With no target he drops his target and walks back
-to the throne point.
+to the throne point. The runtime invariant `SovereignInRoomInvariant` (`sovereign-in-room`, 15
+§3, DEC-486) checks that the centre of a living King stays in his room's box, plus one decision's
+walk (his profile's `roomTolerance`).
 
 He snipes an enemy that attacks him from out of his reach. An enemy is a sniper when its attack
 target is the King, the King is in its reach, and it is not in his reach; this needs no landed
@@ -377,7 +381,10 @@ version is planned again at once (`ChaseWatch.isWayStale`, owner, DEC-392). The 
 controller (§4.8) is a third A\* consumer, inside the decision budget. It searches only while its
 straight line is blocked, one search per decision, and it keeps no cache: two Kings and a way of
 room size cost little, and `pathMaxSearchArea` caps each search. If profiling shows the cost, it
-takes the bot's cache.
+takes the bot's cache. The bot and the King take their waypoint through one helper,
+`ai/waypointStep.ts` (DEC-486): it searches only while the line is blocked, reuses a cache by the
+rules above when the caller gives one (the bot), and refuses a waypoint outside an area when the
+caller names one (the King: his room's box).
 Requests over the cap wait (`ChaseWatch.isPlanDue`), served in store order; the upgrade path is a
 round-robin cursor. Other heavy work (flow
 fields) belongs to `PathingSystem`, which time-slices its rebuilds
@@ -455,7 +462,8 @@ work named:
   `BossProfileDefinition` (`content/ai/bosses/greaterBoss.ts`: entrance, roam cadence, arrival,
   zone margin, moves), its memory the FSM (`entrance`, then `roam → telegraph → execute → recover
 → roam`, one state per decision), timers, roam point and a ready tick per move. Its zone is its
-  Cathedral capture zone guard post's circle (home edge plus leash, the 25 m centre zone); the boss still
+  Cathedral capture zone guard post's leash area (a circle: home edge plus leash, the 25 m centre
+  zone; `GuardSlot.leash`, DEC-486); the boss still
   spawns through the guard plan (07's Implementation status), but `PathingSystem` steers only
   `GuardController`'s guards, so the boss steers itself with `move`. Differences from §4.6, each
   closed by the work named: the six moves (balancing.md: two sweeps, slam, beam, charge, roar)

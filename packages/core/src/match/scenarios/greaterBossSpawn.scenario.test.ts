@@ -249,8 +249,8 @@ describe('the Greater Boss spawns at the gem eruption (scenario, 12 §3)', () =>
           // How far from its home a guard can touch a unit: its leash, the leeway, its body and
           // reach.
           reach:
-            slot.homeRadius +
-            slot.leashRadius +
+            slot.leash.homeRadius +
+            slot.leash.leashRadius +
             slot.leashTolerance +
             mob.footprintRadius +
             (mob.attack?.reach ?? 0),

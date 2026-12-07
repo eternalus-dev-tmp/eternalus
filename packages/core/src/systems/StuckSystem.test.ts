@@ -13,9 +13,9 @@ import { AStarPathfinder } from '../map/AStarPathfinder';
 import { LaneFlowFields } from '../map/LaneFlowFields';
 import { SpaceIndex } from '../physics/SpaceIndex';
 import { GameState } from '../state/GameState';
+import { circleLeash } from '../state/guardLeashArea';
 import { StateHasher } from '../state/StateHasher';
 import { matchWorldOf } from '../state/__fixtures__/matchWorld';
-import { pointRect } from '../utils/geometry';
 import type { Rect, Vec2 } from '../utils/geometry.types';
 import { MovementSystem } from './MovementSystem';
 import { PathingSystem } from './PathingSystem';
@@ -135,9 +135,7 @@ describe('StuckSystem', () => {
         postY: 20,
         homeX: 38,
         homeY: 20,
-        homeBox: pointRect({ x: 38, y: 20 }),
-        homeRadius: 1,
-        leashRadius,
+        leash: circleLeash({ x: 38, y: 20 }, 1, leashRadius),
         leashTolerance: 2,
         respawnTicks: 1,
         canLevel: false,
@@ -171,9 +169,7 @@ describe('StuckSystem', () => {
         postY: 20,
         homeX: 40,
         homeY: 20,
-        homeBox,
-        homeRadius: 0,
-        leashRadius: 0,
+        leash: { box: homeBox, homeRadius: 0, leashRadius: 0 },
         leashTolerance: 2,
         respawnTicks: 1,
         canLevel: false,

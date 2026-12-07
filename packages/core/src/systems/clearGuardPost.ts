@@ -1,6 +1,6 @@
 import type { GameState } from '../state/GameState';
-import { leashReachFrom, pastHomeEdge } from '../state/guardLeashArea';
-import type { GuardSlot } from '../state/GuardStore.types';
+import { isInLeash, leashReachFrom } from '../state/guardLeashArea';
+import type { LeashArea } from '../state/guardLeashArea.types';
 import { cos, sin } from '../utils/deterministicMath';
 import type { Vec2 } from '../utils/geometry.types';
 
@@ -25,7 +25,7 @@ export const clearGuardPost = (
   home: Vec2,
   turn: number,
   ring: number,
-  leash: Pick<GuardSlot, 'homeBox' | 'homeRadius' | 'leashRadius'>,
+  leash: LeashArea,
   body: number,
 ): Vec2 => {
   const at = (radius: number, angle: number): Vec2 => ({
@@ -35,8 +35,7 @@ export const clearGuardPost = (
   const edge = leashReachFrom(leash, home);
   const grid = state.world?.grid;
   const isOutsideObjects = (point: Vec2): boolean =>
-    pastHomeEdge(leash, point) <= leash.leashRadius &&
-    (state.worldObjects?.blockingAt(point, body) ?? null) === null;
+    isInLeash(leash, point) && (state.worldObjects?.blockingAt(point, body) ?? null) === null;
   const isClear = (point: Vec2): boolean =>
     (grid?.isWalkableAt(point.x, point.y) ?? true) && isOutsideObjects(point);
   const step = body > 0 ? body : (grid?.cellSize ?? edge);

@@ -20,8 +20,8 @@ import { matchWorldOf } from '../state/__fixtures__/matchWorld';
 import { TWO_LANE_MAP } from '../state/__fixtures__/twoLaneMap';
 import { cos, sin } from '../utils/deterministicMath';
 import { GameState } from '../state/GameState';
+import { circleLeash } from '../state/guardLeashArea';
 import type { Team } from '../teams/teams.types';
-import { pointRect } from '../utils/geometry';
 import { BossMoveSystem } from './BossMoveSystem';
 import { createDefaultBossMoveEffects } from './defaultBossMoveEffects';
 
@@ -81,9 +81,7 @@ const postInZoneOfRadius4 = (state: GameState, bossId: string): void => {
     postY: BOSS_AT.y,
     homeX: BOSS_AT.x,
     homeY: BOSS_AT.y,
-    homeBox: pointRect({ x: BOSS_AT.x, y: BOSS_AT.y }),
-    homeRadius: 1,
-    leashRadius: 3,
+    leash: circleLeash({ x: BOSS_AT.x, y: BOSS_AT.y }, 1, 3),
     leashTolerance: 3,
     respawnTicks: 0,
     canLevel: false,

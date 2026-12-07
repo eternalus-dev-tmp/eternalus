@@ -1,6 +1,6 @@
 import { Transform } from '../../components/Transform';
 import type { GameState } from '../../state/GameState';
-import { pastHomeEdge } from '../../state/guardLeashArea';
+import { isInLeash, leashLimit, pastHomeEdge } from '../../state/guardLeashArea';
 import type { Invariant, Violation } from '../Invariant.types';
 
 /**
@@ -27,20 +27,23 @@ export class GuardWithinLeashInvariant implements Invariant {
         guardId === null
           ? undefined
           : state.entities.get(guardId)?.findComponent(Transform)?.position;
-      if (guardId === null || position === undefined || !state.entities.isAlive(guardId)) {
+      if (
+        guardId === null ||
+        position === undefined ||
+        !state.entities.isAlive(guardId) ||
+        isInLeash(post.leash, position, post.leashTolerance)
+      ) {
         return;
       }
-      const beyond = pastHomeEdge(post, position);
-      const allowed = post.leashRadius + post.leashTolerance;
-      if (beyond > allowed) {
-        violations.push({
-          invariantId: this.id,
-          severity: this.severity,
-          message: `Guard "${guardId}" is ${beyond.toFixed(2)} past the edge of "${post.homeId}"; its leash allows ${String(allowed)}.`,
-          entityId: guardId,
-          details: { homeId: post.homeId, beyond, allowed },
-        });
-      }
+      const beyond = pastHomeEdge(post.leash, position);
+      const allowed = leashLimit(post.leash, post.leashTolerance);
+      violations.push({
+        invariantId: this.id,
+        severity: this.severity,
+        message: `Guard "${guardId}" is ${beyond.toFixed(2)} past the edge of "${post.homeId}"; its leash allows ${String(allowed)}.`,
+        entityId: guardId,
+        details: { homeId: post.homeId, beyond, allowed },
+      });
     });
     return violations;
   }

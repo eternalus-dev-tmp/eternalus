@@ -136,8 +136,8 @@ describe('SpawnSystem', () => {
       const floor = point.getComponent(ZoneArea);
       for (const slot of posts()) {
         const post = { x: slot.postX, y: slot.postY };
-        expect(slot.homeRadius).toBe(0);
-        expect(slot.leashRadius).toBe(zoneReach);
+        expect(slot.leash.homeRadius).toBe(0);
+        expect(slot.leash.leashRadius).toBe(zoneReach);
         expect(distance(post, CENTER)).toBeLessThanOrEqual(zoneReach);
         expect(floor.contains(post)).toBe(true);
       }

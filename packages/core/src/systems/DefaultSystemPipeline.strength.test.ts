@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { LaneProgressOf } from '../combat/MinionStrengthStep.types';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from '../config/matchPhases';
+import { SOVEREIGN_PROFILES } from '../content/ai/sovereigns/sovereignProfiles';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { RUINED_FORT_WALL_DEFINITION } from '../content/maps/mapObjectDefinitions';
 import { loadScoring } from '../content/match/loadScoring';
@@ -57,6 +58,7 @@ describe('DefaultSystemPipeline.laneProgressOf, the minion strength wiring (05 Â
         debug: TEST_DEBUG_CONFIG,
         logger: new MemoryLogger(),
         curves,
+        sovereigns: SOVEREIGN_PROFILES,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),

@@ -9,6 +9,7 @@ import { Movement } from '../components/Movement';
 import { Transform } from '../components/Transform';
 import { Progression } from '../components/Progression';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
+import { SOVEREIGN_PROFILES } from '../content/ai/sovereigns/sovereignProfiles';
 import { loadScoring } from '../content/match/loadScoring';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from '../config/matchPhases';
 import { loadDefaultContent } from '../content/loadDefaultContent';
@@ -62,6 +63,7 @@ describe('DefaultSystemPipeline', () => {
         debug: TEST_DEBUG_CONFIG,
         logger,
         curves: PROGRESSION.curves,
+        sovereigns: SOVEREIGN_PROFILES,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
@@ -116,6 +118,7 @@ describe('DefaultSystemPipeline', () => {
         debug: TEST_DEBUG_CONFIG,
         logger,
         curves: PROGRESSION.curves,
+        sovereigns: SOVEREIGN_PROFILES,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
@@ -175,6 +178,7 @@ describe('DefaultSystemPipeline', () => {
         debug: TEST_DEBUG_CONFIG,
         logger,
         curves: PROGRESSION.curves,
+        sovereigns: SOVEREIGN_PROFILES,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
@@ -213,6 +217,7 @@ describe('DefaultSystemPipeline', () => {
         debug: TEST_DEBUG_CONFIG,
         logger,
         curves: PROGRESSION.curves,
+        sovereigns: SOVEREIGN_PROFILES,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
@@ -251,6 +256,7 @@ describe('DefaultSystemPipeline', () => {
         debug: TEST_DEBUG_CONFIG,
         logger,
         curves: PROGRESSION.curves,
+        sovereigns: SOVEREIGN_PROFILES,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
@@ -290,6 +296,7 @@ describe('DefaultSystemPipeline', () => {
         debug: TEST_DEBUG_CONFIG,
         logger,
         curves: PROGRESSION.curves,
+        sovereigns: SOVEREIGN_PROFILES,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
@@ -360,6 +367,7 @@ describe('DefaultSystemPipeline', () => {
         debug: TEST_DEBUG_CONFIG,
         logger,
         curves: PROGRESSION.curves,
+        sovereigns: SOVEREIGN_PROFILES,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
@@ -390,6 +398,7 @@ describe('DefaultSystemPipeline', () => {
         debug: TEST_DEBUG_CONFIG,
         logger,
         curves: PROGRESSION.curves,
+        sovereigns: SOVEREIGN_PROFILES,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
@@ -497,6 +506,7 @@ describe('DefaultSystemPipeline', () => {
           debug: TEST_DEBUG_CONFIG,
           logger: new MemoryLogger(),
           curves: PROGRESSION.curves,
+          sovereigns: SOVEREIGN_PROFILES,
           phaseOrder: MATCH_PHASES,
           terminalPhases: TERMINAL_MATCH_PHASES,
         }),
@@ -563,6 +573,7 @@ describe('DefaultSystemPipeline', () => {
           debug: TEST_DEBUG_CONFIG,
           logger,
           curves: PROGRESSION.curves,
+          sovereigns: SOVEREIGN_PROFILES,
           phaseOrder: MATCH_PHASES,
           terminalPhases: TERMINAL_MATCH_PHASES,
         }),

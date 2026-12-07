@@ -9,6 +9,7 @@ import { DamagePipeline } from '../combat/DamagePipeline';
 import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
+import { SOVEREIGN_PROFILES } from '../content/ai/sovereigns/sovereignProfiles';
 import { loadScoring } from '../content/match/loadScoring';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from '../config/matchPhases';
 import { RUINED_FORT_WALL_DEFINITION } from '../content/maps/mapObjectDefinitions';
@@ -87,6 +88,7 @@ const tickPipeline = (state: GameState): System => {
       debug: RELEASE_DEBUG_CONFIG,
       logger: new NullLogger(),
       curves: loadLevelCurves(),
+      sovereigns: SOVEREIGN_PROFILES,
       phaseOrder: MATCH_PHASES,
       terminalPhases: TERMINAL_MATCH_PHASES,
     }),

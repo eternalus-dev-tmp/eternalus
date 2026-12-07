@@ -14,9 +14,9 @@ import type { EntityId } from '../state/EntityStore.types';
 import type { GameState } from '../state/GameState';
 import type { GuardSlot } from '../state/GuardStore.types';
 import type { Team } from '../teams/teams.types';
+import { circleLeash } from '../state/guardLeashArea';
 import { guardOutward } from '../state/guardOutward';
 import { compareById } from '../utils/compareById';
-import { growRect, pointRect } from '../utils/geometry';
 import { CheckpointGuardRespawn } from './CheckpointGuardRespawn';
 import { countDefenders } from './checkpointDefenders';
 import { cos, sin } from '../utils/deterministicMath';
@@ -133,9 +133,7 @@ export class GuardRoster {
       table: plan.table,
       center: { x: anchor.center.x, y: anchor.center.y },
       ring: anchor.radius + plan.postGap,
-      homeBox: anchor.box,
-      homeRadius: anchor.radius,
-      leashRadius: plan.leashRadius,
+      leash: { box: anchor.box, homeRadius: anchor.radius, leashRadius: plan.leashRadius },
       leashTolerance: plan.leashTolerance,
       // A `never` post is never refilled, so it has no respawn delay.
       respawnTicks: plan.respawn.kind === 'never' ? 0 : plan.respawn.ticks,
@@ -175,9 +173,7 @@ export class GuardRoster {
       table,
       center: transform.position,
       ring: plan.postGap,
-      homeBox: pointRect(transform.position),
-      homeRadius: 0,
-      leashRadius: transform.radius,
+      leash: circleLeash(transform.position, 0, transform.radius),
       leashTolerance: plan.leashTolerance,
       respawnTicks: 0,
       firstTick: state.tick,
@@ -191,8 +187,7 @@ export class GuardRoster {
   private addPosts(state: GameState, posts: PostLayout): void {
     const { home, team, table, center, ring, firstTick, checkpoint } = posts;
     const total = table.reduce((sum, row) => sum + row.count, 0);
-    const leash = growRect(posts.homeBox, posts.homeRadius + posts.leashRadius);
-    const turns = ringTurns(center, ring, leash, total);
+    const turns = ringTurns(center, ring, posts.leash, total);
     const prefix = posts.idPrefix ?? home.id;
     let post = 0;
     table.forEach((row, rowIndex) => {
@@ -204,7 +199,7 @@ export class GuardRoster {
         const at =
           firstTick === null
             ? { x: center.x + ring * cos(turn), y: center.y + ring * sin(turn) }
-            : clearGuardPost(state, center, turn, ring, posts, body);
+            : clearGuardPost(state, center, turn, ring, posts.leash, body);
         state.guards.add(
           {
             id: `${prefix}:${String(post)}`,
@@ -218,9 +213,7 @@ export class GuardRoster {
             postY: at.y,
             homeX: center.x,
             homeY: center.y,
-            homeBox: posts.homeBox,
-            homeRadius: posts.homeRadius,
-            leashRadius: posts.leashRadius,
+            leash: posts.leash,
             leashTolerance: posts.leashTolerance,
             respawnTicks: posts.respawnTicks,
             canLevel: posts.canLevel,

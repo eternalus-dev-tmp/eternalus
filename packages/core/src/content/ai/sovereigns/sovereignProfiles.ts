@@ -12,6 +12,9 @@ export const MONARCH_PROFILE = {
   // TUNE: provisional, DEC-432. One decision's walk plus the wait at the unit cap: (3 + 6) ticks ×
   // 2.8 m/s / 30 ≈ 0.84 m (as the guards' leash tolerance, DEC-181).
   roomMargin: 1,
+  // TUNE: provisional, DEC-486: the same walk, (3 + 6) ticks × 2.8 m/s / 30 ≈ 0.84 m, rounded up
+  // (sovereignProfiles.test.ts checks the sum).
+  roomTolerance: 1,
   arrivalRadius: 0.5, // TUNE: provisional, DEC-432
   // TUNE: provisional, DEC-432, kept by DEC-455: "keep hitting it" read as 3 s
   snipePatienceSeconds: 3,

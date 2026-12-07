@@ -2,6 +2,7 @@ import type { BossProfileDefinition } from '../content/ai/ai.types';
 import type { AiMemory } from '../state/AiState.types';
 import type { EntityId } from '../state/EntityStore.types';
 import type { GameState } from '../state/GameState';
+import type { LeashArea } from '../state/guardLeashArea.types';
 import type { Vec2 } from '../utils/geometry.types';
 import type { SeededRandom } from '../utils/SeededRandom';
 import type { Command } from '../commands/Command.types';
@@ -13,16 +14,14 @@ import type { Perception } from './perception/Perception';
  */
 export type BossState = 'entrance' | 'roam' | 'telegraph' | 'execute' | 'recover';
 
-/** The circle a boss stays in: its post's home edge plus its leash. */
-export type BossZone = { readonly x: number; readonly y: number; readonly radius: number };
-
 /** One decision's inputs, gathered once. */
 export type BossTurn = {
   readonly state: GameState;
   readonly id: EntityId;
   readonly memory: AiMemory;
   readonly profile: BossProfileDefinition;
-  readonly zone: BossZone;
+  /** The area the boss stays in: its guard post's leash (DEC-486). */
+  readonly zone: LeashArea;
   readonly at: Vec2;
   readonly perception: Perception;
   readonly rng: SeededRandom;

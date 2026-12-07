@@ -2,11 +2,19 @@ import type { BossMoveDefinition, BossProfileDefinition } from '../content/ai/ai
 import type { AiMemory } from '../state/AiState.types';
 import type { EntityId } from '../state/EntityStore.types';
 import type { GameState } from '../state/GameState';
+import {
+  clampToLeash,
+  isInLeash,
+  leashCentre,
+  leashReachFrom,
+  randomPointInLeash,
+} from '../state/guardLeashArea';
+import type { LeashArea } from '../state/guardLeashArea.types';
 import { sqrt } from '../utils/deterministicMath';
 import type { Vec2 } from '../utils/geometry.types';
 import { SeededRandom } from '../utils/SeededRandom';
 import { TickRate } from '../utils/TickRate';
-import type { BossState, BossStep, BossTurn, BossZone } from './BossController.types';
+import type { BossState, BossStep, BossTurn } from './BossController.types';
 import type { Controller, Decision, DecisionInput } from './Controller.types';
 
 /**
@@ -17,8 +25,8 @@ import type { Controller, Decision, DecisionInput } from './Controller.types';
  * `roamSeconds`. With a target inside a move's `range` and the move off cooldown, it stops and
  * sends `boss-move`, which telegraphs on the next tick and lands `telegraphSeconds` later
  * (`BossMoveSystem`); it stands through `telegraph`, `execute` and `recover`. The zone is its guard
- * post's circle (home edge plus leash). Stateless: its FSM, timers and roam point live in the
- * brain's memory.
+ * post's leash (`LeashArea`, DEC-486): a circle round a circle home, or a box. Stateless: its FSM,
+ * timers and roam point live in the brain's memory.
  *
  * Interim (11 §4.6): moves rotate in profile order, one after another, so every move comes up (at
  * Aryan's request; INBOX: the rotation item); the next move waits, and the boss chases, until a
@@ -140,14 +148,16 @@ export class BossController implements Controller {
       };
     }
     let next: AiMemory = { ...memory, fsm: 'roam' satisfies BossState };
-    let to = target === null ? null : BossController.clampToZone(target, turn);
+    let to = target === null ? null : clampToLeash(turn.zone, target, profile.zoneMargin);
     if (to === null) {
       const point = { x: Number(memory.roamX), y: Number(memory.roamY) };
       const isDue =
         memory.roamX === undefined ||
         state.tick >= Number(memory.roamUntil) ||
         BossController.gap(point, at) <= profile.roamArrivalRadius;
-      to = isDue ? BossController.roamPoint(turn) : point;
+      to = isDue
+        ? randomPointInLeash(turn.zone, profile.zoneMargin, () => turn.rng.nextFloat())
+        : point;
       if (isDue) {
         const roamUntil = state.tick + ticks(profile.roamSeconds);
         next = { ...next, roamX: to.x, roamY: to.y, roamUntil };
@@ -170,7 +180,11 @@ export class BossController implements Controller {
     return distance <= move.range && (typeof ready !== 'number' || landTick >= ready);
   }
 
-  /** The non-neutral living unit inside the zone nearest the boss; ties go to the lower id. */
+  /**
+   * The non-neutral living unit inside the zone nearest the boss; ties go to the lower id. It asks
+   * for the units in the circle that holds the zone (for a circle home, the zone itself), then
+   * keeps those in the zone.
+   */
   private static nearestTarget({ state, zone, at, perception }: BossTurn): Vec2 | null {
     const { space } = state;
     if (space === null) {
@@ -178,13 +192,15 @@ export class BossController implements Controller {
     }
     let best: Vec2 | null = null;
     let bestGap = Number.POSITIVE_INFINITY;
-    for (const id of perception.unitsWithin(zone, zone.radius, {
+    const centre = leashCentre(zone);
+    for (const id of perception.unitsWithin(centre, leashReachFrom(zone, centre), {
       hostileTo: 'neutral',
       aliveOnly: true,
     })) {
       const index = space.indexOf(id);
       if (index === undefined) continue;
       const point = { x: space.positions[2 * index] ?? 0, y: space.positions[2 * index + 1] ?? 0 };
+      if (!isInLeash(zone, point)) continue;
       if (BossController.gap(point, at) < bestGap) {
         best = point;
         bestGap = BossController.gap(point, at);
@@ -193,36 +209,9 @@ export class BossController implements Controller {
     return best;
   }
 
-  /** A seeded random point inside the zone, `zoneMargin` from its edge (rejection sampling). */
-  private static roamPoint({ zone, profile, rng }: BossTurn): Vec2 {
-    const reach = Math.max(0, zone.radius - profile.zoneMargin);
-    for (;;) {
-      const x = (2 * rng.nextFloat() - 1) * reach;
-      const y = (2 * rng.nextFloat() - 1) * reach;
-      if (x * x + y * y <= reach * reach) {
-        return { x: zone.x + x, y: zone.y + y };
-      }
-    }
-  }
-
-  /** `point`, pulled in to at most `zoneMargin` inside the zone's edge. */
-  private static clampToZone(point: Vec2, { zone, profile }: BossTurn): Vec2 {
-    const reach = Math.max(0, zone.radius - profile.zoneMargin);
-    const out = BossController.gap(point, zone);
-    return out <= reach
-      ? point
-      : {
-          x: zone.x + ((point.x - zone.x) * reach) / out,
-          y: zone.y + ((point.y - zone.y) * reach) / out,
-        };
-  }
-
-  /** The boss's zone: its guard post's home circle plus the leash; `null` off a post. */
-  private static zoneOf(state: GameState, id: EntityId): BossZone | null {
-    const post = state.guards.slotOf(id);
-    return post === undefined
-      ? null
-      : { x: post.homeX, y: post.homeY, radius: post.homeRadius + post.leashRadius };
+  /** The boss's zone: its guard post's leash (DEC-486); `null` off a post. */
+  private static zoneOf(state: GameState, id: EntityId): LeashArea | null {
+    return state.guards.slotOf(id)?.leash ?? null;
   }
 
   /** The distance between two points. */

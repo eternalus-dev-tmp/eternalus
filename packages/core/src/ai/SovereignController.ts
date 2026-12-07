@@ -10,6 +10,7 @@ import type { Vec2 } from '../utils/geometry.types';
 import { TickRate } from '../utils/TickRate';
 import type { Controller, Decision, DecisionInput } from './Controller.types';
 import type { SovereignStep, SovereignTurn } from './SovereignController.types';
+import { waypointStep } from './waypointStep';
 
 /**
  * Drives a Sovereign (DEC-72, architecture 11 §4). It holds its throne room, which it reads from
@@ -246,9 +247,9 @@ export class SovereignController implements Controller {
    * The way to walk: none with the target in reach; else toward the target, clamped per axis to
    * `roomMargin` inside the room's box, or, with no target, toward the throne point; none once
    * that point is within `arrivalRadius`. Where blocked ground (the throne) lies on the straight
-   * line, it heads for the next A\* waypoint of `state.paths` round it. It takes only a waypoint
-   * inside the room's box: the box is convex and holds both ends, so each leg stays in the room
-   * (DEC-72, DEC-484). It stands when there is no such way.
+   * line, it heads for the next A\* waypoint of `state.paths` round it (`waypointStep`). It takes
+   * only a waypoint inside the room's box: the box is convex and holds both ends, so each leg
+   * stays in the room (DEC-72, DEC-484). It stands when there is no such way.
    */
   private static heading(turn: SovereignTurn, targetId: EntityId | null): Vec2 {
     const { state, id, at, room, profile } = turn;
@@ -260,13 +261,11 @@ export class SovereignController implements Controller {
     if (SovereignController.gap(goal, at) <= profile.arrivalRadius) {
       return NO_HEADING;
     }
-    // ponytail: one search per decision while the line is blocked (2 Kings, a room-sized way).
-    // Upgrade: cache the waypoint in memory as `BotMovement` does if profiling shows the cost.
-    const next = { ...goal };
-    if (
-      (state.paths !== null && !state.paths.waypoint(at, goal, next)) ||
-      !isPointInRect(next, room.bounds)
-    ) {
+    // ponytail: no cache, one search per decision while the line is blocked (2 Kings, a room-sized
+    // way). Upgrade: pass his memory as `waypointStep`'s cache if profiling shows the cost.
+    const next = { x: 0, y: 0 };
+    const isInRoom = (waypoint: Vec2): boolean => isPointInRect(waypoint, room.bounds);
+    if (waypointStep(state.paths, at, goal, next, { isAccepted: isInRoom }) === 'none') {
       return NO_HEADING;
     }
     const length = SovereignController.gap(next, at);

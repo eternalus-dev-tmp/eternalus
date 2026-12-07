@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Progression } from '../components/Progression';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from '../config/matchPhases';
+import { SOVEREIGN_PROFILES } from '../content/ai/sovereigns/sovereignProfiles';
 import { WARRIOR } from '../content/legends/warrior';
 import { ContentCatalogue } from '../content/ContentCatalogue';
 import { loadDefaultContent } from '../content/loadDefaultContent';
@@ -90,6 +91,7 @@ const firstHit = (
       debug: TEST_DEBUG_CONFIG,
       logger,
       curves,
+      sovereigns: SOVEREIGN_PROFILES,
       phaseOrder: MATCH_PHASES,
       terminalPhases: TERMINAL_MATCH_PHASES,
     }),

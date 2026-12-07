@@ -1,6 +1,6 @@
 import type { GuardAggroRuleDefinition } from '../content/ai/ai.types';
 import type { GuardSlot } from '../state/GuardStore.types';
-import { leashReachFrom, pastHomeEdge } from '../state/guardLeashArea';
+import { isInLeash, leashReachFrom } from '../state/guardLeashArea';
 import type { Controller, Decision, DecisionInput } from './Controller.types';
 import { decideLeashed } from './decideLeashed';
 import { GUARD_STATES } from './GuardController.constants';
@@ -66,12 +66,12 @@ export class GuardController implements Controller {
   /** The leash and the resting place of the guard on `post`. */
   private static rulesFor(post: GuardSlot): LeashRules<'holding', GuardAggroRuleDefinition> {
     const leashReach = ({ position }: { readonly position: { x: number; y: number } }): number =>
-      leashReachFrom(post, position);
+      leashReachFrom(post.leash, position);
     return {
       idle: 'holding',
-      isOutsideLeash: (_situation, _memory, point) => pastHomeEdge(post, point) > post.leashRadius,
+      isOutsideLeash: (_situation, _memory, point) => !isInLeash(post.leash, point),
       extra: () => null,
-      // Guards of one home and team defend each other anywhere in its circle (DEC-144); a capture
+      // Guards of one home and team defend each other anywhere in its leash (DEC-144); a capture
       // point can hold defenders of more than one team.
       isMate: ({ state }, victimId) => {
         const mate = state.guards.slotOf(victimId);

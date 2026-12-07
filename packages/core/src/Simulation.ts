@@ -265,6 +265,7 @@ export class Simulation {
           debug,
           logger,
           curves,
+          sovereigns: SOVEREIGN_PROFILES,
           phaseOrder: MATCH_PHASES,
           terminalPhases: TERMINAL_MATCH_PHASES,
         }),
