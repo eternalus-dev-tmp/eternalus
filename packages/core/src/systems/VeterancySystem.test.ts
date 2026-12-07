@@ -19,6 +19,7 @@ import { TWO_LANE_MAP } from '../state/__fixtures__/twoLaneMap';
 import { GameState } from '../state/GameState';
 import { StateHasher } from '../state/StateHasher';
 import { matchWorldOf } from '../state/__fixtures__/matchWorld';
+import { pointRect } from '../utils/geometry';
 import { MinionLevelSystem } from './MinionLevelSystem';
 import { VeterancySystem } from './VeterancySystem';
 
@@ -92,6 +93,7 @@ const setUp = (config = createDefaultGameConfig()) => {
       postY: 20,
       homeX: 48,
       homeY: 18,
+      homeBox: pointRect({ x: 48, y: 18 }),
       homeRadius: 1,
       leashRadius: 6,
       leashTolerance: 1,

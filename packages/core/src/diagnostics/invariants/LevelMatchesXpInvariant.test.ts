@@ -8,6 +8,7 @@ import type { LevelCurveDefinition } from '../../content/progression/progression
 import { Entity } from '../../entities/Entity';
 import { GameState } from '../../state/GameState';
 import type { Team } from '../../teams/teams.types';
+import { pointRect } from '../../utils/geometry';
 import { LevelMatchesXpInvariant } from './LevelMatchesXpInvariant';
 
 const CURVE: LevelCurveDefinition = { id: 'test', xpToNext: [100, 150], cap: 3 };
@@ -180,6 +181,7 @@ describe('LevelMatchesXpInvariant', () => {
           postY: 0,
           homeX: 0,
           homeY: 0,
+          homeBox: pointRect({ x: 0, y: 0 }),
           homeRadius: 1,
           leashRadius: 6,
           leashTolerance: 0,
@@ -252,6 +254,7 @@ describe('LevelMatchesXpInvariant', () => {
           postY: 0,
           homeX: 0,
           homeY: 0,
+          homeBox: pointRect({ x: 0, y: 0 }),
           homeRadius: 0,
           leashRadius: 6,
           leashTolerance: 0,

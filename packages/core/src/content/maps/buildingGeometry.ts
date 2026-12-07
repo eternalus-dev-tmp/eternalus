@@ -29,7 +29,8 @@ export const BUILDING_GEOMETRY = {
     /**
      * Middle-back of the ceremonial hall, before team rotation and ring scaling. `standY` is where
      * the King stands, in front of the throne furniture on the central aisle (sketch y;
-     * `throneStandingPoint`).
+     * `throneStandingPoint`). `room` is the throne hall's art box: placed on the map as the throne
+     * point is, it is the King's throne room and his Host's leash (DEC-461, `throneRoomBounds`).
      */
     throne: { x: 0, y: 385, standY: 405, room: { x: -32, y: 360, width: 64, height: 48 } },
   },

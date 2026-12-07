@@ -309,17 +309,18 @@ export type BossProfileDefinition = {
 
 /**
  * A Sovereign's AI profile (DEC-72): every number `SovereignController` reads. Metres and seconds.
- * The throne point is where the Sovereign stands at its first decision: its spawn position.
+ * The throne room is not a profile number: the Sovereign keeps it from its spawn (`ThroneRoom`, the
+ * drawn hall's box and its spawn position as the throne point, DEC-461). It attacks every enemy and
+ * neutral unit whose centre is in the room, and an attacker of another team that it can reach
+ * (DEC-484). It never leaves the room.
  */
 export type SovereignProfileDefinition = {
   readonly id: string;
   readonly controller: 'sovereign';
   /**
-   * The throne room: a circle of this radius around the throne point. The Sovereign attacks every
-   * enemy and neutral unit whose centre is in it, and it never leaves it.
+   * Its walk goal stays this far inside each edge of the room's box, so one decision's walk never
+   * takes it out.
    */
-  readonly roomRadius: number;
-  /** Its centre stays this far inside the room's edge, so one decision's walk never takes it out. */
   readonly roomMargin: number;
   /**
    * A point this close counts as reached: the throne point it walks back to with no target, or the

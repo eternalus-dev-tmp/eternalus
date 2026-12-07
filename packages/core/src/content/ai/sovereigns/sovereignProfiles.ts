@@ -1,5 +1,4 @@
 import { MONARCH } from '../../sovereigns/monarch';
-import { GUARD_LEASH } from '../../structures/guardLeash';
 import type { SovereignProfileDefinition } from '../ai.types';
 
 /**
@@ -10,7 +9,6 @@ import type { SovereignProfileDefinition } from '../ai.types';
 export const MONARCH_PROFILE = {
   id: 'monarch',
   controller: 'sovereign',
-  roomRadius: GUARD_LEASH.throneRoom, // the throne room is the Host's leash too
   // TUNE: provisional, DEC-432. One decision's walk plus the wait at the unit cap: (3 + 6) ticks ×
   // 2.8 m/s / 30 ≈ 0.84 m (as the guards' leash tolerance, DEC-181).
   roomMargin: 1,

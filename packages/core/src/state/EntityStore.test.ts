@@ -7,6 +7,7 @@ import { Jump } from '../components/Jump';
 import { Movement } from '../components/Movement';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { TeamMembership } from '../components/TeamMembership';
+import { ThroneRoom } from '../components/ThroneRoom';
 import { Transform } from '../components/Transform';
 import type { Team } from '../teams/teams.types';
 import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
@@ -131,6 +132,19 @@ describe('EntityStore', () => {
     entity?.removeComponent(Deploying);
     expect(store.isDeploying('entity-1')).toBe(false);
     expect(store.isDeploying('entity-9')).toBe(false);
+  });
+
+  it("reads a Sovereign's throne room, and none for an entity without one (DEC-461, HC-B77 (1))", () => {
+    const store = storeWith('entity-1', 'entity-2');
+    const room = new ThroneRoom({ x: 5, y: 6 }, { x: 0, y: 0, width: 10, height: 8 });
+    store.get('entity-1')?.addComponent(room);
+
+    expect(store.throneRoomOf('entity-1')).toEqual({
+      throne: { x: 5, y: 6 },
+      bounds: { x: 0, y: 0, width: 10, height: 8 },
+    });
+    expect(store.throneRoomOf('entity-2')).toBeUndefined();
+    expect(store.throneRoomOf('entity-9')).toBeUndefined();
   });
 
   it('refuses to remove an unknown id', () => {

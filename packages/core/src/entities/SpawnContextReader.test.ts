@@ -106,6 +106,17 @@ describe('SpawnContextReader', () => {
     expect(reader.weapons({ weapons: { has: 'nope' } })).toBeNull();
   });
 
+  it("reads a Sovereign's throne room box, or null, and rejects one that is not a box (DEC-461)", () => {
+    const room = { x: 80, y: 430, width: 25, height: 42 };
+
+    expect(reader.throneRoom({ throneRoom: room })).toBe(room);
+    expect(reader.throneRoom({})).toBeNull();
+    expect(reader.throneRoom(undefined)).toBeNull();
+    for (const throneRoom of [null, 7, { x: 1, y: 2, width: 3 }, { ...room, height: '42' }]) {
+      expect(() => reader.throneRoom({ throneRoom })).toThrow(/throne room/);
+    }
+  });
+
   it('reads the Legend spec a context names, or null', () => {
     expect(reader.specId({ specId: 'oracle' })).toBe('oracle');
     expect(reader.specId({ specId: 7 })).toBeNull();

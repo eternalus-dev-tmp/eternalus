@@ -24,9 +24,11 @@ import { StateHasher } from '../state/StateHasher';
 import type { MapDefinition } from '../content/maps/maps.types';
 import { ZONE_DEFINITIONS } from '../content/zones/zoneCatalogue';
 import type { AuthoredGuardPlan } from '../content/structures/structures.types';
+import { ThroneRoom } from '../components/ThroneRoom';
 import { ZoneArea } from '../components/ZoneArea';
 import type { GuardSlot } from '../state/GuardStore.types';
-import type { Vec2 } from '../utils/geometry.types';
+import { isPointInRect } from '../utils/geometry';
+import type { Rect, Vec2 } from '../utils/geometry.types';
 import { GuardRoster } from './GuardRoster';
 
 const TICK_RATE = 30;
@@ -36,16 +38,28 @@ const GUARD_PLANS = loadGuardPlans(TICK_RATE);
 const timingOf = (config: GameConfig) => ({
   countdownEndTick: timelineFrameOf(config).countdownEndTick,
 });
+/**
+ * A light throne room round `throne`, shaped as on the generated map (DEC-461): its front (east)
+ * edge 1.5 m past the throne point, its back 23.5 m behind it, 21 m to each side.
+ */
+const roomAround = (throne: Vec2): Rect => ({
+  x: throne.x - 23.5,
+  y: throne.y - 21,
+  width: 25,
+  height: 42,
+});
 
 describe('GuardRoster', () => {
   /**
-   * `sovereignOffset`: a light Monarch this far from the light Stronghold's centre, before layout.
+   * `sovereignOffset`: a light Monarch this far from the light Stronghold's centre, with its throne
+   * room round it (`roomAround`), then moved by `sovereignMove` before layout.
    * `plans`: the loaded guard plans; the shipped set by default.
    */
   const guarded = (
     overrides: DeepPartial<GameConfig> = {},
     sovereignOffset?: Vec2,
     plans = GUARD_PLANS,
+    sovereignMove: Vec2 = { x: 0, y: 0 },
   ) => {
     const config = createDefaultGameConfig({
       match: { countdownSeconds: 6000 },
@@ -59,7 +73,13 @@ describe('GuardRoster', () => {
         if (entity.kind !== 'stronghold' || state.entities.teamOf(entity.id) !== 'light') return;
         const { x, y } = entity.getComponent(Transform).position;
         const at = { x: x + sovereignOffset.x, y: y + sovereignOffset.y };
-        state.entities.add(factory.create('monarch', 'monarch', { team: 'light', position: at }));
+        const king = factory.create('monarch', 'monarch', {
+          team: 'light',
+          position: at,
+          throneRoom: roomAround(at),
+        });
+        king.getComponent(Transform).moveBy(sovereignMove);
+        state.entities.add(king);
       });
     }
     const roster = new GuardRoster(
@@ -203,14 +223,15 @@ describe('GuardRoster', () => {
     );
   });
 
-  it("posts the Stronghold's palace guards round the palace and its throne-room Host round its team's Sovereign (DEC-454)", () => {
+  it("posts the Stronghold's palace guards round the palace and its throne-room Host in its team's Sovereign's throne room (DEC-454, DEC-461)", () => {
     const { state, step } = guarded({}, { x: -20, y: 0 });
     step();
-    const throne = { x: Number.NaN, y: Number.NaN };
+    let kingRoom: ThroneRoom | undefined;
     state.entities.forEach((entity) => {
-      if (entity.family === 'sovereign')
-        Object.assign(throne, entity.getComponent(Transform).position);
+      if (entity.family === 'sovereign') kingRoom = entity.getComponent(ThroneRoom);
     });
+    if (kingRoom === undefined) throw new Error('No King with a throne room.');
+    const { throne, bounds } = kingRoom;
     const ids = new Set<string>();
     const posts: (GuardSlot & { gap: number })[] = [];
     state.guards.forEach((post) => {
@@ -240,17 +261,116 @@ describe('GuardRoster', () => {
       expect(post.leashRadius).toBe(GUARD_LEASH.tower);
       expect(post.gap).toBeCloseTo(post.homeRadius + GUARD_LEASH.postGap);
     }
-    // The throne-room Host rings the throne point, leashed to the throne room.
+    // The throne-room Host rings the throne point inside the room, leashed to the room's box.
     for (const post of throneRoom) {
       expect({ x: post.homeX, y: post.homeY }).toEqual(throne);
+      expect(post.homeBox).toEqual(bounds);
       expect(post.homeRadius).toBe(0);
-      expect(post.leashRadius).toBe(GUARD_LEASH.throneRoom);
-      expect(post.gap).toBeLessThanOrEqual(GUARD_LEASH.throneRoom);
+      expect(post.leashRadius).toBe(0);
+      expect(isPointInRect({ x: post.postX, y: post.postY }, bounds)).toBe(true);
     }
     // The dark team has no Sovereign here, so no throne room: its Stronghold gets only its palace
     // guards (DEC-72, DEC-454).
     expect(of('dark', 'stronghold-throne-room')).toEqual([]);
     expect(of('dark', 'stronghold')).toHaveLength(palace.length);
+  });
+
+  it('rings the throne point the King keeps, even when he moved before the posts were laid out (HC-B77 (1))', () => {
+    const { state } = guarded({}, { x: -20, y: 0 }, GUARD_PLANS, { x: 3, y: -2 });
+    let throne: Vec2 | undefined;
+    state.entities.forEach((entity) => {
+      if (entity.family === 'sovereign') throne = entity.getComponent(ThroneRoom).throne;
+    });
+    const homes: Vec2[] = [];
+    state.guards.forEach((post) => {
+      if (post.planId === 'stronghold-throne-room') homes.push({ x: post.homeX, y: post.homeY });
+    });
+
+    expect(throne).toBeDefined();
+    expect(homes.length).toBeGreaterThan(0);
+    for (const home of homes) expect(home).toEqual(throne);
+  });
+
+  it('gives no throne-room posts for a King with no throne room (DEC-461)', () => {
+    const config = createDefaultGameConfig({ match: { countdownSeconds: 6000 } });
+    const state = new GameState(config, 1, matchWorldOf(TWO_LANE_MAP), {}, timingOf(config));
+    spawnMapStructures(state);
+    const factory = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(TICK_RATE));
+    state.entities.add(
+      factory.create('monarch', 'monarch', { team: 'light', position: { x: 40, y: 30 } }),
+    );
+    new GuardRoster(
+      factory,
+      factory.definitions,
+      GUARD_PLANS,
+      {},
+      CHECKPOINT_DEFENDER_LIMIT,
+    ).layOut(state);
+    let throneRoomPosts = 0;
+    state.guards.forEach((post) => {
+      if (post.planId === 'stronghold-throne-room') throneRoomPosts += 1;
+    });
+
+    expect(throneRoomPosts).toBe(0);
+  });
+
+  it('moves a blocked throne-room post to clear ground inside the room, never out past its front edge (DEC-461)', () => {
+    const config = createDefaultGameConfig({ match: { countdownSeconds: 6000 } });
+    const state = new GameState(config, 1, matchWorldOf(TWO_LANE_MAP), {}, timingOf(config));
+    spawnMapStructures(state);
+    const units = loadDefaultContent(TICK_RATE);
+    const objects = new Map(Object.values(MAP_OBJECT_DEFINITIONS).map((d) => [d.id, d]));
+    const factory = new EntityFactory(createDefaultEntityRegistry(), {
+      has: (id) => units.has(id) || objects.has(id),
+      get: (id) => objects.get(id) ?? units.get(id),
+    });
+    const throne = { x: 40, y: 30 };
+    const room = roomAround(throne);
+    state.entities.add(
+      factory.create('monarch', 'monarch', { team: 'light', position: throne, throneRoom: room }),
+    );
+    // A tall block over the whole post ring: straight out from a post near the front edge, the
+    // first clear point lies past that edge, outside the room.
+    const half = { x: 6, y: 15 };
+    state.worldObjects = new WorldObjectStore({
+      objects: [
+        {
+          id: 'block',
+          kind: 'furniture',
+          isBlocking: true,
+          footprints: [
+            [
+              { x: throne.x - half.x, y: throne.y - half.y },
+              { x: throne.x + half.x, y: throne.y - half.y },
+              { x: throne.x + half.x, y: throne.y + half.y },
+              { x: throne.x - half.x, y: throne.y + half.y },
+            ],
+          ],
+        },
+      ],
+      factory,
+      entities: state.entities,
+      definitions: MAP_OBJECT_DEFINITIONS,
+    });
+    const plan = GUARD_PLANS['stronghold-throne-room'];
+    if (plan === undefined) throw new Error('No throne-room plan.');
+    new GuardRoster(
+      factory,
+      factory.definitions,
+      { 'stronghold-throne-room': plan },
+      {},
+      CHECKPOINT_DEFENDER_LIMIT,
+    ).layOut(state);
+
+    let posts = 0;
+    state.guards.forEach((post) => {
+      if (post.planId !== 'stronghold-throne-room' || post.team !== 'light') return;
+      posts += 1;
+      const at = { x: post.postX, y: post.postY };
+      expect(isPointInRect(at, room)).toBe(true);
+      expect(state.worldObjects?.blockingAt(at, 0.4)).toBeNull();
+    });
+    expect(posts).toBe(plan.table.reduce((sum, { count }) => sum + count, 0));
   });
 
   it("respawns each post by its own plan's rule when a home has two plans (DEC-454)", () => {

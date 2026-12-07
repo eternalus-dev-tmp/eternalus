@@ -60,7 +60,7 @@ import { MatchTimeline } from './match/MatchTimeline';
 import { timelineFrameOf } from './config/timelineFrameOf';
 import type { DefinitionSource, WeaponSource } from './entities/EntityFactory.types';
 import { cappedUnitsOf } from './entities/unitCap';
-import { throneStandingPoint } from './map/buildingPlacement';
+import { throneRoomBounds, throneStandingPoint } from './map/buildingPlacement';
 import { MONARCH } from './content/sovereigns/monarch';
 import type {
   GameEventHandler,
@@ -707,9 +707,10 @@ export class Simulation {
 
   /**
    * Creates each team's Sovereign (the `monarch` definition) at the throne point of its Stronghold,
-   * facing the enemy Stronghold, before any other unit (DEC-435). A Stronghold without a wall ring
-   * has no throne room, so its team gets none. Setup, like the zones: the caller announces them
-   * once the pipeline listens.
+   * facing the enemy Stronghold, before any other unit (DEC-435), with its throne room: the placed
+   * art box of the throne hall, computed here once (DEC-461, HC-B77 (1)). A Stronghold without a
+   * wall ring has no throne room, so its team gets none. Setup, like the zones: the caller announces
+   * them once the pipeline listens.
    *
    * @returns Each Sovereign's `entity-spawned` payload, in spawn order.
    */
@@ -728,6 +729,7 @@ export class Simulation {
       const entity = factory.create(kind, MONARCH.id, {
         team,
         position,
+        throneRoom: throneRoomBounds(stronghold, team, stronghold.wallBoundary),
         ...state.world?.startFacing(team, position),
       });
       state.entities.add(entity);

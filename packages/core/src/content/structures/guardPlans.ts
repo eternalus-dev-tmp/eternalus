@@ -108,7 +108,8 @@ export const GUARD_PLANS: Readonly<Record<string, AuthoredGuardPlan>> = {
     canLevel: true, // DEC-165: tower guards level
   },
   // DEC-454 (HC-Q152 B): a second group, the Citadel's guard Host (DEC-72), stands in the throne
-  // room round the Sovereign: its posts ring the throne point and its leash is the throne room.
+  // room round the Sovereign: its posts ring the throne point inside the room, and its leash is the
+  // room's box (DEC-461: the drawn hall, `ThroneRoom`), so its leash radius past the box is 0.
   'stronghold-throne-room': {
     home: 'stronghold',
     // TUNE: DEC-460 (HC-Q157 B, owner 2026-12-06): "6 light, 2 medium, 2 heavy inside (18 per

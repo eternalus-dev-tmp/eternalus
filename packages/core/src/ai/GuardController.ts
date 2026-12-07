@@ -1,6 +1,6 @@
 import type { GuardAggroRuleDefinition } from '../content/ai/ai.types';
 import type { GuardSlot } from '../state/GuardStore.types';
-import { distance } from '../utils/geometry';
+import { leashReachFrom, pastHomeEdge } from '../state/guardLeashArea';
 import type { Controller, Decision, DecisionInput } from './Controller.types';
 import { decideLeashed } from './decideLeashed';
 import { GUARD_STATES } from './GuardController.constants';
@@ -15,11 +15,12 @@ import type {
  * Drives a leashed mob on a guard post (architecture 18 §7, §7.1, 11 §4.4): a tower guard or a
  * forest-camp mob, `holding ⇄ engaging`, through the `LeashBehaviour` and the `decideLeashed` step
  * it shares with `MinionController`. The differences are data from its post in `state.guards`:
- * its leash is the circle the guard plan's `leashRadius` draws around its home's edge (a structure
- * or a camp), and it rests at its post. It never takes or keeps a target outside that circle
- * (MS-36, DEC-144): when the target leaves, the guard walks back to its post, so an enemy that
- * follows is fought nearer the home. It has no grace and no rest, and the guards of one home
- * defend each other anywhere in its circle (DEC-144). Spawning and respawning are `SpawnSystem`'s
+ * its leash is the area within the guard plan's `leashRadius` of its home's edge (a structure's
+ * or a camp's circle, or the throne room's box for the King's Host, DEC-461; `guardLeashArea`),
+ * and it rests at its post. It never takes or keeps a target outside that leash (MS-36, DEC-144):
+ * when the target leaves, the guard walks back to its post, so an enemy that follows is fought
+ * nearer the home. It has no grace and no rest, and the guards of one home defend each other
+ * anywhere in its leash (DEC-144). Spawning and respawning are `SpawnSystem`'s
  * (the guard plan), never this controller's. Stateless.
  */
 export class GuardController implements Controller {
@@ -64,13 +65,11 @@ export class GuardController implements Controller {
 
   /** The leash and the resting place of the guard on `post`. */
   private static rulesFor(post: GuardSlot): LeashRules<'holding', GuardAggroRuleDefinition> {
-    const home = { x: post.homeX, y: post.homeY };
     const leashReach = ({ position }: { readonly position: { x: number; y: number } }): number =>
-      distance(position, home) + post.homeRadius + post.leashRadius;
+      leashReachFrom(post, position);
     return {
       idle: 'holding',
-      isOutsideLeash: (_situation, _memory, point) =>
-        distance(point, home) - post.homeRadius > post.leashRadius,
+      isOutsideLeash: (_situation, _memory, point) => pastHomeEdge(post, point) > post.leashRadius,
       extra: () => null,
       // Guards of one home and team defend each other anywhere in its circle (DEC-144); a capture
       // point can hold defenders of more than one team.

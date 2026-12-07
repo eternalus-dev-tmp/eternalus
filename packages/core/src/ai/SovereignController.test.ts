@@ -15,6 +15,7 @@ import { matchWorldOf } from '../state/__fixtures__/matchWorld';
 import { TWO_LANE_MAP } from '../state/__fixtures__/twoLaneMap';
 import type { AiMemory } from '../state/AiState.types';
 import { GameState } from '../state/GameState';
+import type { PathQuery } from '../state/PathQuery.types';
 import type { Team } from '../teams/teams.types';
 import type { Vec2 } from '../utils/geometry.types';
 import { TickRate } from '../utils/TickRate';
@@ -25,17 +26,26 @@ const PROFILE = MONARCH_PROFILE;
 const CONFIG = createDefaultGameConfig();
 const ticks = (seconds: number): number => new TickRate(CONFIG.tickRate).toTicks(seconds);
 const THRONE = { x: 100, y: 30 };
-/** How far from the throne point the Sovereign's centre may walk. */
-const WALK = PROFILE.roomRadius - PROFILE.roomMargin;
+/**
+ * The throne room, shaped as the light one on the generated map: the throne point stands 1.5 m
+ * inside the east (front) edge and 21 m from each side (DEC-461).
+ */
+const ROOM = { x: THRONE.x - 23.5, y: THRONE.y - 21, width: 25, height: 42 };
+const EAST = ROOM.x + ROOM.width;
+const SOUTH = ROOM.y + ROOM.height;
 /** An enemy whose attack reaches 20 m: it out-ranges the Sovereign's 1.5 m cleave. */
 const ARCHER_ID = 'test-archer';
 
 const controller = new SovereignController(SOVEREIGN_PROFILES);
 
-/** A light Monarch at `at` whose throne is `THRONE`; `add` places units, `decide` decides. */
-const setUp = (at: Vec2 = THRONE) => {
+/**
+ * A light Monarch spawned on `THRONE` with the throne room `ROOM` (none with `hasRoom` false), then
+ * moved to `at`; `paths` is the match's pathfinding (none by default: straight lines). `add` places
+ * units, `decide` decides.
+ */
+const setUp = (at: Vec2 = THRONE, hasRoom = true, paths: PathQuery | null = null) => {
   const space = new SpaceIndex(TWO_LANE_MAP.width, TWO_LANE_MAP.height, 2);
-  const state = new GameState(CONFIG, 1, matchWorldOf(TWO_LANE_MAP), { space });
+  const state = new GameState(CONFIG, 1, matchWorldOf(TWO_LANE_MAP), { space, paths });
   const content = loadDefaultContent(CONFIG.tickRate);
   const minion = content.get('light-minion');
   const archer: UnitDefinition = {
@@ -53,7 +63,12 @@ const setUp = (at: Vec2 = THRONE) => {
     undefined,
     loadWeapons(CONFIG.tickRate),
   );
-  const king = factory.create('monarch', 'monarch', { team: 'light', position: at });
+  const king = factory.create('monarch', 'monarch', {
+    team: 'light',
+    position: THRONE,
+    ...(hasRoom && { throneRoom: ROOM }),
+  });
+  king.getComponent(Transform).moveTo(at);
   state.entities.add(king);
   const add = (position: Vec2, team: Team = 'dark', id = 'light-minion'): string => {
     const unit = factory.create('light-mob', id, { team, position });
@@ -61,7 +76,7 @@ const setUp = (at: Vec2 = THRONE) => {
     return unit.id;
   };
   const perception = new Perception(state);
-  const decide = (memory: AiMemory = { throneX: THRONE.x, throneY: THRONE.y }) => {
+  const decide = (memory: AiMemory = {}) => {
     space.begin(state.entities.size);
     state.entities.forEach((entity) => {
       const { x, y } = entity.getComponent(Transform).position;
@@ -119,19 +134,50 @@ describe('SovereignController', () => {
     ).toThrow('greater-boss');
   });
 
-  it('takes the place of its first decision as its throne point', () => {
-    const { decide } = setUp({ x: 97, y: 31 });
+  it('reads its throne point and room from the King, not from where it stands at its first decision (HC-B77 (1))', () => {
+    const at = { x: 97, y: 31 };
+    const { decide } = setUp(at);
 
-    expect(decide({}).memory).toMatchObject({ throneX: 97, throneY: 31 });
-    expect(decide({ throneX: 1, throneY: 2 }).memory).toMatchObject({ throneX: 1, throneY: 2 });
+    const first = decide();
+    const expected = unit(at, THRONE);
+    expect(moveOf(first.commands).x).toBeCloseTo(expected.x, 6);
+    expect(moveOf(first.commands).y).toBeCloseTo(expected.y, 6);
+    expect(first.memory).not.toHaveProperty('throneX');
+    expect(first.memory).not.toHaveProperty('throneY');
+  });
+
+  it('decides nothing without a throne room', () => {
+    const { add, decide } = setUp(THRONE, false);
+    add({ x: 98, y: 30 }, 'dark');
+
+    expect(decide().commands).toEqual([]);
+  });
+
+  it('takes an intruder 0.1 m inside each edge of the room, and none 0.1 m outside it (DEC-461)', () => {
+    const middleX = ROOM.x + ROOM.width / 2;
+    const edges = [
+      { inside: { x: EAST - 0.1, y: 40 }, outside: { x: EAST + 0.1, y: 40 } },
+      { inside: { x: ROOM.x + 0.1, y: 30 }, outside: { x: ROOM.x - 0.1, y: 30 } },
+      { inside: { x: middleX, y: ROOM.y + 0.1 }, outside: { x: middleX, y: ROOM.y - 0.1 } },
+      { inside: { x: middleX, y: SOUTH - 0.1 }, outside: { x: middleX, y: SOUTH + 0.1 } },
+    ];
+    for (const { inside, outside } of edges) {
+      const outer = setUp();
+      outer.add(outside);
+      expect(outer.decide().memory.targetId).toBeNull();
+      const inner = setUp();
+      const intruder = inner.add(inside);
+      expect(inner.decide().memory.targetId).toBe(intruder);
+    }
   });
 
   it('attacks the nearest enemy or neutral unit in its throne room and walks to it (DEC-72)', () => {
     const { king, add, decide } = setUp();
-    add({ x: 106, y: 30 }, 'dark');
+    add({ x: 94, y: 30 }, 'dark');
     const neutral = add({ x: 100, y: 34 }, 'neutral');
     add({ x: 99, y: 30 }, 'light');
-    add({ x: 100 + PROFILE.roomRadius + 3, y: 30 }, 'dark');
+    add({ x: EAST + 3, y: 30 }, 'dark');
+    add({ x: 100, y: SOUTH + 3 }, 'dark');
 
     const { commands, memory } = decide();
 
@@ -143,9 +189,9 @@ describe('SovereignController', () => {
 
   it('keeps its target while it stays in the room, and stands while the target is in reach', () => {
     const { state, king, add, decide } = setUp();
-    const far = add({ x: 106, y: 30 });
+    const far = add({ x: 94, y: 30 });
     const first = decide();
-    const near = add({ x: 101.5, y: 30 });
+    const near = add({ x: 98.6, y: 30 });
 
     const kept = decide(first.memory);
     expect(kept.commands.some(({ type }) => type === 'attack-target')).toBe(false);
@@ -159,27 +205,95 @@ describe('SovereignController', () => {
     ]);
   });
 
-  it('never walks past the room: it heads for the room point nearest a target at the edge', () => {
-    const at = { x: THRONE.x - 3, y: THRONE.y };
-    const { add, decide } = setUp(at);
-    const target = { x: THRONE.x + PROFILE.roomRadius - 0.1, y: THRONE.y + 0.2 };
-    add(target);
-    const out = Math.hypot(target.x - THRONE.x, target.y - THRONE.y);
-    const goal = {
-      x: THRONE.x + ((target.x - THRONE.x) * WALK) / out,
-      y: THRONE.y + ((target.y - THRONE.y) * WALK) / out,
-    };
+  it('also fights an enemy outside the room that attacks it from within its reach, and stands (DEC-484)', () => {
+    // Past the front edge, and past a corner, outside the circle round the room's box.
+    const pastCorner = { x: EAST + 0.5, y: ROOM.y - 0.5 };
+    const centre = { x: ROOM.x + ROOM.width / 2, y: ROOM.y + ROOM.height / 2 };
+    expect(Math.hypot(pastCorner.x - centre.x, pastCorner.y - centre.y)).toBeGreaterThan(
+      Math.hypot(ROOM.width / 2, ROOM.height / 2),
+    );
+    const cases = [
+      { at: THRONE, enemy: { x: EAST + 1.2, y: THRONE.y } },
+      { at: { x: EAST - 1, y: ROOM.y + 1 }, enemy: pastCorner },
+    ];
+    for (const { at, enemy } of cases) {
+      const { state, king, add, decide } = setUp(at);
+      const attacker = add(enemy);
+      state.entities.setAttackTarget(attacker, king);
+      expect(state.entities.isInReach(king, attacker)).toBe(true);
 
-    const direction = moveOf(decide().commands);
-    const expected = unit(at, goal);
-    expect(direction.x).toBeCloseTo(expected.x, 6);
-    expect(direction.y).toBeCloseTo(expected.y, 6);
+      const { commands, memory } = decide();
+      expect(commands).toEqual([
+        { type: 'attack-target', actorId: king, targetId: attacker },
+        { type: 'move', actorId: king, direction: { x: 0, y: 0 } },
+      ]);
+      expect(memory.targetId).toBe(attacker);
+    }
+  });
+
+  it('never takes an enemy outside the room that it cannot reach or that does not attack it (DEC-484)', () => {
+    const { state, king, add, decide } = setUp();
+    add({ x: EAST + 1.2, y: THRONE.y + 1 });
+    const far = add({ x: EAST + 6, y: THRONE.y });
+    state.entities.setAttackTarget(far, king);
+    expect(state.entities.isInReach(king, far)).toBe(false);
+
+    expect(decide().memory.targetId).toBeNull();
+  });
+
+  it('never walks past the room: it heads for the target clamped to roomMargin inside each edge (DEC-461)', () => {
+    const at = { x: THRONE.x - 3, y: THRONE.y };
+    for (const target of [
+      { x: ROOM.x + 0.1, y: THRONE.y + 0.2 },
+      { x: ROOM.x + 0.1, y: SOUTH - 0.1 },
+      { x: EAST - 0.2, y: ROOM.y + 0.5 },
+    ]) {
+      const { add, decide } = setUp(at);
+      add(target);
+      const goal = {
+        x: Math.min(Math.max(target.x, ROOM.x + PROFILE.roomMargin), EAST - PROFILE.roomMargin),
+        y: Math.min(Math.max(target.y, ROOM.y + PROFILE.roomMargin), SOUTH - PROFILE.roomMargin),
+      };
+
+      const direction = moveOf(decide().commands);
+      const expected = unit(at, goal);
+      expect(direction.x).toBeCloseTo(expected.x, 6);
+      expect(direction.y).toBeCloseTo(expected.y, 6);
+    }
+  });
+
+  it('heads for the A* waypoint round blocked ground, and stands when there is no way or the way leaves the room (DEC-461, DEC-484)', () => {
+    const at = { x: THRONE.x - 3, y: THRONE.y };
+    const pathsWith = (hasWay: boolean, waypoint: Vec2): PathQuery => ({
+      version: 0,
+      waypoint: (_start, _goal, out) => {
+        out.x = waypoint.x;
+        out.y = waypoint.y;
+        return hasWay;
+      },
+      exitWaypoint: () => false,
+      isLineClear: () => false,
+    });
+    const inRoom = { x: THRONE.x - 3, y: THRONE.y + 4 };
+    const pastFront = { x: EAST + 2, y: THRONE.y };
+
+    const round = setUp(at, true, pathsWith(true, inRoom)).decide();
+    expect(moveOf(round.commands).x).toBeCloseTo(0);
+    expect(moveOf(round.commands).y).toBeCloseTo(1);
+    expect(moveOf(setUp(at, true, pathsWith(false, inRoom)).decide().commands)).toEqual({
+      x: 0,
+      y: 0,
+    });
+    expect(moveOf(setUp(at, true, pathsWith(true, pastFront)).decide().commands)).toEqual({
+      x: 0,
+      y: 0,
+    });
   });
 
   it('drops a target that left the room and walks back to its throne point, then stands', () => {
-    const at = { x: 104, y: 33 };
+    const at = { x: 96, y: 33 };
     const { state, king, add, decide } = setUp(at);
-    const enemy = add({ x: 108, y: 30 });
+    const enemy = add({ x: 92, y: 30 });
     const first = decide();
     state.entities.get(enemy)?.getComponent(Transform).moveBy({ x: 20, y: 0 });
 
@@ -190,7 +304,7 @@ describe('SovereignController', () => {
     expect(moveOf(back.commands).y).toBeCloseTo(expected.y, 6);
     expect(back.memory.targetId).toBeNull();
 
-    state.entities.get(king)?.getComponent(Transform).moveBy({ x: -3.8, y: -2.8 });
+    state.entities.get(king)?.getComponent(Transform).moveBy({ x: 3.8, y: -2.8 });
     expect(decide(back.memory).commands).toEqual([
       { type: 'move', actorId: king, direction: { x: 0, y: 0 } },
     ]);

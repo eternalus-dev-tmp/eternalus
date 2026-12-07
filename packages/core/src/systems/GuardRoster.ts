@@ -16,6 +16,7 @@ import type { GuardSlot } from '../state/GuardStore.types';
 import type { Team } from '../teams/teams.types';
 import { guardOutward } from '../state/guardOutward';
 import { compareById } from '../utils/compareById';
+import { growRect, pointRect } from '../utils/geometry';
 import { CheckpointGuardRespawn } from './CheckpointGuardRespawn';
 import { countDefenders } from './checkpointDefenders';
 import { cos, sin } from '../utils/deterministicMath';
@@ -31,12 +32,14 @@ import type {
   PostLayout,
 } from './GuardRoster.types';
 import { NeverGuardRespawn } from './NeverGuardRespawn';
+import { ringTurns } from './ringTurns';
 
 /**
  * Runs every home's guard plan for `SpawnSystem` (architecture 18 §7, 07 §6). A home is a
  * structure or a zone; a zone's edge is its anchor (home radius 0) and, having no `Health`, it
  * always stands. It lays out one post per guard on a ring around the home, or around its team's
- * Sovereign when the plan's `anchor` says so (DEC-72: the Citadel's Host), in `state.guards`; each
+ * Sovereign's throne point when the plan's `anchor` says so (DEC-72: the Citadel's Host), spread
+ * over the part of the ring inside the leash (`ringTurns`, DEC-461), in `state.guards`; each
  * tick a post whose guard died or left the post's team (`team-changed`) empties, and an empty post
  * whose time has come is filled while its home stands and the unit cap has room. When an emptied
  * post comes back is its plan's respawn rule (`each`, `group` or `never`, DEC-168), which also
@@ -130,6 +133,7 @@ export class GuardRoster {
       table: plan.table,
       center: { x: anchor.center.x, y: anchor.center.y },
       ring: anchor.radius + plan.postGap,
+      homeBox: anchor.box,
       homeRadius: anchor.radius,
       leashRadius: plan.leashRadius,
       leashTolerance: plan.leashTolerance,
@@ -171,6 +175,7 @@ export class GuardRoster {
       table,
       center: transform.position,
       ring: plan.postGap,
+      homeBox: pointRect(transform.position),
       homeRadius: 0,
       leashRadius: transform.radius,
       leashTolerance: plan.leashTolerance,
@@ -184,22 +189,22 @@ export class GuardRoster {
 
   /** Lays out one post per row entry of `posts.table` on a ring around `posts.home`. */
   private addPosts(state: GameState, posts: PostLayout): void {
-    const { home, team, table, center, ring, homeRadius, leashRadius, firstTick, checkpoint } =
-      posts;
+    const { home, team, table, center, ring, firstTick, checkpoint } = posts;
     const total = table.reduce((sum, row) => sum + row.count, 0);
-    const edge = homeRadius + leashRadius;
+    const leash = growRect(posts.homeBox, posts.homeRadius + posts.leashRadius);
+    const turns = ringTurns(center, ring, leash, total);
     const prefix = posts.idPrefix ?? home.id;
     let post = 0;
     table.forEach((row, rowIndex) => {
       const body = this.bodyRadius(row.mobId);
       for (let indexInRow = 0; indexInRow < row.count; indexInRow += 1, post += 1) {
-        const turn = (2 * Math.PI * post) / total;
+        const turn = turns[post] ?? 0;
         // A post that waits for `activate` (the gem's eruption) keeps its ring point: what blocks
         // it at load-in (the gem's plinth) is gone when it fills (12 §3).
         const at =
           firstTick === null
             ? { x: center.x + ring * cos(turn), y: center.y + ring * sin(turn) }
-            : clearGuardPost(state, center, turn, ring, edge, body);
+            : clearGuardPost(state, center, turn, ring, posts, body);
         state.guards.add(
           {
             id: `${prefix}:${String(post)}`,
@@ -213,8 +218,9 @@ export class GuardRoster {
             postY: at.y,
             homeX: center.x,
             homeY: center.y,
-            homeRadius,
-            leashRadius,
+            homeBox: posts.homeBox,
+            homeRadius: posts.homeRadius,
+            leashRadius: posts.leashRadius,
             leashTolerance: posts.leashTolerance,
             respawnTicks: posts.respawnTicks,
             canLevel: posts.canLevel,

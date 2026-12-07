@@ -2,8 +2,8 @@ import type { Vec2 } from '../utils/geometry.types';
 import type { MutableVec2 } from '../utils/vec2.types';
 
 /**
- * Pathfinding for Legends on the state (architecture 10 §9, 11 §3): `map/AStarPathfinder`
- * satisfies it; a port because `ai/` may not import `map/`.
+ * Pathfinding on the state for bot Legends, `StuckSystem` and the Sovereign (architecture 10 §9,
+ * 11 §3 and §6): `map/AStarPathfinder` satisfies it; a port because `ai/` may not import `map/`.
  */
 export interface PathQuery {
   /**

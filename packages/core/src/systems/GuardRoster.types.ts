@@ -7,7 +7,7 @@ import type { Entity } from '../entities/Entity';
 import type { GameState } from '../state/GameState';
 import type { Team } from '../teams/teams.types';
 import type { GuardSlot } from '../state/GuardStore.types';
-import type { Vec2 } from '../utils/geometry.types';
+import type { Rect, Vec2 } from '../utils/geometry.types';
 
 /**
  * How a guard plan's posts come back after their guards are lost (architecture 18 §7, 07 §6),
@@ -30,7 +30,9 @@ export type PostLayout = {
   readonly center: Vec2;
   /** Posts stand on a ring this far from `center`. */
   readonly ring: number;
-  /** The leash is measured from a circle of this radius around `center`. */
+  /** The box the leash is measured from: of no size at `center`, or the throne room (DEC-461). */
+  readonly homeBox: Rect;
+  /** The leash is measured from `homeBox` grown by this radius. */
   readonly homeRadius: number;
   readonly leashRadius: number;
   readonly leashTolerance: number;
@@ -63,12 +65,16 @@ export type FirstTickRules = {
   readonly [K in ActivationKind]: (state: GameState, activation: ActivationOf<K>) => number | null;
 };
 
-/** The circle a plan's posts ring and its leash is measured from. */
-export type PostAnchor = { readonly center: Vec2; readonly radius: number };
+/**
+ * What a plan's posts ring and its leash is measured from: the posts ring `center`, and the leash
+ * is measured from `box` grown by `radius` (a box of no size at `center` for a circle home; the
+ * throne room for the King's Host, DEC-461).
+ */
+export type PostAnchor = { readonly center: Vec2; readonly box: Rect; readonly radius: number };
 
 /**
- * Each anchor kind's circle for a `home` of `team` (`GuardPlanDefinition.anchor`, DEC-72): the
- * registry a new kind adds its line to (rule 12).
+ * Each anchor kind's centre, box and radius for a `home` of `team` (`GuardPlanDefinition.anchor`,
+ * DEC-72): the registry a new kind adds its line to (rule 12).
  */
 export type PostAnchorRules = Readonly<
   Record<GuardPostAnchor, (state: GameState, home: Entity, team: Team) => PostAnchor | null>

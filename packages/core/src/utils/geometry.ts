@@ -1,5 +1,5 @@
-import { cos, sin } from './deterministicMath';
-import type { Polygon, Rect, Vec2 } from './geometry.types';
+import { cos, sin, sqrt } from './deterministicMath';
+import type { Circle, Polygon, Rect, Vec2 } from './geometry.types';
 import type { MutableVec2 } from './vec2.types';
 
 /** Radians per degree; angles in content are authored in degrees. */
@@ -87,6 +87,45 @@ export const distanceSquaredToRect = ({ x, y }: Vec2, rect: Rect): number => {
   const dy = Math.max(rect.y - y, 0, y - (rect.y + rect.height));
   return dx * dx + dy * dy;
 };
+
+/**
+ * A rectangle of no size at `point`. A circle anchor is this box grown by its radius, so one box
+ * rule serves a circle and a box, and distances to it are exactly the distances to `point`.
+ */
+export const pointRect = ({ x, y }: Vec2): Rect => ({ x, y, width: 0, height: 0 });
+
+/** `rect` grown by `by` on every side; a negative `by` shrinks it. */
+export const growRect = (rect: Rect, by: number): Rect => ({
+  x: rect.x - by,
+  y: rect.y - by,
+  width: rect.width + 2 * by,
+  height: rect.height + 2 * by,
+});
+
+/**
+ * `point` clamped, per axis, into `rect` less `inset` on each side. An axis no wider than twice
+ * `inset` has no room left, so the point takes the rectangle's centre on that axis.
+ */
+export const clampToRect = (point: Vec2, rect: Rect, inset: number): Vec2 => {
+  const clamp = (value: number, start: number, size: number): number =>
+    size <= 2 * inset
+      ? start + size / 2
+      : Math.min(Math.max(value, start + inset), start + size - inset);
+  return { x: clamp(point.x, rect.x, rect.width), y: clamp(point.y, rect.y, rect.height) };
+};
+
+/** The squared distance from `point` to the corner of `rect` farthest from it. */
+export const farthestDistanceSquaredToRect = ({ x, y }: Vec2, rect: Rect): number => {
+  const dx = Math.max(Math.abs(x - rect.x), Math.abs(x - (rect.x + rect.width)));
+  const dy = Math.max(Math.abs(y - rect.y), Math.abs(y - (rect.y + rect.height)));
+  return dx * dx + dy * dy;
+};
+
+/** The smallest circle that holds `rect`: round its centre, through its corners. */
+export const circleAroundRect = (rect: Rect): Circle => ({
+  center: { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 },
+  radius: sqrt(rect.width * rect.width + rect.height * rect.height) / 2,
+});
 
 /** Whether two upright rectangles overlap or touch, edges included. */
 export const doRectsOverlap = (a: Rect, b: Rect): boolean =>

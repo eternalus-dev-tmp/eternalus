@@ -1,4 +1,5 @@
 import type { Entity } from '../entities/Entity';
+import type { Rect, Vec2 } from '../utils/geometry.types';
 
 /** The unique id of an entity instance (`entity-1`, `entity-2`, ... from `EntityFactory`). */
 export type EntityId = Entity['id'];
@@ -18,3 +19,9 @@ export type RemovalRecord = { readonly entityId: EntityId; readonly cause: Remov
  * target's `'centre'` (it has no outline).
  */
 export type AimedAt = 'outline' | 'inside' | 'centre';
+
+/**
+ * A Sovereign's throne room as `ai/` and `systems/` read it (`EntityStore.throneRoomOf`, DEC-461):
+ * its throne point and its upright box in world units.
+ */
+export type ThroneRoomView = { readonly throne: Vec2; readonly bounds: Rect };

@@ -2,7 +2,7 @@ import type { AiMemory, ControllerId } from '../content/ai/ai.types';
 import type { WeaponDefinition } from '../content/weapons/weapons.types';
 import type { EntityDefinitionBase } from '../content/EntityDefinition.types';
 import type { Team } from '../teams/teams.types';
-import type { Polygon, Vec2 } from '../utils/geometry.types';
+import type { Polygon, Rect, Vec2 } from '../utils/geometry.types';
 
 /**
  * Where the factory finds the definition named by a `definitionId`. A `ContentCatalogue`
@@ -45,6 +45,11 @@ export type Placement = {
   readonly area?: readonly Polygon[];
   /** The Legend spec a Legend keeps (`RosterSlot.specId`); absent = it has none. */
   readonly specId?: string;
+  /**
+   * A Sovereign's throne room box in world units (Sovereigns only, `ThroneRoom`, DEC-461); its
+   * spawn position is the throne point. Absent = it has no throne room.
+   */
+  readonly throneRoom?: Rect;
 };
 
 /**

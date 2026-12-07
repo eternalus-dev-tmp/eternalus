@@ -1,6 +1,6 @@
 import type { ControllerSpawn } from './EntityFactory.types';
 import { CONTROLLER_IDS } from '../content/ai/controllerIds';
-import type { Polygon, Vec2 } from '../utils/geometry.types';
+import type { Polygon, Rect, Vec2 } from '../utils/geometry.types';
 import type { Entity } from './Entity';
 import type { WeaponSource } from './EntityFactory.types';
 import { SPAWNABLE_TEAMS } from './SpawnContextReader.constants';
@@ -116,6 +116,31 @@ export class SpawnContextReader {
         (polygon) =>
           Array.isArray(polygon) && polygon.every((point) => SpawnContextReader.isObject(point)),
       )
+    );
+  }
+
+  /**
+   * The context's `Placement.throneRoom`: a Sovereign's throne room box, or `null` when it gives
+   * none (DEC-461). `ThroneRoom` then rejects a box that is not finite or has no size.
+   *
+   * @throws Error when the context gives one that is not a box of numbers.
+   */
+  public throneRoom(context: unknown): Rect | null {
+    const { throneRoom } = SpawnContextReader.fields(context);
+    if (throneRoom === undefined) {
+      return null;
+    }
+    if (!SpawnContextReader.isRect(throneRoom)) {
+      throw new Error(`Entity "${this.entity.id}" was given a throne room that is not a box.`);
+    }
+    return throneRoom;
+  }
+
+  /** An object with a numeric `x`, `y`, `width` and `height`. */
+  private static isRect(value: unknown): value is Rect {
+    return (
+      SpawnContextReader.isObject(value) &&
+      ['x', 'y', 'width', 'height'].every((key) => typeof value[key] === 'number')
     );
   }
 

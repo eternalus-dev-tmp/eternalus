@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { pointRect } from '../utils/geometry';
 import { GuardStore } from './GuardStore';
 
 const POST = {
@@ -13,6 +14,7 @@ const POST = {
   postY: 2,
   homeX: 0,
   homeY: 0,
+  homeBox: pointRect({ x: 0, y: 0 }),
   homeRadius: 1,
   leashRadius: 8,
   leashTolerance: 2,
