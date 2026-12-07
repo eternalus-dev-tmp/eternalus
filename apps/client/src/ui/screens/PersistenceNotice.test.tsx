@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import type { PersistenceFailureKind } from '../../bridge/events';
 import { STRINGS } from '../strings';
@@ -35,6 +35,13 @@ describe('PersistenceNotice', () => {
     for (const cause of ['unavailable', 'unknown', null] as const) {
       expect(noticeFor(cause)).toContain(text.degraded);
     }
+  });
+
+  // DEC-485 (card HC-B84): the compiler catches a wrong notice line key.
+  it('keys the notice lines by the failure kinds, so a wrong key fails the type check', () => {
+    expectTypeOf<keyof typeof text.byCause>().toEqualTypeOf<PersistenceFailureKind>();
+    // The same rule at run time: only DEC-471's two kinds have a line of their own.
+    expect(Object.keys(text.byCause)).toEqual(['version', 'blocked']);
   });
 
   it('shows nothing when persistence is ready', () => {

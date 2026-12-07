@@ -5,8 +5,8 @@ import type { StorageErrorKind } from './StorageError.types';
 /** The attributes of the switch's ERROR record (architecture 14 §10). */
 type FallbackReport = {
   /**
-   * The open failure's `StorageError` kind, or `unknown` for any other failure. Typed, so the
-   * caller's save notice must handle a new kind before it compiles (DEC-485).
+   * The open failure's `StorageError` kind, or `unknown` for any other failure. Typed, so
+   * `PersistenceFailureKind` must list a new kind before the caller compiles (DEC-485).
    */
   readonly kind: StorageErrorKind | typeof UNKNOWN_ERROR_KIND;
   /** The failure as text. */

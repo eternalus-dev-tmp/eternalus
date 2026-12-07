@@ -271,7 +271,7 @@ export type BridgeEventMap = {
   };
   'persistence-status': {
     readonly status: 'opening' | 'ready' | 'degraded';
-    // PersistenceFailureKind = 'unavailable' | 'version' | 'blocked' | 'unknown' (14 §10, DEC-485)
+    // PersistenceFailureKind (bridge/events.ts): why storage is degraded (14 §10, DEC-485)
     readonly detail: PersistenceFailureKind | null;
   };
   'ui-intent': UiIntent;
