@@ -7,8 +7,12 @@ import type { PlayableTeam } from '../teams/teams.types';
 import type { Vec2 } from '../utils/geometry.types';
 import type { SeededRandom } from '../utils/SeededRandom';
 import type { Perception } from './perception/Perception';
+import type { WaypointMemory } from './waypointStep.types';
 
-/** A bot Legend's memory between decisions (architecture 11 §4.2, 18 §8). */
+/**
+ * A bot Legend's memory between decisions (architecture 11 §4.2, 18 §8), with its path cache
+ * (`WaypointMemory`, 11 §6).
+ */
 export type BotMemory = {
   /** A laner's `MapLane.id`, given at setup and never changed; empty for the Rover. */
   readonly lane: string;
@@ -23,17 +27,7 @@ export type BotMemory = {
    * (B66-F2). Only its own commands steer a Legend, so this matches its heading.
    */
   readonly isHalted: boolean;
-  /** Path cache (11 §6): x of the last A\* search's destination; `null` when none is cached. */
-  readonly pathGoalX: number | null;
-  /** Path cache: y of the last A\* search's destination; `null` when none is cached. */
-  readonly pathGoalY: number | null;
-  /** Path cache: x of the waypoint that search gave; `null` when none is cached. */
-  readonly pathStepX: number | null;
-  /** Path cache: y of the waypoint that search gave; `null` when none is cached. */
-  readonly pathStepY: number | null;
-  /** Path cache: `PathQuery.version` when that search ran; `null` when none is cached. */
-  readonly pathVersion: number | null;
-};
+} & WaypointMemory;
 
 /** What the bot controllers read besides the state, injected so they hold no content. */
 export type BotLegendControllerContent = {

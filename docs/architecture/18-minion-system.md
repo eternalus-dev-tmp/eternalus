@@ -608,8 +608,12 @@ and melee guards at the `Stronghold`, per the game doc) are Mobs owned by their 
   Sovereign has no throne room, has no throne room, so a `sovereign` plan lays out no posts for
   it. Each anchor is one entry of the registry `GUARD_POST_ANCHORS`
   (`systems/GuardRoster.constants.ts`).
-- A guard's leash is every point within `leashRadius` of the anchor's edge (`state/guardLeashArea.ts`):
-  a circle round a home's edge, or the throne room's box for the Host (DEC-461). It is not a
+- A guard's leash is every point within `leashRadius` of the anchor's edge: a circle round a
+  home's edge, or the throne room's box for the Host (DEC-461). One value holds it: the
+  `LeashArea` of the post (`GuardSlot.leash`: the anchor's box, its radius and `leashRadius`;
+  `state/guardLeashArea.ts`). A circle home's box is a point at its centre. Every guard and boss
+  reads its leash only through it (DEC-486), for example a stuck guard's detour and a boss's zone
+  ([11](11-game-ai.md) §4.6). It is not a
   leash anchor where the guard stood (MS-36; signed off, DEC-163), and its aggro content gives it no grace (DEC-144 E). A guard never takes or keeps a target outside it,
   and takes the next enemy inside it. When its target leaves the leash it stops at once and
   walks back to its post, so an enemy that follows is fought nearer

@@ -14,8 +14,8 @@ import type { AiMemory } from '../state/AiState.types';
 import { matchWorldOf } from '../state/__fixtures__/matchWorld';
 import { GameState } from '../state/GameState';
 import type { GuardSlot } from '../state/GuardStore.types';
+import { circleLeash } from '../state/guardLeashArea';
 import type { Team } from '../teams/teams.types';
-import { pointRect } from '../utils/geometry';
 import { GuardController } from './GuardController';
 import { Perception } from './perception/Perception';
 
@@ -28,11 +28,7 @@ const controller = new GuardController({
  * A light guard posted at (60, 20) by a home of radius 10 at (50, 20), leash 8; `leash` changes
  * the post's home and leash.
  */
-const setUp = (
-  leash: Partial<
-    Pick<GuardSlot, 'homeX' | 'homeY' | 'homeBox' | 'homeRadius' | 'leashRadius'>
-  > = {},
-) => {
+const setUp = (leash: Partial<Pick<GuardSlot, 'homeX' | 'homeY' | 'leash'>> = {}) => {
   const space = new SpaceIndex(TWO_LANE_MAP.width, TWO_LANE_MAP.height, 2);
   const state = new GameState(createDefaultGameConfig(), 1, matchWorldOf(TWO_LANE_MAP), { space });
   const factory = new EntityFactory(
@@ -67,9 +63,7 @@ const setUp = (
       postY: 20,
       homeX: 50,
       homeY: 20,
-      homeBox: pointRect({ x: 50, y: 20 }),
-      homeRadius: 10,
-      leashRadius: 8,
+      leash: circleLeash({ x: 50, y: 20 }, 10, 8),
       leashTolerance: 2,
       respawnTicks: 3600,
       canLevel: false,
@@ -147,9 +141,7 @@ describe('GuardController', () => {
     // The room's box, its front (east) edge 1.5 m past the throne point at (60, 20).
     const { guard, add, decide, moveTo } = setUp({
       homeX: 60,
-      homeBox: { x: 36.5, y: -1, width: 25, height: 42 },
-      homeRadius: 0,
-      leashRadius: 0,
+      leash: { box: { x: 36.5, y: -1, width: 25, height: 42 }, homeRadius: 0, leashRadius: 0 },
     });
     const enemy = add('dark', 61.4);
     const engaging = { fsm: 'engaging', targetId: enemy, leashX: 60, leashY: 20 };
@@ -346,9 +338,7 @@ describe('GuardController', () => {
       postY: 20,
       homeX: 100,
       homeY: 20,
-      homeBox: pointRect({ x: 100, y: 20 }),
-      homeRadius: 1,
-      leashRadius: 6,
+      leash: circleLeash({ x: 100, y: 20 }, 1, 6),
       leashTolerance: 2,
       respawnTicks: 3600,
       canLevel: false,

@@ -10,6 +10,7 @@ import { NoMapObjectOverlapInvariant } from './invariants/NoMapObjectOverlapInva
 import { NoRemovalWithoutCauseInvariant } from './invariants/NoRemovalWithoutCauseInvariant';
 import { OneSovereignPerTeamInvariant } from './invariants/OneSovereignPerTeamInvariant';
 import { PhaseMonotonicInvariant } from './invariants/PhaseMonotonicInvariant';
+import { SovereignInRoomInvariant } from './invariants/SovereignInRoomInvariant';
 import { StatusStacksWithinMaxInvariant } from './invariants/StatusStacksWithinMaxInvariant';
 import type { DefaultInvariantRunnerOptions } from './DefaultInvariantRunner.types';
 import { InvariantRunner } from './InvariantRunner';
@@ -21,6 +22,7 @@ export class DefaultInvariantRunner extends InvariantRunner {
     debug,
     logger,
     curves,
+    sovereigns,
     phaseOrder,
     terminalPhases,
   }: DefaultInvariantRunnerOptions) {
@@ -34,6 +36,7 @@ export class DefaultInvariantRunner extends InvariantRunner {
         new HordeMembershipConsistentInvariant(),
         new GuardWithinLeashInvariant(),
         new OneSovereignPerTeamInvariant(),
+        new SovereignInRoomInvariant(sovereigns),
         new LevelMatchesXpInvariant(curves),
         new StatusStacksWithinMaxInvariant(),
         new CaptureProgressBoundsInvariant(),

@@ -120,7 +120,9 @@ describe('GUARD_PLANS', () => {
     expect(outside).toEqual([]);
   });
 
-  it('puts no boss on a plan anchored on the Sovereign: a boss keeps a circle zone, not the throne room (DEC-461)', () => {
+  it('puts no boss on a plan anchored on the Sovereign: the throne-room table is guards only (DEC-460)', () => {
+    // A boss could read the throne room as its zone (DEC-486); the owner's table for the room
+    // names only light, medium and heavy guards, so a boss there is a content mistake.
     const bosses = Object.values(GUARD_PLANS)
       .filter(({ anchor }) => anchor === 'sovereign')
       .flatMap(({ table }) => table.map(({ mobId }) => mobId))

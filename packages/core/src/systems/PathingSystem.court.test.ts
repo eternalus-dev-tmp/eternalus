@@ -13,8 +13,8 @@ import { stampWalledCourt, WALLED_COURT } from '../map/__fixtures__/walledCourt'
 import { LaneFlowFields } from '../map/LaneFlowFields';
 import { SpaceIndex } from '../physics/SpaceIndex';
 import { GameState } from '../state/GameState';
+import { circleLeash } from '../state/guardLeashArea';
 import { matchWorldOf } from '../state/__fixtures__/matchWorld';
-import { pointRect } from '../utils/geometry';
 import { PathingSystem } from './PathingSystem';
 import { FORMATIONS, logger, STRATEGIES } from './__fixtures__/pathingSystemSetup';
 
@@ -175,9 +175,7 @@ describe('PathingSystem in a fort court (DEC-217 (15))', () => {
       postY: 21,
       homeX: 86,
       homeY: 20,
-      homeBox: pointRect({ x: 86, y: 20 }),
-      homeRadius: 10,
-      leashRadius: 20,
+      leash: circleLeash({ x: 86, y: 20 }, 10, 20),
       leashTolerance: 2,
       respawnTicks: 3600,
       canLevel: false,

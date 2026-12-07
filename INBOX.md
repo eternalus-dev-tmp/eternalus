@@ -3868,7 +3868,7 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     (11) approved, "One source" (question dialog): the capture court comes from the capture
     fort's drawn wall box, inset by the wall thickness, in the tidy PR.
 
-- [ ] **HC-B85 — The King's throne room: better than the design, not built, for sign-off
+- [x] **HC-B85 — The King's throne room: better than the design, not built, for sign-off
       (DEC-139; `feat/king-throne-room`, PR A on top of PR #178, critic items B1 to B3; Owner
       Calls v134).** Approve each part to schedule it, or say no. None of them changes what the
       player sees. Recommended: approve all three, in one follow-up PR after PR A.
@@ -3887,6 +3887,14 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     `BotMovement.moveTo`: it searches only when the line is blocked, has an optional cache keyed
     by `PathQuery.version` and an optional "only inside this area" test. It closes the
     `ponytail:` note in `heading`. Docs: 11 §6 names it. Low priority (2 Kings).
+  - Decision (sholtzman, Owner Calls v135, 2026-12-07; pasted in chat to
+    PR-REVIEW-COORDINATION-82): "A: approve all three, one follow-up PR after the throne-room
+    PR" (DEC-486). Built on `refactor/king-follow-ups-dec486`: `LeashArea` in
+    `state/guardLeashArea.ts`, `SovereignInRoomInvariant`, `ai/waypointStep.ts`; docs 18 §7,
+    11 §4.6, §4.8, §6 and §10, 15 §3. Part of (3) is not done: the King uses the helper with no
+    cache, so his path and the state hashes do not change, and the `ponytail:` note in `heading`
+    stays. Turning his cache on needs the five path fields in his memory, read and written as
+    the bot's are, and the `cache:` argument.
 
 - [ ] **HC-B86 — The King's cleave: better than the design, not built, for sign-off (DEC-139;
       `feat/king-move-casters`, PR C of DEC-480, critic items D1 and D2; Owner Calls v135).**
@@ -3902,6 +3910,28 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     `BossMoveSystem.ts`, `VeterancySystem.ts`, `PathingSystem.ts` and `CleaveAttackStrategy`. One
     state-level query (a `SpaceQuery` method or a `state/` helper) returns the ids in store order
     into its own buffer, and all five use it.
+
+- [ ] **HC-B87 — The King follow-ups: better than the design, not built, for sign-off (DEC-139;
+      `refactor/king-follow-ups-dec486`, the DEC-486 PR, critic items BTD1 to BTD3; Owner
+      Calls).** Approve each part to schedule it, or say no. None of them changes what the player
+      sees. Recommended: A, approve all three, in one follow-up PR after the DEC-486 PR. B:
+      approve (1) only. C: no.
+  - (1) One waypoint step for all three A\* walkers. Bot Legends and the King share
+    `ai/waypointStep.ts` (DEC-486 (3)). A stuck mob or bot Legend (`StuckSystem.plan`) still has
+    its own copy of the same step. `systems/` may not import `ai/`, so the helper and its types
+    move to `state/`, next to `PathQuery.types.ts`, and `StuckSystem` uses it too: a guard accepts
+    only a point inside its leash (`isInLeash`). `ChaseWatch` keeps its own cache.
+  - (2) The King's room as a leash area. `SovereignController` and `SovereignInRoomInvariant`
+    test the room with their own box functions (`clampToRect`, `isPointInRect`,
+    `distanceSquaredToRect`). His throne-room guards already read the same box as a `LeashArea`
+    (radius 0, leash 0). With that area, the King, his guards, the bosses and both invariants
+    follow one area rule, and the two invariants become one "past the leash plus a tolerance"
+    check. `clampToRect` then has no production caller, and the second copy of the rule "an axis
+    with no room left takes the box's centre" (`utils/geometry` and `state/guardLeashArea.ts`)
+    goes. First check that the results are equal. Low priority.
+  - (3) One test fixture for the `DefaultInvariantRunner` options. To add one option, DEC-486
+    changed 17 places in 7 test files and `Simulation.ts` that each build the runner. With one
+    shared fixture, the next option is a one-line change. Low priority.
 
 ## Requests for the agent - THESE SESSIONS ARE NO LONGER AROUND; THESE DECISIONS MUST BE MADE BY UPCOMING SESSIONS
 

@@ -13,8 +13,9 @@ import { matchWorldOf } from '../state/__fixtures__/matchWorld';
 import { TWO_LANE_MAP } from '../state/__fixtures__/twoLaneMap';
 import type { AiMemory } from '../state/AiState.types';
 import { GameState } from '../state/GameState';
+import { circleLeash } from '../state/guardLeashArea';
+import type { LeashArea } from '../state/guardLeashArea.types';
 import { TickRate } from '../utils/TickRate';
-import { pointRect } from '../utils/geometry';
 import { BossController } from './BossController';
 import { Perception } from './perception/Perception';
 
@@ -29,8 +30,11 @@ const REACH = ZONE - PROFILE.zoneMargin;
 
 const controller = new BossController(BOSS_PROFILES);
 
-/** A Greater Boss on a post at `HOME`, at `bossX`; `add` places Warriors, `decide` decides. */
-const setUp = (bossX = HOME.x) => {
+/**
+ * A Greater Boss on a post at `HOME` with the zone's circle (or `leash`), at `bossX`; `add` places
+ * Warriors, `decide` decides.
+ */
+const setUp = (bossX = HOME.x, leash: LeashArea = circleLeash(HOME, 5, ZONE - 5)) => {
   const space = new SpaceIndex(TWO_LANE_MAP.width, TWO_LANE_MAP.height, 2);
   const state = new GameState(CONFIG, 1, matchWorldOf(TWO_LANE_MAP), { space });
   const factory = new EntityFactory(
@@ -56,9 +60,7 @@ const setUp = (bossX = HOME.x) => {
     postY: HOME.y,
     homeX: HOME.x,
     homeY: HOME.y,
-    homeBox: pointRect({ x: HOME.x, y: HOME.y }),
-    homeRadius: 5,
-    leashRadius: ZONE - 5,
+    leash,
     leashTolerance: 3,
     respawnTicks: 0,
     canLevel: false,
@@ -104,6 +106,23 @@ describe('BossController', () => {
     expect(controller.hasProfile(PROFILE.id)).toBe(true);
     expect(controller.hasProfile('tower-guard')).toBe(false);
     expect(() => decide({}, undefined, 'tower-guard')).toThrow('tower-guard');
+  });
+
+  it('keeps to a box zone: it targets no unit past the box, and roams inside it less the margin (DEC-486)', () => {
+    // A 10 m x 40 m box round HOME: the circle that holds it reaches past its east side.
+    const box = { x: HOME.x - 5, y: HOME.y - 20, width: 10, height: 40 };
+    const { add, decide } = setUp(HOME.x, { box, homeRadius: 0, leashRadius: 0 });
+    add(HOME.x + 12);
+
+    const { memory } = decide({ fsm: 'roam' });
+    const margin = PROFILE.zoneMargin;
+    expect(Number(memory.roamX)).toBeGreaterThanOrEqual(box.x + margin);
+    expect(Number(memory.roamX)).toBeLessThanOrEqual(box.x + box.width - margin);
+    expect(Number(memory.roamY)).toBeGreaterThanOrEqual(box.y + margin);
+    expect(Number(memory.roamY)).toBeLessThanOrEqual(box.y + box.height - margin);
+
+    add(HOME.x + 3, HOME.y + 15);
+    expect(decide({ fsm: 'roam' }).memory.roamX).toBeUndefined();
   });
 
   it('decides nothing for a boss off a post', () => {

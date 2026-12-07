@@ -192,9 +192,9 @@ describe('the King (DEC-72)', () => {
         mobId: slot.mobId,
         home: { x: slot.homeX, y: slot.homeY },
         post: { x: slot.postX, y: slot.postY },
-        homeBox: slot.homeBox,
-        homeRadius: slot.homeRadius,
-        leashRadius: slot.leashRadius,
+        homeBox: slot.leash.box,
+        homeRadius: slot.leash.homeRadius,
+        leashRadius: slot.leash.leashRadius,
       };
       (slot.planId === 'stronghold-throne-room' ? throneRoom : palace).push(post);
     });

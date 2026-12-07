@@ -13,8 +13,8 @@ import { EntityFactory } from '../entities/EntityFactory';
 import { TWO_LANE_MAP } from '../state/__fixtures__/twoLaneMap';
 import { SpaceIndex } from '../physics/SpaceIndex';
 import { GameState } from '../state/GameState';
+import { circleLeash } from '../state/guardLeashArea';
 import { matchWorldOf } from '../state/__fixtures__/matchWorld';
-import { pointRect } from '../utils/geometry';
 import { MovementSystem } from './MovementSystem';
 import { PathingSystem } from './PathingSystem';
 import { AStarPathfinder } from '../map/AStarPathfinder';
@@ -60,9 +60,7 @@ describe('PathingSystem', () => {
         postY: 30,
         homeX: 60,
         homeY: 40,
-        homeBox: pointRect({ x: 60, y: 40 }),
-        homeRadius: 5,
-        leashRadius: 8,
+        leash: circleLeash({ x: 60, y: 40 }, 5, 8),
         leashTolerance: 2,
         respawnTicks: 3600,
         canLevel: false,
@@ -201,9 +199,7 @@ describe('PathingSystem', () => {
         postY: 20,
         homeX: 30,
         homeY: 20,
-        homeBox: pointRect({ x: 30, y: 20 }),
-        homeRadius: 10,
-        leashRadius: 20,
+        leash: circleLeash({ x: 30, y: 20 }, 10, 20),
         leashTolerance: 2,
         respawnTicks: 3600,
         canLevel: false,

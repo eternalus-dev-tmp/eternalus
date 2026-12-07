@@ -6,7 +6,7 @@ import { loadDefaultContent } from '../../content/loadDefaultContent';
 import { createDefaultEntityRegistry } from '../../entities/defaultEntityRegistry';
 import { EntityFactory } from '../../entities/EntityFactory';
 import { GameState } from '../../state/GameState';
-import { pointRect } from '../../utils/geometry';
+import { circleLeash } from '../../state/guardLeashArea';
 import { GuardWithinLeashInvariant } from './GuardWithinLeashInvariant';
 
 const setUp = () => {
@@ -29,9 +29,7 @@ const setUp = () => {
     postY: 0,
     homeX: 0,
     homeY: 0,
-    homeBox: pointRect({ x: 0, y: 0 }),
-    homeRadius: 14,
-    leashRadius: 8,
+    leash: circleLeash({ x: 0, y: 0 }, 14, 8),
     leashTolerance: 2,
     respawnTicks: 3600,
     canLevel: false,
@@ -85,9 +83,7 @@ describe('GuardWithinLeashInvariant', () => {
       postY: 21,
       homeX: 23.5,
       homeY: 21,
-      homeBox: { x: 0, y: 0, width: 25, height: 42 },
-      homeRadius: 0,
-      leashRadius: 0,
+      leash: { box: { x: 0, y: 0, width: 25, height: 42 }, homeRadius: 0, leashRadius: 0 },
       leashTolerance: 5.5,
       respawnTicks: 3600,
       canLevel: false,
@@ -124,9 +120,7 @@ describe('GuardWithinLeashInvariant', () => {
       postY: 0,
       homeX: 0,
       homeY: 0,
-      homeBox: pointRect({ x: 0, y: 0 }),
-      homeRadius: 1,
-      leashRadius: 6,
+      leash: circleLeash({ x: 0, y: 0 }, 1, 6),
       leashTolerance: 2,
       respawnTicks: 3600,
       canLevel: false,

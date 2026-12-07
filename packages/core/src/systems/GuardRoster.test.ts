@@ -119,7 +119,7 @@ describe('GuardRoster', () => {
     state.guards.forEach((post) => {
       const gap = Math.hypot(post.postX - post.homeX, post.postY - post.homeY);
       const plan = GUARD_PLANS[post.planId ?? ''];
-      expect(gap).toBeCloseTo(post.homeRadius + (plan?.postGap ?? Number.NaN));
+      expect(gap).toBeCloseTo(post.leash.homeRadius + (plan?.postGap ?? Number.NaN));
     });
   });
 
@@ -257,16 +257,16 @@ describe('GuardRoster', () => {
     );
     // The palace guards ring the palace's edge, leashed as a tower's guards.
     for (const post of palace) {
-      expect(post.homeRadius).toBeGreaterThan(0);
-      expect(post.leashRadius).toBe(GUARD_LEASH.tower);
-      expect(post.gap).toBeCloseTo(post.homeRadius + GUARD_LEASH.postGap);
+      expect(post.leash.homeRadius).toBeGreaterThan(0);
+      expect(post.leash.leashRadius).toBe(GUARD_LEASH.tower);
+      expect(post.gap).toBeCloseTo(post.leash.homeRadius + GUARD_LEASH.postGap);
     }
     // The throne-room Host rings the throne point inside the room, leashed to the room's box.
     for (const post of throneRoom) {
       expect({ x: post.homeX, y: post.homeY }).toEqual(throne);
-      expect(post.homeBox).toEqual(bounds);
-      expect(post.homeRadius).toBe(0);
-      expect(post.leashRadius).toBe(0);
+      expect(post.leash.box).toEqual(bounds);
+      expect(post.leash.homeRadius).toBe(0);
+      expect(post.leash.leashRadius).toBe(0);
       expect(isPointInRect({ x: post.postX, y: post.postY }, bounds)).toBe(true);
     }
     // The dark team has no Sovereign here, so no throne room: its Stronghold gets only its palace
@@ -872,7 +872,7 @@ describe('GuardRoster', () => {
       posts += 1;
       const gap = Math.hypot(post.postX - post.homeX, post.postY - post.homeY);
       expect(state.worldObjects?.blockingAt({ x: post.postX, y: post.postY }, 0.4)).toBeNull();
-      expect(gap - post.homeRadius).toBeLessThanOrEqual(plan.leashRadius);
+      expect(gap - post.leash.homeRadius).toBeLessThanOrEqual(plan.leashRadius);
     });
     expect(posts).toBe(4);
   });
@@ -931,7 +931,7 @@ describe('GuardRoster', () => {
       posts += 1;
       const gap = Math.hypot(post.postX - post.homeX, post.postY - post.homeY);
       expect(state.worldObjects?.blockingAt({ x: post.postX, y: post.postY }, 0.4)).toBeNull();
-      expect(gap - post.homeRadius).toBeLessThanOrEqual(base.leashRadius);
+      expect(gap - post.leash.homeRadius).toBeLessThanOrEqual(base.leashRadius);
     });
     expect(posts).toBe(4);
   });
@@ -1031,7 +1031,7 @@ describe('GuardRoster', () => {
       const [post] = posts();
       if (post === undefined) throw new Error('no zone post');
       const at = { x: post.postX, y: post.postY };
-      expect(post.homeRadius).toBe(0);
+      expect(post.leash.homeRadius).toBe(0);
       expect(area.contains(at)).toBe(true);
       expect(state.worldObjects?.blockingAt(at, 0.8)).toBeNull();
       // A zone has no Health, yet counts as standing: the post is filled.

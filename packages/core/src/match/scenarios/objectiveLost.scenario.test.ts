@@ -4,6 +4,7 @@ import { Health } from '../../components/Health';
 import { WinObjective } from '../../components/WinObjective';
 import { createDefaultGameConfig } from '../../config/defaultGameConfig';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from '../../config/matchPhases';
+import { SOVEREIGN_PROFILES } from '../../content/ai/sovereigns/sovereignProfiles';
 import { RUINED_FORT_WALL_DEFINITION } from '../../content/maps/mapObjectDefinitions';
 import { loadDefaultContent } from '../../content/loadDefaultContent';
 import { loadScoring } from '../../content/match/loadScoring';
@@ -54,6 +55,7 @@ const playOut = (prepare: (state: GameState) => void = () => undefined) => {
       debug: TEST_DEBUG_CONFIG,
       logger,
       curves: CURVES,
+      sovereigns: SOVEREIGN_PROFILES,
       phaseOrder: MATCH_PHASES,
       terminalPhases: TERMINAL_MATCH_PHASES,
     }),

@@ -323,6 +323,12 @@ export type SovereignProfileDefinition = {
    */
   readonly roomMargin: number;
   /**
+   * How far past the room's box its centre may stand before `sovereign-in-room` reports it
+   * (DEC-486): one decision's walk, the wait at the unit cap included, as a guard's
+   * `leashTolerance` (it stands at no target outside the room, so no stance is added).
+   */
+  readonly roomTolerance: number;
+  /**
    * A point this close counts as reached: the throne point it walks back to with no target, or the
    * room point nearest a target it walks to.
    */

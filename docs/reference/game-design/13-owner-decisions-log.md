@@ -21,6 +21,18 @@ overridden by the product owner. Decisions arrive through `INBOX.md`; once imple
 recorded here (newest batch first) and the affected docs are updated or linked. Precedence:
 ADRs > this log > the reference docs > the source transcriptions.
 
+## Batch 2026-12-07 (Owner Calls v135: the King's critic follow-ups)
+
+The owner's answers of 2026-12-07 to Owner Calls v135, pasted in chat to the session
+PR-REVIEW-COORDINATION-82 at about 06:25Z (verbatim file:
+`eternalus-agent-work/owner-answers-2026-12-07/answers-v135.md`). The batch is DEC-485 to
+DEC-487. Each row lands with the PR that builds it. DEC-486 is built on
+`refactor/king-follow-ups-dec486`.
+
+| ID      | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Docs changed                                         |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| DEC-486 | **One leash value, a runtime check that the King stays in his room, and one waypoint helper** (HC-B85; critic items B1 to B3 of King PR A, DEC-139). Card "King throne room: code better than the design": none of the three changes what the player sees. The owner chose "A: approve all three, one follow-up PR after the throne-room PR". Built on `refactor/king-follow-ups-dec486`: (1) a guard post keeps its leash in one value, `LeashArea` (`GuardSlot.leash`: the anchor's box, its radius and `leashRadius`), and every guard and boss reads it only through `state/guardLeashArea.ts`, so a boss's zone is its post's leash area; (2) `SovereignInRoomInvariant` (`sovereign-in-room`, periodic, error) checks that the centre of a living King stays in his room's box plus his profile's `roomTolerance`; (3) the bot and the King take their waypoint through one helper, `ai/waypointStep.ts`. | architecture 18 §7, 11 §4.6, §4.8, §6 and §10, 15 §3 |
+
 ## Batch 2026-12-06 (Owner Calls v126 and v131: the King's code clean-ups and his room's front)
 
 The owner's answers of 2026-12-06 to Owner Calls v126 (pasted in chat to the session

@@ -7,6 +7,7 @@ import type { Entity } from '../entities/Entity';
 import type { GameState } from '../state/GameState';
 import type { Team } from '../teams/teams.types';
 import type { GuardSlot } from '../state/GuardStore.types';
+import type { LeashArea } from '../state/guardLeashArea.types';
 import type { Rect, Vec2 } from '../utils/geometry.types';
 
 /**
@@ -30,11 +31,8 @@ export type PostLayout = {
   readonly center: Vec2;
   /** Posts stand on a ring this far from `center`. */
   readonly ring: number;
-  /** The box the leash is measured from: of no size at `center`, or the throne room (DEC-461). */
-  readonly homeBox: Rect;
-  /** The leash is measured from `homeBox` grown by this radius. */
-  readonly homeRadius: number;
-  readonly leashRadius: number;
+  /** The area the guards stay in: a circle round `center`, or the throne room (DEC-461). */
+  readonly leash: LeashArea;
   readonly leashTolerance: number;
   readonly respawnTicks: number;
   /** The tick the posts are first filled, or `null`: not until `GuardRoster.activate`. */

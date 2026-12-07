@@ -7,8 +7,8 @@ import { ContentCatalogue } from '../../content/ContentCatalogue';
 import type { LevelCurveDefinition } from '../../content/progression/progression.types';
 import { Entity } from '../../entities/Entity';
 import { GameState } from '../../state/GameState';
+import { circleLeash } from '../../state/guardLeashArea';
 import type { Team } from '../../teams/teams.types';
-import { pointRect } from '../../utils/geometry';
 import { LevelMatchesXpInvariant } from './LevelMatchesXpInvariant';
 
 const CURVE: LevelCurveDefinition = { id: 'test', xpToNext: [100, 150], cap: 3 };
@@ -181,9 +181,7 @@ describe('LevelMatchesXpInvariant', () => {
           postY: 0,
           homeX: 0,
           homeY: 0,
-          homeBox: pointRect({ x: 0, y: 0 }),
-          homeRadius: 1,
-          leashRadius: 6,
+          leash: circleLeash({ x: 0, y: 0 }, 1, 6),
           leashTolerance: 0,
           respawnTicks: 3600,
           canLevel: false,
@@ -254,9 +252,7 @@ describe('LevelMatchesXpInvariant', () => {
           postY: 0,
           homeX: 0,
           homeY: 0,
-          homeBox: pointRect({ x: 0, y: 0 }),
-          homeRadius: 0,
-          leashRadius: 6,
+          leash: circleLeash({ x: 0, y: 0 }, 0, 6),
           leashTolerance: 0,
           respawnTicks: 0,
           canLevel: true,

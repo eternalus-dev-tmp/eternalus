@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { pointRect } from '../utils/geometry';
 import { GuardStore } from './GuardStore';
+import { circleLeash } from './guardLeashArea';
 
 const POST = {
   id: 'entity-1:0',
@@ -14,9 +14,7 @@ const POST = {
   postY: 2,
   homeX: 0,
   homeY: 0,
-  homeBox: pointRect({ x: 0, y: 0 }),
-  homeRadius: 1,
-  leashRadius: 8,
+  leash: circleLeash({ x: 0, y: 0 }, 1, 8),
   leashTolerance: 2,
   respawnTicks: 3600,
   canLevel: false,
