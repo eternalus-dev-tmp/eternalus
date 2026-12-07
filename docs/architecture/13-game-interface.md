@@ -753,8 +753,9 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   `persistenceSlice` also keeps the event's `detail`, and the notice shows 14 §10's own line for
   `version` and `blocked` (DEC-471). **Appended 2026-12-07 (DEC-485):** `bridge/events.ts`
   declares `PersistenceFailureKind`, and the event's `detail` has that type, as §5 says.
-  `game/createPersistence.ts` sends a kind outside the type as `null`. The keys of
-  `persistence.byCause` have that type too, so the compiler rejects a wrong key.
+  The storage fallback gives `game/createPersistence.ts` a typed kind, so a new storage failure
+  kind that the type lacks is a compile error. The keys of `persistence.byCause` have that type
+  too, so the compiler rejects a wrong key.
 - **HUD data.** `MatchBridge` publishes `match-clock` and `hud-state` every 6 ticks and
   `structure-state` and `capture-state` every 30, from `Match`'s tick. It joins the HUD player
   from the player's `EntitySnapshot` groups (health, maximum health, aether, level and XP live;

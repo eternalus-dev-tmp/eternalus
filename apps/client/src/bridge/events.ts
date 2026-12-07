@@ -232,8 +232,8 @@ export type MatchClock = {
 export type PersistenceStatus = 'ready' | 'degraded';
 
 /**
- * Why storage fell back to memory: the `StorageError` kinds of architecture 14 §10 that the
- * adapter raises, and `unknown` for any other failure. One type for the failure kinds, so the
+ * Why storage fell back to memory: the architecture 14 §10 kinds that make storage fall back
+ * (`degraded`), and `unknown` for any other failure. One type for the failure kinds, so the
  * compiler checks the notice lines against it (DEC-485).
  */
 export type PersistenceFailureKind = 'unavailable' | 'version' | 'blocked' | 'unknown';

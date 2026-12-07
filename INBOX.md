@@ -365,8 +365,8 @@ Reply inline (`Decision: …`).
       Calls card HC-B84 asks this.
   - Answered 2026-12-07 (Owner Calls v135, DEC-485): "A: one type for the failure names".
     Applied on `feat/loadout-per-legend` (PR #179): `PersistenceFailureKind` in `bridge/events.ts`
-    types `detail`, `game/createPersistence.ts` narrows the kind to it, and the 13 §5 code block
-    shows the type. The lines in `ui/strings.ts` get the type as a declared type, not through
+    types `detail`, the storage fallback passes the kind typed to `game/createPersistence.ts`,
+    and the 13 §5 code block shows the type. The lines in `ui/strings.ts` get the type as a declared type, not through
     `satisfies`: the notice looks a line up by a typed `detail`, and that needs the declared key
     type. A wrong key is still a compile error.
 

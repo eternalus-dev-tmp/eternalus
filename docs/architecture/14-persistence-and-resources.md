@@ -576,7 +576,12 @@ session phase but the match (DEC-447, DEC-470). The slice also keeps the event's
 upgrades the database) closes the connection, so later saves reject, but nothing reports `degraded`
 and no notice shows: §4's "reload to continue" detail is not built. §12's contract suite and the
 adapter's own cases (reads and writes, upgrade, newer version, blocked, abort, `versionchange`) run
-against `fake-indexeddb` (DEC-354 (4)), one fresh `IDBFactory` per test.
+against `fake-indexeddb` (DEC-354 (4)), one fresh `IDBFactory` per test. **Appended 2026-12-07
+(DEC-485):** the event's `detail` is a `PersistenceFailureKind` (`bridge/events.ts`): the §10 kinds
+that make storage fall back, and `unknown` for any other failure. `StorageFallback.reportError`
+passes the kind typed, so a new fallback kind is a compile error until the type and the notice
+lines have it. The "reload to continue" detail of a `versionchange`, when built, joins the type as
+a new kind.
 
 ADR 0028 (DEC-298) registers contributor-confirmed art using attachmentReferenceId and the user-authorised-art licence. hasAssetProvenance checks each reference against its documented record. Sprite atlases use the `sprite-atlas` asset type and the sprite sheet group family of §11 (DEC-398, card PR170 (9)): each sheet is its own group, `sprite-atlas:<asset id>`, and the whole family sits in one manifest file (`legendSpriteAssets.ts`) and one folder (`assets/match/legends/`).
 
