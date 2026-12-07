@@ -42,3 +42,14 @@ Post-presentation Â· feat/boss-brain (PR #187, base `phase/post-presentation`) Â
 - Added 2026-12-06 (E7-BOSS-BRAIN-16): the owner answered HC-Q171 with A (keep it), DEC-482. The
   decisions log has the row, FR-045 has a note, `INBOX.md` brain item (17) is marked answered, and
   `BossMoveSystem.unitsHit` cites it. No behaviour change.
+- Added 2026-12-06 (E7-BOSS-BRAIN-17): critic loop 2 gave PASS with one should-fix and nits.
+  Done: the `BossController` class TSDoc says it reads its attack target from state (item 1); the
+  leash test's back-out is 90 s, not 60 s, with a note to run the no-leash break again after a
+  retune (item 2); "footprint" in its comment (item 3); the cue test gives `time` a value far
+  from `frameTick`, so it fails if the cue reads `time` (item 5); line wraps (item 7); the
+  DEC-482 row and INBOX (17) give the card's numbers, about 21 m for a slam and 23 m for a sweep
+  (item 8); the DEC-429 slam test puts the boss on a 4 m zone and still hits the unit outside it,
+  so it pins DEC-482 (item 9); doc 11 says the beam stops at the zone edge and the slam and
+  sweeps do not (item 13). Not taken: items 6, 10 and 11 (noted in the PR), item 12 (no history
+  rewrite). Break checks 71b, 72 and 73 turned the targeted tests red, and each file was restored
+  byte for byte.

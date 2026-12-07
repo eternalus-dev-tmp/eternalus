@@ -282,7 +282,8 @@ flowchart LR
 - Boss phase cues: `EntityLayer` has `BossPhaseCueView` draw a boss's phase cue (DEC-417) as a
   pass before every entity of its layer, so the cue lies on the ground under them. The view reads
   only the snapshot's `bossPhase` group and the draw state's `frameTick` (the snapshot's tick plus
-  `alpha`), so a replay draws the same cue. The look of each phase is in `BossPhaseCueView.constants.ts`.
+  `alpha`), so a replay draws the same cue. The look of each phase is in
+  `BossPhaseCueView.constants.ts`.
 - Fallen Legend bodies: `LegendBodies` (`game/`) reads `entity-removed` with the cause `died`
   through `Simulation.on` and keeps where each Legend last stood, from the latest snapshot; the
   view draws those bodies greyed out for the rest of the match (DEC-295). Presentation only: core
