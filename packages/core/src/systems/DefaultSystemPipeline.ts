@@ -4,7 +4,7 @@ import { KillCredit } from '../combat/KillCredit';
 import type { LaneProgressOf } from '../combat/MinionStrengthStep.types';
 import { Footprint } from '../components/Footprint';
 import { StatusEffectApplier } from '../combat/StatusEffectApplier';
-import { BOSS_MOVES } from '../content/ai/bosses/bossProfiles';
+import { BOSS_MOVES } from '../content/ai/moveCasters';
 import { HORDE_STEERING } from '../content/ai/hordeSteering';
 import { LEGEND_RESPAWN_SECONDS } from '../content/progression/legendRespawn';
 import { loadStuckDetection } from '../content/ai/loadStuckDetection';

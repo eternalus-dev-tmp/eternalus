@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BossMoveCast } from '../../components/BossMoveCast';
 import { Health } from '../../components/Health';
 import { createDefaultGameConfig } from '../../config/defaultGameConfig';
-import { loadBossTelegraphTicks } from '../../content/ai/bosses/bossProfiles';
+import { loadBossTelegraphTicks } from '../../content/ai/moveCasters';
 import { GREATER_BOSS_PROFILE } from '../../content/ai/bosses/greaterBoss';
 import { MONARCH_PROFILE } from '../../content/ai/sovereigns/sovereignProfiles';
 import { loadDefaultContent } from '../../content/loadDefaultContent';

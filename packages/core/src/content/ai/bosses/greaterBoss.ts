@@ -6,6 +6,7 @@ import {
 } from '../../mobs/greaterBoss';
 import { GUARD_LEASH } from '../../structures/guardLeash';
 import type { BossMoveDefinition, BossProfileDefinition } from '../ai.types';
+import { BEAM_SHAPE } from '../beamShape';
 
 /** The Greater Boss's sweep (balancing.md "cone knockback", the MiniBoss row's sweep). */
 const GREATER_BOSS_SWEEP = {
@@ -39,11 +40,7 @@ const GREATER_BOSS_WIDE_SWEEP = {
  */
 const GREATER_BOSS_BEAM = {
   id: 'greater-boss-beam',
-  effect: 'line',
-  // TUNE: the Magus's Death Ray beam (balancing.md, 30 m × 1.5 m), the only beam in the docs
-  length: 30,
-  width: 1.5,
-  range: 30, // TUNE: starts the beam once the target is within its length
+  ...BEAM_SHAPE,
   // TUNE: balancing.md does not say whether the beam is heavy or light; heavy, 0.45 ×
   // refHealth (INBOX)
   damage: GREATER_BOSS_HEAVY_HIT,

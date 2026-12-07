@@ -163,6 +163,44 @@ describe('the King (DEC-72)', () => {
     expect(health?.current).toBeLessThan(health?.max ?? 0);
   });
 
+  it('hits two units in front of him with one swing (cleave, DEC-480 (6))', () => {
+    const { simulation, state, king } = setUp();
+    // Two strays 2.6 m from him, 0.5 m to each side of one line into his throne room: both in his
+    // reach, spawned on one tick, so his first swing finds both.
+    const { position } = king.getComponent(Transform);
+    const before = new Set<string>();
+    state.entities.forEach(({ id }) => before.add(id));
+    for (const side of [-0.5, 0.5]) {
+      simulation.enqueueCommand({
+        type: 'dev-spawn',
+        kind: 'light-mob',
+        definitionId: 'light-camp-mob',
+        team: 'neutral',
+        at: {
+          x: position.x + side,
+          y: position.y - 2.6,
+        },
+        count: 1,
+      });
+    }
+    simulation.step();
+    const strays: string[] = [];
+    state.entities.forEach(({ id }) => {
+      if (!before.has(id)) strays.push(id);
+    });
+    const swings = new Map<number, Set<string>>();
+    simulation.on('damage-applied', ({ targetId, source }) => {
+      if (source.attackerId !== king.id) return;
+      swings.set(simulation.tick, (swings.get(simulation.tick) ?? new Set()).add(targetId));
+    });
+
+    for (let tick = 0; tick < 5 * config.tickRate && swings.size === 0; tick += 1) {
+      simulation.step();
+    }
+    expect(strays).toHaveLength(2);
+    expect([...swings.values()]).toEqual([new Set(strays)]);
+  });
+
   it('leaves alone a unit 1 m past a side of his throne room and stays at his throne (DEC-461)', () => {
     const { simulation, king, throne, room, hits, spawn } = setUp();
     const outside = spawn('light-camp-mob', 'neutral', { x: 0, y: room.y - 1 - throne.y });

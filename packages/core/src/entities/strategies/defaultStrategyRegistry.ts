@@ -1,4 +1,5 @@
 import { HORDE_STEERING } from '../../content/ai/hordeSteering';
+import { LARGEST_BODY_RADIUS } from '../../content/units/largestBodyRadius';
 import type { AttackStrategyId, MovementStrategyId } from '../../content/units/units.types';
 import type { AttackStrategy } from './AttackStrategy.types';
 import { LaneFollowMovementStrategy } from './LaneFollowMovementStrategy';
@@ -24,6 +25,6 @@ export const createDefaultStrategyRegistry = (): StrategyRegistry => ({
   },
   attack: {
     melee: new MeleeAttackStrategy(),
-    cleave: new CleaveAttackStrategy(),
+    cleave: new CleaveAttackStrategy(LARGEST_BODY_RADIUS),
   },
 });

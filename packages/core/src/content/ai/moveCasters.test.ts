@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { SOVEREIGN_PROFILES } from '../sovereigns/sovereignProfiles';
-import { BOSS_MOVES, BOSS_PROFILES, loadBossTelegraphTicks } from './bossProfiles';
+import { BOSS_PROFILES } from './bosses/bossProfiles';
+import { BOSS_MOVES, loadBossTelegraphTicks } from './moveCasters';
+import { SOVEREIGN_PROFILES } from './sovereigns/sovereignProfiles';
 
-describe('bossProfiles', () => {
+describe('moveCasters', () => {
   // `BossMoveHandler` finds a caster's moves by its AI profile id only, so a boss and a Sovereign
   // must never share a profile id or a move id.
   it('keeps every boss and Sovereign profile id, and every move id, apart', () => {
