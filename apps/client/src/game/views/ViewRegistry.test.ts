@@ -21,6 +21,7 @@ const entity = (kind: string, family: string): EntitySnapshot => ({
   capture: null,
   aura: null,
   gem: null,
+  bossPhase: null,
 });
 
 describe('ViewRegistry', () => {

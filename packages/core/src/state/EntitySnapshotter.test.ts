@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { BossPhase } from '../components/BossPhase';
 import { Capturable } from '../components/Capturable';
 import { CombatHitbox } from '../components/CombatHitbox';
 import { Footprint } from '../components/Footprint';
@@ -86,6 +87,17 @@ describe('EntitySnapshotter', () => {
 
     expect(snapshotter.snapshotOf(house).mapObjectId).toBe('house-7');
     expect(snapshotter.snapshotOf(new Bare('entity-2', 'bare'))).not.toHaveProperty('mapObjectId');
+  });
+
+  it("gives a boss's phase and the tick it changed, and null before its first hit or change", () => {
+    const boss = new Bare('entity-1', 'greater-boss');
+    const snapshotter = new EntitySnapshotter(4, CURVES);
+    expect(snapshotter.snapshotOf(boss).bossPhase).toBeNull();
+
+    const phase = new BossPhase();
+    phase.enter('hurt', 42);
+    boss.addComponent(phase);
+    expect(snapshotter.snapshotOf(boss).bossPhase).toEqual({ phase: 'hurt', changedTick: 42 });
   });
 
   it("puts a big boss's body outline where it stands, and leaves the key out for every other entity", () => {

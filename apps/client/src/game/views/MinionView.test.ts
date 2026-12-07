@@ -27,6 +27,7 @@ const unit = (weight: MinionWeight, team: EntitySnapshot['team'] = 'light'): Ent
   capture: null,
   aura: null,
   gem: null,
+  bossPhase: null,
 });
 const draw = (entity: EntitySnapshot, isFocused = false): RecordingRenderer => {
   const renderer = new RecordingRenderer();

@@ -7,6 +7,7 @@ import { contentSlice } from '../../bridge/slices/contentSlice';
 import { developerMenuSlice } from '../../bridge/slices/developerMenuSlice';
 import type { PlayableTeam } from '../../bridge/domain.types';
 import { STRINGS } from '../strings';
+import { DeveloperBossPhase } from './DeveloperBossPhase';
 import { DeveloperLegends } from './DeveloperLegends';
 import styles from './DeveloperMenu.module.css';
 import { DeveloperRemoveEntity } from './DeveloperRemoveEntity';
@@ -18,12 +19,12 @@ const TEAMS: readonly PlayableTeam[] = ['light', 'dark'];
 /**
  * The developer menu (13 §4; Architect's Table is the proposed name): spawn a horde of mobs at a
  * map structure, add a bot Legend of a class at its team's Stronghold or remove a Legend (the team
- * picker serves both adds), remove an entity by id, and sim mode (take the human off its Legend or
- * put the human on a chosen one, FR-099). Each button emits one `dev-command`
- * intent; `Match` enqueues it as a `Command` and core validates it. It renders nothing unless the
- * session enabled the menu (`?dev=1`) and the `toggle-developer-menu` key opened it, and it knows
- * nothing of the simulation: its pickers arrive in the `developer-menu` state and the display
- * catalogue.
+ * picker serves both adds), remove an entity by id, sim mode (take the human off its Legend or
+ * put the human on a chosen one, FR-099), and set a boss's phase (DEC-417). Each button emits one
+ * `dev-command` intent; `Match` enqueues it as a `Command` and core validates it. It renders
+ * nothing unless the session enabled the menu (`?dev=1`) and the `toggle-developer-menu` key
+ * opened it, and it knows nothing of the simulation: its pickers arrive in the `developer-menu`
+ * state and the display catalogue.
  */
 export function DeveloperMenu(): ReactElement | null {
   const state = useAppSelector(developerMenuSlice.selectors.selectDeveloperMenu);
@@ -84,6 +85,7 @@ function DeveloperPanel({
         legends={legends}
         controllerIds={controllerIds}
       />
+      <DeveloperBossPhase />
     </aside>
   );
 }

@@ -12,8 +12,9 @@ import type { System, SystemContext } from './System.types';
 /**
  * Lands boss moves (architecture 11 §4.6) on their landing tick: the move's effect strategy (by
  * its `effect` id) hits the living non-neutral units inside its shape through the damage pipeline,
- * in id order, then `boss-move-executed` is emitted. A unit that left the shape during the
- * telegraph is not hit. Interim for doc 05's `AbilitySystem` and its `AbilityEffect` strategies.
+ * in id order, then `boss-move-executed` is emitted. A shape's reach counts from the boss's whole
+ * drawn body, not its centre (DEC-429). A unit that left the shape during the telegraph is not
+ * hit. Interim for doc 05's `AbilitySystem` and its `AbilityEffect` strategies.
  */
 export class BossMoveSystem implements System {
   public readonly name = 'boss-move';
@@ -50,7 +51,7 @@ export class BossMoveSystem implements System {
         bossId: boss.id,
         at: transform.position,
         facing: transform.facing,
-        unitsWithin: (radius) => this.unitsHit(state, transform.position, radius),
+        unitsWithin: (radius) => this.unitsHit(state, boss.id, transform.position, radius),
         strike: (targetId, amount) => {
           this.damage.apply(state, targetId, amount, {
             attackerId: boss.id,
@@ -68,21 +69,39 @@ export class BossMoveSystem implements System {
     this.effects[move.effect].land(move, landing);
   }
 
-  /** The living non-neutral units whose centres are within `radius` of `at`, in id order. */
-  private unitsHit(state: GameState, at: Vec2, radius: number): readonly EntityId[] {
+  /**
+   * The living non-neutral units whose centres are within `radius` of the body of `bossId`, which
+   * stands at `at` (`EntityStore.gapFromBody`, DEC-429), in id order. Not cut to the boss's zone: a
+   * slam or a sweep hits a unit outside it too (DEC-482). The strip moves cut it (`unitsAlong`).
+   */
+  private unitsHit(
+    state: GameState,
+    bossId: EntityId,
+    at: Vec2,
+    radius: number,
+  ): readonly EntityId[] {
     this.hit.length = 0;
-    const { space } = state;
+    const { space, entities } = state;
     if (space === null) {
       return this.hit;
     }
     if (this.found.length < space.count) {
       this.found = new Int32Array(Math.max(space.count, 2 * this.found.length));
     }
-    const count = space.queryCircle(at.x, at.y, radius, this.found);
+    const { positions } = space;
+    const reach = radius + entities.bodyExtentOf(bossId);
+    const count = space.queryCircle(at.x, at.y, reach, this.found);
     for (let index = 0; index < count; index += 1) {
-      const id = space.idAt(this.found[index] ?? 0);
-      const team = state.entities.teamOf(id);
-      if (team !== undefined && team !== 'neutral' && state.entities.isAlive(id)) {
+      const slot = this.found[index] ?? 0;
+      const id = space.idAt(slot);
+      const team = entities.teamOf(id);
+      const point = { x: positions[2 * slot] ?? 0, y: positions[2 * slot + 1] ?? 0 };
+      if (
+        team !== undefined &&
+        team !== 'neutral' &&
+        entities.isAlive(id) &&
+        (entities.gapFromBody(bossId, point) ?? Number.POSITIVE_INFINITY) <= radius
+      ) {
         this.hit.push(id);
       }
     }

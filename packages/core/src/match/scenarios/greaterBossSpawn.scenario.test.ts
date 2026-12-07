@@ -6,7 +6,6 @@ import { createDefaultGameConfig } from '../../config/defaultGameConfig';
 import { timelineFrameOf } from '../../config/timelineFrameOf';
 import { GREATER_BOSS_PROFILE } from '../../content/ai/bosses/greaterBoss';
 import { ContentValidationError } from '../../content/ContentValidationError';
-import { LEGEND_CLASSES } from '../../content/legends/legendCatalogue';
 import { MOB_DEFINITIONS } from '../../content/mobs/mobCatalogue';
 import { GUARD_LEASH } from '../../content/structures/guardLeash';
 import { TEST_DEBUG_CONFIG } from '../../diagnostics/InvariantRunner.constants';
@@ -20,10 +19,12 @@ import {
   bossesOf,
   markTick,
   match,
+  positionOf,
   spawnWarrior,
   stateOf,
   stepTo,
   theBoss,
+  toughen,
 } from './__fixtures__/greaterBossMatch';
 
 const [SLAM] = GREATER_BOSS_PROFILE.moves;
@@ -117,44 +118,59 @@ describe('the Greater Boss spawns at the gem eruption (scenario, 12 §3)', () =>
     const { simulation, config, spawnTick, feature } = match();
     const zone = GUARD_LEASH.greaterBossZone;
     stepTo(simulation, spawnTick + 1);
-    const boss = theBoss(simulation);
+    // The Legend waits just inside the edge, below and to the left of the centre. The boss's
+    // outline is its side-view art, widest to the left and right, so a Legend due west would
+    // start in its sweep.
     const warriorId = spawnWarrior(simulation, {
-      x: feature.position.x - (zone - 4),
-      y: feature.position.y,
+      x: feature.position.x - (zone - 1) * Math.SQRT1_2,
+      y: feature.position.y + (zone - 1) * Math.SQRT1_2,
     });
-    simulation.enqueueCommand({ type: 'attack-target', actorId: warriorId, targetId: boss.id });
+    // It lives through the boss's beams (DEC-371 E7), so it can get away.
+    toughen(simulation, warriorId);
     const fromCentre = (): number => {
       const at = theBoss(simulation).transform;
       return at === null ? NaN : Math.hypot(at.x - feature.position.x, at.y - feature.position.y);
     };
-    const gapToWarrior = (): number => {
-      const at = theBoss(simulation).transform;
-      const warrior = simulation.snapshot().entities.find(({ id }) => id === warriorId);
-      return at === null || warrior?.transform == null
-        ? Infinity
-        : Math.hypot(at.x - warrior.transform.x, at.y - warrior.transform.y);
+    // The boss's reach counts from its drawn body, not its centre (DEC-429).
+    const gapToLegend = (): number => {
+      const legend = positionOf(simulation, warriorId);
+      const gap =
+        legend === null
+          ? undefined
+          : stateOf(simulation).entities.gapFromBody(theBoss(simulation).id, legend);
+      return gap ?? NaN;
     };
     let farthest = 0;
-    // Just outside the slam's range (centre to centre), so the Legend turns before it is struck.
-    const runAway = SLAM.range + LEGEND_CLASSES.get('warrior').footprintRadius + 0.5;
-    // The boss walks out to the Legend; once it is close, the Legend backs out of the zone, faster
-    // than the boss, which follows it until it leaves the leash.
-    for (let tick = 0; tick < 15 * config.tickRate && gapToWarrior() > runAway; tick += 1) {
+    const step = (): void => {
       simulation.step();
       farthest = Math.max(farthest, fromCentre());
+    };
+    // The boss beams it from afar and walks out to it while the beam cools (DEC-371 E7), until its
+    // close moves reach it: about 15 s, capped at 90 s. The Legend starts out of their reach.
+    const capTicks = 90 * config.tickRate;
+    expect(gapToLegend()).toBeGreaterThan(SLAM.range + 2);
+    let pullTicks = 0;
+    while (gapToLegend() > SLAM.range + 2 && pullTicks < capTicks) {
+      step();
+      pullTicks += 1;
     }
+    // Then the Legend backs out of the zone and stays out for 90 s. The boss does not follow it
+    // out. With no leash it would: it creeps out between its beams and leaves the zone in about
+    // 50 s. That time depends on TUNE numbers (boss speed, beam cooldown, telegraph). After a
+    // retune, check that this test still fails with no leash: make `BossController.clampToZone`
+    // return the point unchanged and let `targetsOf` take units from 4 times the zone radius. The
+    // test must go red (today the `guard-within-leash` invariant fails first).
     simulation.enqueueCommand({ type: 'move', actorId: warriorId, direction: { x: -1, y: 0 } });
-    for (let tick = 0; tick < 10 * config.tickRate; tick += 1) {
-      simulation.step();
-      farthest = Math.max(farthest, fromCentre());
+    for (let tick = 0; tick < 90 * config.tickRate; tick += 1) {
+      step();
     }
-    const warrior = simulation.snapshot().entities.find(({ id }) => id === warriorId);
 
-    // The Legend got away, out of the zone; the boss followed it until it left the leash.
-    expect(warrior?.transform?.x).toBeLessThan(feature.position.x - 2 * zone);
-    expect(farthest).toBeGreaterThan(zone / 2);
-    expect(farthest).toBeLessThanOrEqual(zone);
-  });
+    // The boss came out to the Legend; the Legend got out of the zone; the boss's footprint
+    // never left it.
+    expect(pullTicks).toBeLessThan(capTicks);
+    expect(positionOf(simulation, warriorId)?.x).toBeLessThan(feature.position.x - 2 * zone);
+    expect(farthest + BOSS.footprintRadius).toBeLessThanOrEqual(zone);
+  }, 120_000);
 
   it('does not respawn once it dies', () => {
     const { simulation, config, spawnTick, feature } = match();

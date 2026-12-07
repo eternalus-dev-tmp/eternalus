@@ -363,6 +363,7 @@ describe('MiniMapView unit markers (DEC-187)', () => {
       capture: null,
       aura: null,
       gem: null,
+      bossPhase: null,
     };
     const counters = { unitsRequested: 0, unitsSuppressed: 0, towersLostByLane: {} };
     const snapshot: Snapshot = {

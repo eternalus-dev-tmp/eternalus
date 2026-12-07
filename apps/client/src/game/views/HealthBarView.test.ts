@@ -28,6 +28,7 @@ const unit: EntitySnapshot = {
   capture: null,
   aura: null,
   gem: null,
+  bossPhase: null,
 };
 
 /** The colours `HealthBarView` fills for `entity`, in drawing order. */

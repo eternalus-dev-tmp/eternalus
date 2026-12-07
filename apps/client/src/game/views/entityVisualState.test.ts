@@ -21,6 +21,7 @@ describe('withVisualRadius', () => {
         capture: null,
         aura: null,
         gem: null,
+        bossPhase: null,
       },
       position: { x: 1, y: 2 },
       isFocused: true,

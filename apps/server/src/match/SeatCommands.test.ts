@@ -25,6 +25,7 @@ const unit = (
   capture: null,
   aura: null,
   gem: null,
+  bossPhase: null,
 });
 
 const intent = (over: Partial<InputIntent>): InputIntent => ({

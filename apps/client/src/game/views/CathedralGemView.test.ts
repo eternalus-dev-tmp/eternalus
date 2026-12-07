@@ -24,6 +24,7 @@ const gemEntity = (gem: GemSnapshot | null): EntitySnapshot => ({
   capture: null,
   aura: null,
   gem,
+  bossPhase: null,
 });
 
 const draw = (gem: GemSnapshot | null) => {

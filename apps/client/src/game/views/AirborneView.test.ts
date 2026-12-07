@@ -22,6 +22,7 @@ const legend = (height: number | null): EntitySnapshot => ({
   capture: null,
   aura: null,
   gem: null,
+  bossPhase: null,
 });
 
 /** The Legend's draw state at (4, 10); `height` is the interpolated one `EntityLayer` gives. */

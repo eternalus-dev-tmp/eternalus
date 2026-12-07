@@ -18,6 +18,7 @@ const hero: EntitySnapshot = {
   aura: null,
   area: null,
   gem: null,
+  bossPhase: null,
 };
 
 describe('LegendAnimation on Phase 3', () => {

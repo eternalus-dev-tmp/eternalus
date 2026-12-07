@@ -42,6 +42,7 @@ describe('DeveloperMenu', () => {
       'Remove',
       'Remove human',
       'Take control',
+      'Set phase',
     ]);
   });
 });

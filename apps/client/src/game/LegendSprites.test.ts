@@ -49,6 +49,7 @@ const PLAIN: EntitySnapshot = {
   capture: null,
   aura: null,
   gem: null,
+  bossPhase: null,
 };
 
 /** The player's Knight, alive, facing south: it plays the idle row (row 0). */

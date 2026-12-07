@@ -28,6 +28,7 @@ const snapshotWith = (...ids: string[]): Snapshot => ({
     capture: null,
     aura: null,
     gem: null,
+    bossPhase: null,
   })),
   hordes: [],
   teams: {

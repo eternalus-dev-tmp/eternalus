@@ -1,4 +1,5 @@
 import type { BodyShape } from '../content/units/units.types';
+import { sqrt } from '../utils/deterministicMath';
 import { doesRayCrossPolygon, isPointInPolygon, isPolygon } from '../utils/geometry';
 import type { Polygon, Vec2 } from '../utils/geometry.types';
 
@@ -9,6 +10,13 @@ import type { Polygon, Vec2 } from '../utils/geometry.types';
  * hashed; navigation keeps the circle.
  */
 export class CombatHitbox {
+  /**
+   * How far the outline reaches from the unit's centre: its farthest corner, in metres. A circle
+   * this much wider than a range around the centre holds every point within that range of the
+   * outline (`EntityStore.bodyExtentOf`, DEC-429).
+   */
+  public readonly extent: number;
+
   /**
    * @param shape - The local-space body outline and the head inside it
    *   (`UnitDefinition.bodyShape`).
@@ -22,6 +30,7 @@ export class CombatHitbox {
         'CombatHitbox: the outline and the head each need at least 3 finite corners.',
       );
     }
+    this.extent = Math.max(...shape.outline.map(({ x, y }) => sqrt(x * x + y * y)));
   }
 
   /**

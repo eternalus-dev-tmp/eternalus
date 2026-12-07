@@ -32,6 +32,7 @@ const entity = (
   capture: null,
   aura: null,
   gem: null,
+  bossPhase: null,
 });
 
 const PLAYER = entity('me', 'legend', 'light');

@@ -19,6 +19,7 @@ export const mobAt = (id: string, x: number, y = 0, hasHealth = true): EntitySna
   capture: null,
   aura: null,
   gem: null,
+  bossPhase: null,
   elevation: null,
 });
 

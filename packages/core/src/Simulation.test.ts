@@ -123,6 +123,7 @@ describe('Simulation', () => {
         capture: null,
         aura: null,
         gem: null,
+        bossPhase: null,
       },
     ]);
   });

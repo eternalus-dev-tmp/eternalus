@@ -38,6 +38,7 @@ const structure = (
     capture: null,
     aura,
     gem: null,
+    bossPhase: null,
   },
   position: { x: 5, y: 6 },
   facing: { x: 1, y: 0 },

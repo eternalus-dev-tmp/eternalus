@@ -5,6 +5,7 @@ import type { EntityId } from './EntityStore.types';
 import type { TeamState } from './GameState.types';
 import type { Horde } from './Horde.types';
 import type { DuelScore, ScheduledMark } from './MatchState.types';
+import type { BossPhaseId } from '../content/ai/ai.types';
 import type { MapObjectSnapshot } from '../content/maps/mapObjects.types';
 import type { Polygon, Rect } from '../utils/geometry.types';
 
@@ -23,6 +24,12 @@ export type EntitySnapshot = {
    * and by the group it reads (`FeatureKeyedGroup`).
    */
   readonly mapFeatureId?: string;
+  /**
+   * A boss's phase (`BossPhase`, DEC-417) and the tick it changed, so the client can play the
+   * phase cue for `tick - changedTick` ticks. `null` for an entity without one (a boss before its
+   * first hit or change, and every other entity).
+   */
+  readonly bossPhase: { readonly phase: BossPhaseId; readonly changedTick: number } | null;
   /**
    * A Legend's sub-class (spec) id from its roster slot (`RosterSlot.specId`), so the client draws
    * its sprite sheet (DEC-378 (2)). Left out for every other entity and for a Legend whose slot

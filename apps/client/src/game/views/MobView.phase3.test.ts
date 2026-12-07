@@ -30,6 +30,7 @@ const MINION: EntitySnapshot = {
   capture: null,
   aura: null,
   gem: null,
+  bossPhase: null,
 };
 
 const AT = { x: 0, y: 0 };

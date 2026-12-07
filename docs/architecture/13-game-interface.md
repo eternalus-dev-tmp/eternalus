@@ -196,6 +196,7 @@ anything that only changes how the client shows or paces the simulation is a cli
 | Spawn mobs from an origin                        | `dev-spawn-mobs { team, definitionId, count, origin }` (structure id, `{ lane, t }` or cursor), spawned as one horde ([18](18-minion-system.md) §3.5) | `maxUnitsPerTeam` (144, `TUNE`): clipped, `spawn-suppressed` counted in `TeamState`, never a crash | **MVP**                       |
 | Sim mode: remove or add the human                | `dev-set-controller { entityId, controllerId }` (DISC-56)                                                                                             | at most one `player` controller (`SinglePlayerBrainInvariant`)                                     | **MVP**                       |
 | Invariant level; timeline jump                   | `dev-set-assert-level { level, heavyEvery? }`; `dev-set-phase { phase }` (forward only)                                                               | —                                                                                                  | **MVP**; jump **MVP-if-time** |
+| Boss phase                                       | `dev-set-boss-phase { entityId, phase }` (DEC-417)                                                                                                    | only a living boss (`controller: 'boss'`); its own phase again changes nothing                     | **MVP**                       |
 | Pre-match config overrides                       | edits `GameConfig` on the menu's developer panel before `Simulation` exists                                                                           | `validateGameConfig` problems shown inline                                                         | **MVP**                       |
 | Overlays, time scale, pause, step                | `dev-toggle { toggle: 'perf-overlay' \| 'diagnostics-overlay' \| 'time-scale' … }` → `GameLoop.setTimeScale`                                          | client-only; the simulation never knows                                                            | **MVP**                       |
 | Hash now, dump replay, save as fixture, spectate | `dev-toggle` → `Simulation.hash()`, `exportReplay()`, `spectatedLegendId`                                                                             | read-only / client-only                                                                            | **MVP**                       |
@@ -611,6 +612,10 @@ and the keybinding and settings stack of §6: `keybindings.ts`, `BindingResolver
 - Boot does not wait for the settings: the store has no bindings until the first `settings`
   event; with the memory adapter that is immediate, with IndexedDB (S2) it needs a boot-time wait
   or the `degraded` path of [14](14-persistence-and-resources.md) §10.
+
+Developer menu (2026-11-27, Boss phase): the menu also sets a boss's phase (DEC-417, PR #187).
+`DeveloperBossPhase` takes a boss's entity id and a phase (Hurt or Healthy) and sends one
+`dev-set-boss-phase`. Core refuses an entity that is not a living boss (the §4 row).
 
 Developer menu (2026-11-13, slice 2): the menu also adds a bot Legend of a selectable class to a
 team (`dev-spawn-legend { team, definitionId }`, at the Stronghold, Rover controller, refused at

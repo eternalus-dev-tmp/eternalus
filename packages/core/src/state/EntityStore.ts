@@ -1,4 +1,5 @@
 import { BossMoveCast } from '../components/BossMoveCast';
+import { BossPhase } from '../components/BossPhase';
 import { ChaseWatch } from '../components/ChaseWatch';
 import { Combat } from '../components/Combat';
 import { CombatHitbox } from '../components/CombatHitbox';
@@ -11,6 +12,8 @@ import { MapObjectBody } from '../components/MapObjectBody';
 import { Movement } from '../components/Movement';
 import { Transform } from '../components/Transform';
 import { TeamMembership } from '../components/TeamMembership';
+import { ThreatLedger } from '../components/ThreatLedger';
+import type { ThreatTotal } from '../components/ThreatLedger.types';
 import type { Team } from '../teams/teams.types';
 import { distance, isPointInAnyPolygon, nearestPointOnPolygons } from '../utils/geometry';
 import type { Polygon, Vec2 } from '../utils/geometry.types';
@@ -18,6 +21,7 @@ import type { MutableVec2 } from '../utils/vec2.types';
 import type { Entity } from '../entities/Entity';
 import type {
   AimedAt,
+  BossPhaseId,
   EntityClass,
   EntityId,
   RemovalCause,
@@ -35,7 +39,11 @@ export class EntityStore {
   private readonly removals: RemovalRecord[] = [];
   private added = 0;
   private sizeAtStart = 0;
-  /** Scratch for `isInReach`: the aim point, then the nearest point on a big boss's body. */
+  /**
+   * Scratch for `isInReach` (the aim point, then the nearest point on a big boss's body),
+   * `gapFromBody` (the nearest point on the body, through `gapPastEdgeOf`) and `turnToward` (the
+   * aim point).
+   */
   private readonly aim: MutableVec2 = { x: 0, y: 0 };
 
   /** Number of live entities. */
@@ -148,6 +156,11 @@ export class EntityStore {
     return true;
   }
 
+  /** Stops the entity at once (no speed, no heading); does nothing when it cannot move. */
+  public halt(id: EntityId): void {
+    this.entities.get(id)?.findComponent(Movement)?.stop();
+  }
+
   /**
    * Records whether the entity's jump key is held (`Jump`, DEC-390). Lets `commands/` jump
    * without importing `components/`, as `steer` does for movement.
@@ -196,6 +209,33 @@ export class EntityStore {
     // only take units (`LeashBehaviour` acquires through `unitsWithin`). Upgrade: an outline-to-
     // outline gap when a unit with a body shape can attack a building.
     return distance(from.position, this.aim) <= from.radius + combat.attack.reach;
+  }
+
+  /**
+   * How far `point` lies past the edge of `id`'s body (`gapPastEdgeOf`): its drawn outline when it
+   * has one (`CombatHitbox`), 0 inside it; else its collider circle, negative inside it. Every
+   * boss distance counts from here: its moves' reach and its brain's ranges (DEC-429).
+   * `undefined` for an unknown id or one with no `Transform`.
+   */
+  public gapFromBody(id: EntityId, point: Vec2): number | undefined {
+    const entity = this.entities.get(id);
+    const transform = entity?.findComponent(Transform);
+    return entity === undefined || transform === undefined
+      ? undefined
+      : this.gapPastEdgeOf(entity, transform, point);
+  }
+
+  /**
+   * How far `id`'s body reaches from its centre: its outline's farthest corner
+   * (`CombatHitbox.extent`), else its collider radius; 0 for an unknown id or one with neither.
+   * A space query of a range plus this around the centre finds every unit within that
+   * range of the body (`gapFromBody`, DEC-429).
+   */
+  public bodyExtentOf(id: EntityId): number {
+    const entity = this.entities.get(id);
+    return (
+      entity?.findComponent(CombatHitbox)?.extent ?? entity?.findComponent(Transform)?.radius ?? 0
+    );
   }
 
   /**
@@ -360,6 +400,45 @@ export class EntityStore {
       entity.addComponent(cast);
     }
     cast.begin(moveId, landTick);
+  }
+
+  /**
+   * Turns `id` to face `targetId` (`facingPointOf`), as `CombatSystem` turns an attacker. Lets
+   * `commands/` aim a boss move without importing `components/`. Leaves the facing as it was when
+   * either has no position.
+   */
+  public turnToward(id: EntityId, targetId: EntityId): void {
+    const transform = this.entities.get(id)?.findComponent(Transform);
+    if (transform !== undefined && this.facingPointOf(id, targetId, this.aim)) {
+      transform.lookAt(this.aim);
+    }
+  }
+
+  /** The boss's phase (`BossPhase`, DEC-417): `healthy` until its first change. */
+  public bossPhaseOf(id: EntityId): BossPhaseId {
+    return this.entities.get(id)?.findComponent(BossPhase)?.phase ?? 'healthy';
+  }
+
+  /**
+   * Puts the entity in `phase` on `tick` (`BossPhase`, added on the first change). Lets
+   * `commands/` set it without importing `components/`. Does nothing for an unknown entity.
+   */
+  public setBossPhase(id: EntityId, phase: BossPhaseId, tick: number): void {
+    const entity = this.entities.get(id);
+    if (entity === undefined) {
+      return;
+    }
+    let current = entity.findComponent(BossPhase);
+    if (current === undefined) {
+      current = new BossPhase();
+      entity.addComponent(current);
+    }
+    current.enter(phase, tick);
+  }
+
+  /** Each attacker's damage to `id` from `sinceTick` on (`ThreatLedger`), in attacker id order. */
+  public recentDamageTo(id: EntityId, sinceTick: number): readonly ThreatTotal[] {
+    return this.entities.get(id)?.findComponent(ThreatLedger)?.totalsSince(sinceTick) ?? [];
   }
 
   /** Visits every entity in insertion order. Entities removed during the walk are skipped. */

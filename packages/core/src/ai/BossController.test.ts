@@ -18,7 +18,7 @@ import { BossController } from './BossController';
 import { Perception } from './perception/Perception';
 
 const PROFILE = GREATER_BOSS_PROFILE;
-const [SLAM] = PROFILE.moves;
+const [SLAM, SWEEP] = PROFILE.moves;
 const CONFIG = createDefaultGameConfig();
 const ticks = (seconds: number): number => new TickRate(CONFIG.tickRate).toTicks(seconds);
 /** The zone: home (100, 30) of radius 5 plus a leash of 20, so 25 m like the centre zone. */
@@ -27,6 +27,8 @@ const ZONE = 25;
 const REACH = ZONE - PROFILE.zoneMargin;
 
 const controller = new BossController(BOSS_PROFILES);
+/** Memory with every move cooling long past this decision. */
+const COOLING = Object.fromEntries(PROFILE.moves.map(({ id }) => [`ready:${id}`, 10_000]));
 
 /** A Greater Boss on a post at `HOME`, at `bossX`; `add` places Warriors, `decide` decides. */
 const setUp = (bossX = HOME.x) => {
@@ -164,16 +166,17 @@ describe('BossController', () => {
     expect(decide(due).memory.roamX).not.toBe(due.roamX);
   });
 
-  it('telegraphs the slam on a target in range when roaming and off cooldown', () => {
+  it('telegraphs the move its tree picks, aimed at the target, when roaming', () => {
     const { state, boss, add, decide } = setUp();
-    add(HOME.x + SLAM.range - 0.5);
+    const warrior = add(HOME.x + SLAM.range - 0.5);
     const landTick = state.tick + 1 + ticks(SLAM.telegraphSeconds);
+    // Every move but the slam cooling, so the tree has one move to pick.
+    const cooling = Object.fromEntries(
+      PROFILE.moves.filter(({ id }) => id !== SLAM.id).map(({ id }) => [`ready:${id}`, 10_000]),
+    );
 
-    expect(decide({ fsm: 'roam' })).toMatchObject({
-      commands: [
-        { type: 'stop', actorId: boss },
-        { type: 'boss-move', actorId: boss, moveId: SLAM.id },
-      ],
+    expect(decide({ fsm: 'roam', ...cooling })).toMatchObject({
+      commands: [{ type: 'boss-move', actorId: boss, moveId: SLAM.id, targetId: warrior }],
       memory: {
         fsm: 'telegraph',
         moveId: SLAM.id,
@@ -216,38 +219,85 @@ describe('BossController', () => {
     expect(decide({ fsm: 'roam', [`ready:${SLAM.id}`]: landTick }).memory.fsm).toBe('telegraph');
   });
 
-  it('uses its moves in profile order, one after another, and starts again after the last', () => {
-    const { add, decide } = setUp();
-    add(HOME.x + SLAM.range - 0.5);
-    const cast: string[] = [];
-    let memory: AiMemory = { fsm: 'roam' };
-    for (let turn = 0; turn < PROFILE.moves.length + 1; turn += 1) {
-      const decision = decide(memory);
-      const command = decision.commands.find(({ type }) => type === 'boss-move');
-      cast.push(command?.type === 'boss-move' ? command.moveId : 'none');
-      // Back to roam with every move off cooldown, keeping the rotation's place.
-      memory = { fsm: 'roam', next: decision.memory.next ?? 0 };
-    }
-    expect(cast).toEqual([...PROFILE.moves.map(({ id }) => id), SLAM.id]);
+  it('walks toward the nearest target and attacks it while no move of its tree is ready', () => {
+    const { boss, add, decide } = setUp();
+    // Off the drawn body (20 m each side of the centre at this height): 4 m and 2 m past its edge.
+    add(HOME.x - 24);
+    const nearest = add(HOME.x + 22);
+
+    expect(decide({ fsm: 'roam', ...COOLING })).toMatchObject({
+      commands: [
+        { type: 'move', actorId: boss, direction: { x: 1, y: 0 } },
+        { type: 'attack-target', actorId: boss, targetId: nearest },
+      ],
+    });
   });
 
-  it('holds the rotation on a move whose target is out of range, and walks instead', () => {
-    const { add, decide } = setUp();
-    add(HOME.x + SLAM.range + 1);
-    const decision = decide({ fsm: 'roam', next: 0 });
+  it('walks toward and attacks the unit nearest its drawn body, not its centre (DEC-429)', () => {
+    const { boss, add, decide } = setUp();
+    // The body's bottom edge is 8 m below the centre and its top edge 18 m above.
+    add(HOME.x, HOME.y + 12); // 12 m from the centre, 4 m past the bottom edge
+    const above = add(HOME.x, HOME.y - 21); // 21 m from the centre, 3 m past the top edge
 
-    expect(decision.commands.map(({ type }) => type)).toEqual(['move']);
-    expect(decision.memory.next).toBe(0);
+    expect(decide({ fsm: 'roam', ...COOLING }).commands).toEqual([
+      { type: 'move', actorId: boss, direction: { x: 0, y: -1 } },
+      { type: 'attack-target', actorId: boss, targetId: above },
+    ]);
+  });
+
+  it('sends its attack target once, and again after a move drops it (DEC-429)', () => {
+    const { state, boss, add, decide } = setUp();
+    const warrior = add(HOME.x, HOME.y + 8 + SLAM.range - 0.5);
+    const attack = { type: 'attack-target', actorId: boss, targetId: warrior };
+
+    const first = decide({ fsm: 'roam', ...COOLING });
+    expect(first.commands).toContainEqual(attack);
+    // What `attack-target` does on the next tick (`AttackTargetHandler`).
+    state.entities.setAttackTarget(boss, warrior);
+    const second = decide(first.memory);
+    expect(second.commands.map(({ type }) => type)).toEqual(['move']);
+    const start = decide({ ...second.memory, [`ready:${SLAM.id}`]: 0 });
+    expect(start.commands).toMatchObject([{ type: 'boss-move', moveId: SLAM.id }]);
+    // `boss-move` drops the target (`BossMoveHandler`), so the first roam after the move sends it
+    // again.
+    state.entities.clearAttackTarget(boss);
+    expect(decide({ ...start.memory, ...COOLING, fsm: 'roam' }).commands).toContainEqual(attack);
+  });
+
+  it('drops its attack target once no unit is left in the zone, and walks on (DEC-429)', () => {
+    const { state, boss, add, decide } = setUp();
+    const gone = add(HOME.x + ZONE + 1);
+    state.entities.setAttackTarget(boss, gone);
+    const { commands, memory: next } = decide({ fsm: 'roam', ...COOLING });
+
+    expect(commands.map(({ type }) => type)).toEqual(['stop', 'move']);
+    expect(commands[0]).toEqual({ type: 'stop', actorId: boss });
+    // Dropped once: after `stop` clears the target (`StopHandler`), the next roam sends no `stop`.
+    state.entities.clearAttackTarget(boss);
+    expect(decide(next).commands.map(({ type }) => type)).toEqual(['move']);
+  });
+
+  it('starts a close move at a unit near its drawn body, though far from its centre (DEC-429)', () => {
+    const { add, decide } = setUp();
+    // 11 m from the centre (past the brain's melee range), 3 m past the bottom edge (within it).
+    add(HOME.x, HOME.y + 11);
+    const [command] = decide({ fsm: 'roam' }).commands;
+
+    expect(command?.type).toBe('boss-move');
+    expect([SLAM.id, SWEEP.id]).toContain(command?.type === 'boss-move' ? command.moveId : null);
   });
 
   it('chases a target in the zone but stops at the margin, and ignores one outside the zone', () => {
     const { boss, add, decide } = setUp(HOME.x + REACH + 1);
-    add(HOME.x + ZONE - 0.5);
+
+    const warrior = add(HOME.x + ZONE - 0.5);
 
     // The target sits past the reach, so the boss heads back in to the clamped point (just out of
-    // recovery, so it roams this decision rather than slam).
+    // recovery, so it roams this decision rather than slam). The target stands on its body, so
+    // its basic attack aims there (DEC-429).
     expect(decide({ fsm: 'recover', until: 0 }).commands).toEqual([
       { type: 'move', actorId: boss, direction: { x: -1, y: 0 } },
+      { type: 'attack-target', actorId: boss, targetId: warrior },
     ]);
 
     const outside = setUp();

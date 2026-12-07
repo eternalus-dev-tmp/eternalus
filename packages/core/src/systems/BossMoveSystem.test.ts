@@ -25,8 +25,17 @@ import { createDefaultBossMoveEffects } from './defaultBossMoveEffects';
 
 const [SLAM, SWEEP, WIDE_SWEEP, BEAM, CHARGE, ROAR] = GREATER_BOSS_PROFILE.moves;
 const BOSS_AT = { x: 50, y: 20 };
+/**
+ * The boss's drawn body (`bodyShape.outline`): its sides are 20 m from its centre on the line
+ * through it (either facing), its bottom edge 8 m below. Every move's reach counts from there
+ * (DEC-429).
+ */
+const SIDE = 20;
+const BOTTOM = 8;
+/** From the boss's centre: just past its bottom edge, well within a sweep's reach of the body. */
+const ANGLED = 12;
 
-/** A boss at `BOSS_AT` with a space index; `add` places units, `land` runs the system. */
+/** A boss at `BOSS_AT` with a space index; `add` places units `dx`, `dy` from it, `land` runs. */
 const setUp = () => {
   const config = createDefaultGameConfig();
   const space = new SpaceIndex(TWO_LANE_MAP.width, TWO_LANE_MAP.height, 2);
@@ -37,10 +46,10 @@ const setUp = () => {
     undefined,
     loadWeapons(config.tickRate),
   );
-  const add = (kind: string, definitionId: string, team: Team, dx: number) => {
+  const add = (kind: string, definitionId: string, team: Team, dx: number, dy = 0) => {
     const entity = factory.create(kind, definitionId, {
       team,
-      position: { x: BOSS_AT.x + dx, y: BOSS_AT.y },
+      position: { x: BOSS_AT.x + dx, y: BOSS_AT.y + dy },
     });
     state.entities.add(entity);
     return entity;
@@ -95,9 +104,9 @@ const damageOf = (entity: { getComponent: (type: typeof Health) => Health }): nu
 describe('BossMoveSystem', () => {
   it('slams every non-neutral unit inside the radius on the landing tick, and none outside', () => {
     const { state, boss, add, land, executed } = setUp();
-    const inside = add('warrior', 'warrior', 'light', SLAM.radius - 0.1);
-    const insideDark = add('light-mob', 'training-dummy', 'dark', -(SLAM.radius - 0.1));
-    const outside = add('warrior', 'warrior', 'light', -(SLAM.radius + 0.1));
+    const inside = add('warrior', 'warrior', 'light', SIDE + SLAM.radius - 0.1);
+    const insideDark = add('light-mob', 'training-dummy', 'dark', -(SIDE + SLAM.radius - 0.1));
+    const outside = add('warrior', 'warrior', 'light', -(SIDE + SLAM.radius + 0.1));
     const neutral = add('light-mob', 'training-dummy', 'neutral', 1);
     state.entities.beginBossMove(boss.id, SLAM.id, 2);
 
@@ -119,6 +128,19 @@ describe('BossMoveSystem', () => {
     expect(boss.getComponent(BossMoveCast).moveId).toBeNull();
   });
 
+  it('slams from the body: a unit 3 m past its edge is hit, even out of the zone (DEC-429, DEC-482)', () => {
+    const { state, boss, add, land } = setUp();
+    // A zone of radius 4: the unit near the edge stands outside it and is still hit (DEC-482).
+    postInZoneOfRadius4(state, boss.id);
+    // Below the bottom edge, 11 m from the centre: far outside the slam's radius of the centre.
+    const nearEdge = add('warrior', 'warrior', 'light', 0, BOTTOM + 3);
+    const pastReach = add('warrior', 'warrior', 'light', 0, BOTTOM + SLAM.radius + 0.1);
+    state.entities.beginBossMove(boss.id, SLAM.id, 0);
+
+    land();
+    expect([nearEdge, pastReach].map(damageOf)).toEqual([SLAM.damage, 0]);
+  });
+
   it('lands once: the next tick hits nothing more', () => {
     const { state, boss, add, land, executed } = setUp();
     const target = add('light-mob', 'training-dummy', 'dark', 1);
@@ -134,23 +156,24 @@ describe('BossMoveSystem', () => {
 
   it('sweeps the cone in front of the boss: hits and pushes away only the units inside it', () => {
     const { state, boss, add, land, executed } = setUp();
+    // A zone of radius 4: `ahead` and `onEdge` stand outside it and are still hit (DEC-482).
+    postInZoneOfRadius4(state, boss.id);
     boss.getComponent(Transform).face({ x: 1, y: 0 });
-    const reach = SWEEP.radius - 0.1;
     const edge = ((SWEEP.halfAngleDegrees - 1) * Math.PI) / 180;
     const outside = ((SWEEP.halfAngleDegrees + 1) * Math.PI) / 180;
-    const ahead = add('light-mob', 'training-dummy', 'dark', reach);
+    const ahead = add('light-mob', 'training-dummy', 'dark', SIDE + SWEEP.radius - 0.1);
     const onEdge = add('warrior', 'warrior', 'light', 0);
     onEdge.getComponent(Transform).moveTo({
-      x: BOSS_AT.x + reach * cos(edge),
-      y: BOSS_AT.y + reach * sin(edge),
+      x: BOSS_AT.x + ANGLED * cos(edge),
+      y: BOSS_AT.y + ANGLED * sin(edge),
     });
     const beside = add('warrior', 'warrior', 'light', 0);
     beside.getComponent(Transform).moveTo({
-      x: BOSS_AT.x + reach * cos(outside),
-      y: BOSS_AT.y + reach * sin(outside),
+      x: BOSS_AT.x + ANGLED * cos(outside),
+      y: BOSS_AT.y + ANGLED * sin(outside),
     });
     const behind = add('warrior', 'warrior', 'light', -1);
-    const tooFar = add('warrior', 'warrior', 'light', SWEEP.radius + 0.1);
+    const tooFar = add('warrior', 'warrior', 'light', SIDE + SWEEP.radius + 0.1);
     state.entities.beginBossMove(boss.id, SWEEP.id, 0);
 
     land();
@@ -185,7 +208,7 @@ describe('BossMoveSystem', () => {
   it('charges along its facing: hits only the units on its path and dashes its length', () => {
     const { state, boss, add, land } = setUp();
     boss.getComponent(Transform).face({ x: 1, y: 0 });
-    const onPath = add('warrior', 'warrior', 'light', CHARGE.length - 0.1);
+    const onPath = add('warrior', 'warrior', 'light', SIDE + CHARGE.length - 0.1);
     const nearEdge = add('warrior', 'warrior', 'light', 1);
     nearEdge.getComponent(Transform).moveTo({
       x: BOSS_AT.x + 1,
@@ -196,7 +219,7 @@ describe('BossMoveSystem', () => {
       .getComponent(Transform)
       .moveTo({ x: BOSS_AT.x + 1, y: BOSS_AT.y + CHARGE.width / 2 + 0.1 });
     const behind = add('warrior', 'warrior', 'light', -1);
-    const beyond = add('warrior', 'warrior', 'light', CHARGE.length + 0.1);
+    const beyond = add('warrior', 'warrior', 'light', SIDE + CHARGE.length + 0.1);
     state.entities.beginBossMove(boss.id, CHARGE.id, 0);
 
     land();
@@ -231,13 +254,12 @@ describe('BossMoveSystem', () => {
     const { state, boss, add, land } = setUp();
     expect(WIDE_SWEEP.halfAngleDegrees).toBeGreaterThan(SWEEP.halfAngleDegrees);
     boss.getComponent(Transform).face({ x: 1, y: 0 });
-    const reach = WIDE_SWEEP.radius - 0.1;
     // Past the first sweep's cone, inside the wide sweep's.
     const angle = ((SWEEP.halfAngleDegrees + WIDE_SWEEP.halfAngleDegrees) * Math.PI) / 360;
     const flank = add('warrior', 'warrior', 'light', 0);
     flank.getComponent(Transform).moveTo({
-      x: BOSS_AT.x + reach * cos(angle),
-      y: BOSS_AT.y + reach * sin(angle),
+      x: BOSS_AT.x + ANGLED * cos(angle),
+      y: BOSS_AT.y + ANGLED * sin(angle),
     });
     const behind = add('warrior', 'warrior', 'light', -1);
     state.entities.beginBossMove(boss.id, WIDE_SWEEP.id, 0);
@@ -247,14 +269,15 @@ describe('BossMoveSystem', () => {
     expect(flank.getComponent(Movement).push).not.toEqual({ x: 0, y: 0 });
   });
 
-  it('beams along its facing: hits every unit on the line out to its length, and stays put', () => {
+  it('beams along its facing: hits every unit on the line out to its length past the body, and stays put', () => {
     const { state, boss, add, land } = setUp();
     boss.getComponent(Transform).face({ x: 1, y: 0 });
     const near = add('warrior', 'warrior', 'light', 1);
-    const far = add('warrior', 'warrior', 'light', BEAM.length - 0.1);
+    // About 50 m from the centre: the beam's length counts from the body's front edge (DEC-429).
+    const far = add('warrior', 'warrior', 'light', SIDE + BEAM.length - 0.1);
     const aside = add('warrior', 'warrior', 'light', 0);
     aside.getComponent(Transform).moveTo({ x: BOSS_AT.x + 5, y: BOSS_AT.y + BEAM.width / 2 + 0.1 });
-    const beyond = add('warrior', 'warrior', 'light', BEAM.length + 0.1);
+    const beyond = add('warrior', 'warrior', 'light', SIDE + BEAM.length + 0.1);
     const behind = add('warrior', 'warrior', 'light', -1);
     state.entities.beginBossMove(boss.id, BEAM.id, 0);
 

@@ -168,6 +168,7 @@ describe('GameState', () => {
           capture: null,
           aura: null,
           gem: null,
+          bossPhase: null,
         },
         {
           id: 'entity-2',
@@ -184,6 +185,7 @@ describe('GameState', () => {
           capture: null,
           aura: null,
           gem: null,
+          bossPhase: null,
         },
       ],
       hordes: [],

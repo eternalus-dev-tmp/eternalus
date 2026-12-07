@@ -1,5 +1,5 @@
 import type { PlayableTeam, Team } from '../teams/teams.types';
-import type { EntityId } from '../state/EntityStore.types';
+import type { BossPhaseId, EntityId } from '../state/EntityStore.types';
 import type { Vec2 } from '../utils/geometry.types';
 
 /** An ability bar slot (architecture 05 §6); `ability-4` is the ultimate. */
@@ -55,8 +55,15 @@ type CommandPayloads = {
     readonly aim: Aim;
   };
   readonly intent: { readonly actorId: EntityId; readonly intent: InputIntent };
-  /** A boss telegraphs `moveId` now; it lands the move's telegraph later (architecture 11 §4.6). */
-  readonly 'boss-move': { readonly actorId: EntityId; readonly moveId: string };
+  /**
+   * A boss telegraphs `moveId` now; it lands the move's telegraph later (architecture 11 §4.6).
+   * With `targetId` the boss first turns to face that unit, so a move along its facing aims there.
+   */
+  readonly 'boss-move': {
+    readonly actorId: EntityId;
+    readonly moveId: string;
+    readonly targetId?: EntityId;
+  };
   /** Developer menu: spawn `count` entities of `kind` at `at`. */
   readonly 'dev-spawn': {
     readonly kind: string;
@@ -92,6 +99,8 @@ type CommandPayloads = {
    * the Legend, that is, outside sim mode.
    */
   readonly 'dev-remove-legend': { readonly entityId: EntityId };
+  /** Developer menu: put a boss in `phase` (DEC-417), as if its health had crossed the line. */
+  readonly 'dev-set-boss-phase': { readonly entityId: EntityId; readonly phase: BossPhaseId };
   /**
    * Developer menu, sim mode: hand a Legend to a controller. `controllerId` is `player` (the Legend
    * becomes the human's; a Legend of `playerTeam` only; a seated human is swapped off to the bot

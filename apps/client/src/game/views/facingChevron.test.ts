@@ -30,6 +30,7 @@ const UNIT: EntitySnapshot = {
   capture: null,
   aura: null,
   gem: null,
+  bossPhase: null,
 };
 
 /** The points of the one path the chevron draws for `facing`. */

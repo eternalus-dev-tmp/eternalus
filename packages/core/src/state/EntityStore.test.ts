@@ -313,6 +313,31 @@ describe('EntityStore', () => {
     expect(store.isInReach(boss.id, minion.id)).toBe(false);
   });
 
+  it("measures a point from the edge of a big boss's drawn body, else a collider circle (DEC-429)", () => {
+    const store = new EntityStore();
+    const factory = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(30));
+    const boss = factory.create('heavy-mob', 'greater-boss', {
+      team: 'neutral',
+      position: { x: 100, y: 100 },
+    });
+    const minion = factory.create('light-mob', 'light-minion', {
+      team: 'light',
+      position: { x: 50, y: 50 },
+    });
+    store.add(boss);
+    store.add(minion);
+    // The outline's top edge is 18 m above the boss's feet (x -11 to 12, either facing).
+    expect(store.gapFromBody(boss.id, { x: 100, y: 79 })).toBeCloseTo(3, 9);
+    expect(store.gapFromBody(boss.id, { x: 110, y: 100 })).toBe(0);
+    const { radius } = minion.getComponent(Transform);
+    expect(store.gapFromBody(minion.id, { x: 53, y: 54 })).toBeCloseTo(5 - radius, 9);
+    expect(store.gapFromBody('nobody', { x: 0, y: 0 })).toBeUndefined();
+    // The outline's farthest corners, (±20, -9), are √481 m out; a plain unit reaches its radius.
+    expect(store.bodyExtentOf(boss.id)).toBeCloseTo(Math.sqrt(481), 9);
+    expect(store.bodyExtentOf(minion.id)).toBe(radius);
+    expect(store.bodyExtentOf('nobody')).toBe(0);
+  });
+
   it('gives no outline for a body shape that has no Transform, and does not throw', () => {
     const store = new EntityStore();
     const factory = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(30));

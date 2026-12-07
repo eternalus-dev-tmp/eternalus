@@ -39,6 +39,7 @@ const zone = (
   capture,
   aura: null,
   gem: null,
+  bossPhase: null,
 });
 
 const capture = (overrides: Partial<CaptureSnapshot> = {}): CaptureSnapshot => ({

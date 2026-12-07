@@ -4,6 +4,7 @@ import { AttackTargetHandler } from './handlers/AttackTargetHandler';
 import { BossMoveHandler } from './handlers/BossMoveHandler';
 import { DevRemoveEntityHandler } from './handlers/DevRemoveEntityHandler';
 import { DevRemoveLegendHandler } from './handlers/DevRemoveLegendHandler';
+import { DevSetBossPhaseHandler } from './handlers/DevSetBossPhaseHandler';
 import { DevSetControllerHandler } from './handlers/DevSetControllerHandler';
 import { DevSpawnHandler } from './handlers/DevSpawnHandler';
 import { DevSpawnLegendHandler } from './handlers/DevSpawnLegendHandler';
@@ -43,6 +44,7 @@ export const createDefaultCommandHandlers = ({
     'dev-spawn-mobs': new DevSpawnMobsHandler(),
     'dev-remove-entity': removeEntity,
     'dev-remove-legend': new DevRemoveLegendHandler(removeEntity),
+    'dev-set-boss-phase': new DevSetBossPhaseHandler(),
     'dev-set-controller': new DevSetControllerHandler(player, missingRole, pickedBot),
   };
 };

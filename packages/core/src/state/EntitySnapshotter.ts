@@ -1,5 +1,6 @@
 import { Aether } from '../components/Aether';
 import { Aura } from '../components/Aura';
+import { BossPhase } from '../components/BossPhase';
 import { Capturable } from '../components/Capturable';
 import { CathedralGemState } from '../components/CathedralGemState';
 import { CombatHitbox } from '../components/CombatHitbox';
@@ -57,6 +58,7 @@ export class EntitySnapshotter {
         ? {}
         : { mapObjectId: entity.getComponent(MapObjectBody).object.id }),
       ...(link !== undefined && { mapFeatureId: link.featureId }),
+      bossPhase: EntitySnapshotter.bossPhaseOf(entity),
       ...(entity instanceof Legend && entity.specId !== null && { specId: entity.specId }),
       ...(hitbox !== undefined &&
         transform !== undefined && {
@@ -108,5 +110,11 @@ export class EntitySnapshotter {
               ticksSinceHit: gem.ticksSinceHit,
             },
     };
+  }
+
+  /** `bossPhase` for an entity with a `BossPhase`, else `null`. */
+  private static bossPhaseOf(entity: Entity): EntitySnapshot['bossPhase'] {
+    const boss = entity.findComponent(BossPhase);
+    return boss === undefined ? null : { phase: boss.phase, changedTick: boss.changedTick };
   }
 }

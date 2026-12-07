@@ -37,6 +37,7 @@ const PLAYER: EntitySnapshot = {
   capture: null,
   aura: null,
   gem: null,
+  bossPhase: null,
 };
 
 /** The simulation's side of the bridge's listener table: who listens to what, and a way to emit. */
@@ -112,6 +113,7 @@ const zoneSnapshot = (
   },
   aura: null,
   gem: null,
+  bossPhase: null,
   ...(mapFeatureId !== undefined && { mapFeatureId }),
 });
 
@@ -131,6 +133,7 @@ const structureOf = (feature: MapFeature, current: number, max: number): EntityS
   capture: null,
   aura: null,
   gem: null,
+  bossPhase: null,
   mapFeatureId: feature.id,
 });
 
@@ -488,6 +491,7 @@ describe('MatchBridge', () => {
       capture: null,
       aura: null,
       gem: null,
+      bossPhase: null,
     };
     const start = snapshotAt(0, [bystander]);
     const { bridge, structures: published } = setUp(undefined, start);
