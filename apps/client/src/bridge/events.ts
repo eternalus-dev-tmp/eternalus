@@ -231,6 +231,13 @@ export type MatchClock = {
  */
 export type PersistenceStatus = 'ready' | 'degraded';
 
+/**
+ * Why storage fell back to memory: the `StorageError` kinds of architecture 14 §10 that the
+ * adapter raises, and `unknown` for any other failure. One type for the failure kinds, so the
+ * compiler checks the notice lines against it (DEC-485).
+ */
+export type PersistenceFailureKind = 'unavailable' | 'version' | 'blocked' | 'unknown';
+
 /** Every message on the bridge bus, keyed by event name. */
 export type BridgeEventMap = {
   'ui-intent': UiIntent;
@@ -298,8 +305,11 @@ export type BridgeEventMap = {
   loadouts: LoadoutsSliceState;
   /**
    * Whether the player's progress is saved (architecture 13 §5, 14 §10). Published once with
-   * `degraded`, when storage falls back to memory; `detail` is the `StorageError` kind of that
-   * fallback, or `null`. The UI then shows the notice line for that kind (DEC-447, DEC-471).
+   * `degraded`, when storage falls back to memory; `detail` is the failure kind of that fallback,
+   * or `null`. The UI then shows the notice line for that kind (DEC-447, DEC-471, DEC-485).
    */
-  'persistence-status': { readonly status: PersistenceStatus; readonly detail: string | null };
+  'persistence-status': {
+    readonly status: PersistenceStatus;
+    readonly detail: PersistenceFailureKind | null;
+  };
 };

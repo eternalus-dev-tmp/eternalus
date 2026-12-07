@@ -1,12 +1,12 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
-import type { PersistenceStatus } from '../events';
+import type { PersistenceFailureKind, PersistenceStatus } from '../events';
 
 /** The persistence status the UI reads (the `persistence-status` event). */
 type PersistenceSliceState = {
   readonly status: PersistenceStatus;
-  /** The failure's `StorageError` kind; `null` while `ready`, or when the kind is not known. */
-  readonly detail: string | null;
+  /** The failure kind (DEC-485); `null` while `ready`, or when the kind is not known. */
+  readonly detail: PersistenceFailureKind | null;
 };
 
 const initialState: PersistenceSliceState = { status: 'ready', detail: null };

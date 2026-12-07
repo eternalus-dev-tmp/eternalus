@@ -352,7 +352,7 @@ Reply inline (`Decision: …`).
       (the agent's):_ yes, adopt it. The client and the bots then share one rule.
       Decision: …
 
-- [ ] **Better than design: the save failure kinds by name (`feat/loadout-per-legend` pre-PR
+- [x] **Better than design: the save failure kinds by name (`feat/loadout-per-legend` pre-PR
       critic, DEC-471, 2026-12-07).** For sign-off; not built. Nothing a player sees changes. The
       save notice picks its line by the failure kind in `detail` (`version` or `blocked`). The
       `persistence-status` event types `detail` as `string | null`, as the 13 §5 code block says.
@@ -363,6 +363,12 @@ Reply inline (`Decision: …`).
       narrows the kind to it. The lines use `satisfies`, as `REASON_BANNERS` does. The 13 §5 code
       block changes. _Recommendation (the agent's):_ yes, adopt it; it is about 15 lines. Owner
       Calls card HC-B84 asks this.
+  - Answered 2026-12-07 (Owner Calls v135, DEC-485): "A: one type for the failure names".
+    Applied on `feat/loadout-per-legend` (PR #179): `PersistenceFailureKind` in `bridge/events.ts`
+    types `detail`, `game/createPersistence.ts` narrows the kind to it, and the 13 §5 code block
+    shows the type. The lines in `ui/strings.ts` get the type as a declared type, not through
+    `satisfies`: the notice looks a line up by a typed `detail`, and that needs the declared key
+    type. A wrong key is still a compile error.
 
 - [x] **HC-B31 — A repair to a guardrail needs only a row in the decisions log (DEC-331 critic,
       2026-11-22; better than the design, owner sign-off asked).** Owner: sholtzman.

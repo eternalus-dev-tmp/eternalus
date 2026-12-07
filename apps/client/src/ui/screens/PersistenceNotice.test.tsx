@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import type { PersistenceFailureKind } from '../../bridge/events';
 import { STRINGS } from '../strings';
 import { renderWithStore } from '../testStore';
 import { PersistenceNotice } from './PersistenceNotice';
 
 const { persistence: text } = STRINGS;
 
-function noticeFor(detail: string | null): string {
+function noticeFor(detail: PersistenceFailureKind | null): string {
   return renderWithStore(<PersistenceNotice />, { persistence: { status: 'degraded', detail } });
 }
 
@@ -23,7 +24,7 @@ describe('PersistenceNotice', () => {
   it('shows the line of 14 §10 for a newer save version and for an old open tab', () => {
     expect(text.byCause.version).toBe('Newer data found; update the game');
     expect(text.byCause.blocked).toBe('Close other tabs and reload');
-    for (const cause of ['version', 'blocked']) {
+    for (const cause of ['version', 'blocked'] as const) {
       const html = noticeFor(cause);
       expect(html).toContain(text.byCause[cause]);
       expect(html).not.toContain(text.degraded);
@@ -31,7 +32,7 @@ describe('PersistenceNotice', () => {
   });
 
   it('shows the DEC-447 line for every other cause', () => {
-    for (const cause of ['unavailable', 'unknown', null]) {
+    for (const cause of ['unavailable', 'unknown', null] as const) {
       expect(noticeFor(cause)).toContain(text.degraded);
     }
   });

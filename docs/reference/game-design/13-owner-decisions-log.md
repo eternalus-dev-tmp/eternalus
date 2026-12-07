@@ -4,7 +4,7 @@ description: Dated record of every product-owner decision taken through INBOX.md
 audience: [humans, agents]
 status: active
 owner: sholtzman
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-07
 tags: [reference, decisions, game-design, inbox]
 related:
   [
@@ -20,6 +20,19 @@ related:
 overridden by the product owner. Decisions arrive through `INBOX.md`; once implemented they are
 recorded here (newest batch first) and the affected docs are updated or linked. Precedence:
 ADRs > this log > the reference docs > the source transcriptions.
+
+## Batch 2026-12-07 (Owner Calls v135: the save failure kinds, PR #179)
+
+The owner's answer of 2026-12-07 on the Owner Calls page (v135) to card HC-B84, a
+better-than-design item of the PR #179 pre-PR critic. Sam pasted it in chat to
+PR-REVIEW-COORDINATION-82 at about 06:25Z (kept verbatim outside the repository in
+`eternalus-agent-work/owner-answers-2026-12-07/answers-v135.md`). DEC-485 is this batch. DEC-486
+and DEC-487 answer other cards of the same page and are recorded in the PRs that build them.
+Recorded in `feat/loadout-per-legend` (PR #179) on 2026-12-07.
+
+| ID      | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Docs changed                                                                                                     |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| DEC-485 | **The compiler checks the save notice lines against one type of failure kinds** (answers Owner Calls card HC-B84; PR #179). The owner's answer: "A: one type for the failure names". The card asked: "May the code list the save failure kinds by name, so that the compiler catches a wrong notice line?" The option not chosen was "B: keep free text, as the design says now". Nothing a player sees changes. Built: `PersistenceFailureKind` (`unavailable`, `version`, `blocked`, `unknown`) in `bridge/events.ts` types the `detail` of `persistence-status` and of `persistenceSlice`. `game/createPersistence.ts` sends a kind outside the type as `null`. `persistence.byCause` in `ui/strings.ts` (DEC-471's lines) has that type as its key type, so a mistyped or renamed key is a compile error. | `13-game-interface.md` §5 (code block) and §10 (implementation status); `INBOX.md` (the save failure kinds item) |
 
 ## Batch 2026-12-06 (Owner Calls v125 and v126: the CI job time limit)
 

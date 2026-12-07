@@ -4,7 +4,7 @@ description: The presentation layer of the client - React screens and HUD, the S
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-07
 tags: [architecture, ui, react, redux, hud, bridge, input, keybindings, developer-menu]
 paths:
   [
@@ -271,7 +271,8 @@ export type BridgeEventMap = {
   };
   'persistence-status': {
     readonly status: 'opening' | 'ready' | 'degraded';
-    readonly detail: string | null;
+    // PersistenceFailureKind = 'unavailable' | 'version' | 'blocked' | 'unknown' (14 §10, DEC-485)
+    readonly detail: PersistenceFailureKind | null;
   };
   'ui-intent': UiIntent;
 };
@@ -750,7 +751,10 @@ DEC-55). The owner approved the text above on 2026-10-28 (`INBOX.md` HC-T1), exc
   will not be saved this session") in every phase but `match`, so it does not cover the HUD.
   **Appended 2026-12-06 (DEC-470, DEC-471):** the owner keeps the notice off the match (DEC-470).
   `persistenceSlice` also keeps the event's `detail`, and the notice shows 14 §10's own line for
-  `version` and `blocked` (DEC-471).
+  `version` and `blocked` (DEC-471). **Appended 2026-12-07 (DEC-485):** `bridge/events.ts`
+  declares `PersistenceFailureKind`, and the event's `detail` has that type, as §5 says.
+  `game/createPersistence.ts` sends a kind outside the type as `null`. The keys of
+  `persistence.byCause` have that type too, so the compiler rejects a wrong key.
 - **HUD data.** `MatchBridge` publishes `match-clock` and `hud-state` every 6 ticks and
   `structure-state` and `capture-state` every 30, from `Match`'s tick. It joins the HUD player
   from the player's `EntitySnapshot` groups (health, maximum health, aether, level and XP live;

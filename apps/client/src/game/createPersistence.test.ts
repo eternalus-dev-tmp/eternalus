@@ -10,7 +10,9 @@ import { SinkLogger } from '../data/logging/SinkLogger';
 import type { PersistedSettings } from '../data/persistence/dto/SettingsDto';
 import { FALLBACK_ERROR } from '../data/persistence/FallbackStorageAdapter.constants';
 import { IndexedDbStorageAdapter } from '../data/persistence/IndexedDbStorageAdapter';
+import { MemoryStorageAdapter } from '../data/persistence/MemoryStorageAdapter';
 import type { StorageAdapter } from '../data/persistence/StorageAdapter.types';
+import { StorageError } from '../data/persistence/StorageError';
 import { createPersistence, type PersistenceDeps } from './createPersistence';
 
 const SETTINGS: PersistedSettings = {
@@ -20,6 +22,13 @@ const SETTINGS: PersistedSettings = {
   accessibility: { reduceMotion: true, colourBlindMode: false },
   hud: { shouldShowEveryHit: true },
 };
+
+/** An adapter whose `open` rejects with `error`, so storage falls back to memory. */
+function failingAdapter(error: Error): StorageAdapter {
+  const adapter = new MemoryStorageAdapter();
+  adapter.open = () => Promise.reject(error);
+  return adapter;
+}
 
 function deps(
   adapter: StorageAdapter,
@@ -70,6 +79,21 @@ describe('createPersistence', () => {
     ).open();
 
     expect(emitted).toEqual([{ status: 'degraded', detail: 'unavailable' }]);
+  });
+
+  // DEC-485: `detail` is a `PersistenceFailureKind`; the notice picks its line by it (DEC-471).
+  it.each([
+    ['a newer save version', new StorageError('version', 'newer'), 'version'],
+    ['an old open tab', new StorageError('blocked', 'blocked'), 'blocked'],
+    ['a failure that is not a StorageError', new Error('no storage'), 'unknown'],
+  ])('emits the failure kind of %s as detail', async (_name, error, kind) => {
+    const bus = new TypedEventBus<BridgeEventMap>();
+    const emitted: unknown[] = [];
+    bus.on('persistence-status', (event) => emitted.push(event));
+
+    await createPersistence(deps(failingAdapter(error), new MemoryLogger(), bus)).open();
+
+    expect(emitted).toEqual([{ status: 'degraded', detail: kind }]);
   });
 
   it('does not emit persistence-status when IndexedDB opens', async () => {

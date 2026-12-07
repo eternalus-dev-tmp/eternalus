@@ -1,7 +1,12 @@
 import type { InputAction } from '../bridge/Binding.types';
 import type { DetailSlot, RoleRatingAxis } from '../bridge/catalogue.types';
 import type { MatchVerdict } from '../bridge/domain.types';
-import type { MenuRoute, SessionPhase, SessionReason } from '../bridge/events';
+import type {
+  MenuRoute,
+  PersistenceFailureKind,
+  SessionPhase,
+  SessionReason,
+} from '../bridge/events';
 import type { HudAllegiance, HudBlockReason } from '../bridge/hud.types';
 import type { DuelScoreSide, ResultsStatus } from '../bridge/selectors/selectResultsView';
 
@@ -24,9 +29,10 @@ const REASON_BANNERS: Readonly<Record<string, string>> = {
 /**
  * The save notice line per storage failure kind, the `detail` of `persistence-status`
  * (architecture 14 §10). Any other kind (`unavailable`, an unknown failure) shows
- * `persistence.degraded`.
+ * `persistence.degraded`. The keys are `PersistenceFailureKind`s, so a wrong key is a compile
+ * error (DEC-485).
  */
-const PERSISTENCE_CAUSE_LINES: Readonly<Record<string, string>> = {
+const PERSISTENCE_CAUSE_LINES: Readonly<Partial<Record<PersistenceFailureKind, string>>> = {
   // DEC-471 (owner, HC-Q164 answer B): 14 §10's texts, with a capital first letter as in DEC-447.
   version: 'Newer data found; update the game',
   blocked: 'Close other tabs and reload',
