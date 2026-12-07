@@ -9,19 +9,28 @@ import { loadAbilities } from './loadAbilities';
 
 /** Cost and cooldown of the abilities with no effects yet: balancing.md "Aether costs and cooldowns" (0 / 0 for an ultimate: the meter gates it; 0 / 0 for a passive: it is never cast). */
 const UNBUILT = {
-  veil: { cooldownSeconds: 20, aetherCost: 40, slot: 'ability' },
-  hamstring: { cooldownSeconds: 9, aetherCost: 25, slot: 'ability' },
-  'rip-and-tear': { cooldownSeconds: 10, aetherCost: 30, slot: 'ability' },
-  'shield-wall': { cooldownSeconds: 18, aetherCost: 40, slot: 'ability' },
-  berserk: { cooldownSeconds: 0, aetherCost: 0, slot: 'ultimate' },
   'wrecking-run': { cooldownSeconds: 0, aetherCost: 0, slot: 'passive' },
   sanctuary: { cooldownSeconds: 22, aetherCost: 60, slot: 'ability' },
   imbue: { cooldownSeconds: 20, aetherCost: 45, slot: 'ability' },
   'death-ray': { cooldownSeconds: 0, aetherCost: 0, slot: 'ultimate' },
 } as const;
 
-/** Every effect kind the framework builds (05 §3): PR 1's, then Fury's `buff`, then the Zealot's `swap-weapon`; a new kind is added here with its effect class. */
-const BUILT_EFFECT_KINDS = ['damage', 'debuff', 'dash', 'knockback', 'buff', 'swap-weapon'];
+/**
+ * Every effect kind the framework builds (05 §3): PR 1's, Fury's `buff`, the Zealot's `swap-weapon`,
+ * Hamstring's `projectile`, Shield Wall's `summon`, Rip & Tear's `execute`; a new kind is added
+ * here with its effect class.
+ */
+const BUILT_EFFECT_KINDS = [
+  'damage',
+  'debuff',
+  'dash',
+  'knockback',
+  'buff',
+  'swap-weapon',
+  'projectile',
+  'summon',
+  'execute',
+];
 
 describe('ABILITIES', () => {
   it('lists the twelve kit abilities in class order, abilities before the ultimate, then the passives, then what the ultimate grants, then the artifacts', () => {
@@ -79,7 +88,29 @@ describe('ABILITIES', () => {
     });
   });
 
-  it('gives Slam its area damage, knock-up and 2.0 structure multiplier (balancing.md:185, :123)', () => {
+  it('gives Veil its self-cast invisible buff, 40 aether and 20 s (balancing.md:182, DEC-266)', () => {
+    expect(ABILITIES.get('veil')).toMatchObject({
+      classId: 'warrior',
+      slot: 'ability',
+      cooldownSeconds: 20,
+      aetherCost: 40,
+      targeting: { kind: 'self' },
+      effects: [{ kind: 'buff', statusId: 'invisible' }],
+    });
+  });
+
+  it('gives Berserk its self-cast berserk buff, gated by the meter alone (balancing.md:189)', () => {
+    expect(ABILITIES.get('berserk')).toMatchObject({
+      classId: 'sentinel',
+      slot: 'ultimate',
+      cooldownSeconds: 0,
+      aetherCost: 0,
+      targeting: { kind: 'self' },
+      effects: [{ kind: 'buff', statusId: 'berserk' }],
+    });
+  });
+
+  it('gives Slam its area damage, knock-up and 2.0 structure multiplier (balancing.md:187, :123)', () => {
     expect(ABILITIES.get('slam')).toMatchObject({
       classId: 'sentinel',
       cooldownSeconds: 16,
@@ -134,6 +165,17 @@ describe('ABILITIES', () => {
     }
   });
 
+  it('gives Shield Wall its cost, cooldown and one summon of the barrier 3 m ahead, 2 at most (balancing.md:188, DEC-330 (7))', () => {
+    expect(ABILITIES.get('shield-wall')).toMatchObject({
+      classId: 'sentinel',
+      slot: 'ability',
+      cooldownSeconds: 18,
+      aetherCost: 40,
+      targeting: { kind: 'directional' },
+      effects: [{ kind: 'summon', definitionId: 'shield-wall-barrier', distance: 3, maxActive: 2 }],
+    });
+  });
+
   it('gives every ability a description and builds only the effect kinds the framework implements', () => {
     const kinds = ABILITIES.all().flatMap((ability) =>
       ability.effects.map((effect) => effect.kind),
@@ -151,7 +193,7 @@ describe('ABILITIES', () => {
         )
         .flatMap((effect) => (effect.kind === 'debuff' ? [effect.statusId] : []));
 
-    expect(ABILITIES.all().flatMap(debuffIds)).toEqual(['stun', 'concussion']);
+    expect(ABILITIES.all().flatMap(debuffIds)).toEqual(['stun', 'bleed', 'feared', 'concussion']);
     for (const id of ABILITIES.all().flatMap(debuffIds)) {
       expect(STATUS_EFFECTS.has(id)).toBe(true);
     }

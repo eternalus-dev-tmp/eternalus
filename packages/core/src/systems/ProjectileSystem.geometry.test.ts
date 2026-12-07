@@ -29,6 +29,7 @@ import type { Team } from '../teams/teams.types';
 import type { Polygon, Vec2 } from '../utils/geometry.types';
 import { CombatSystem } from './CombatSystem';
 import { MovementSystem } from './MovementSystem';
+import { NO_ABILITY_SHOTS } from '../abilities/__fixtures__/noAbilityShots';
 import { createDefaultProjectileImpacts } from './defaultProjectileImpacts';
 import { ProjectileSystem } from './ProjectileSystem';
 import { AreaHitQuery } from '../state/AreaHitQuery';
@@ -114,6 +115,7 @@ const world = (
       new DamagePipeline(damageStepsWithoutLaneProgress()),
       null,
       areas,
+      NO_ABILITY_SHOTS,
     ),
     areas,
   );

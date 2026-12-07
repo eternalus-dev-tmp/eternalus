@@ -36,6 +36,8 @@ export class BotLeaves {
 
   /**
    * Gathers one decision's turn, or `null` when the bot cannot decide (not indexed or teamless).
+   * A live attack on an untargetable unit starts the turn with a `stop`: the bot drops it
+   * (DEC-266), as `CombatSystem` keeps it.
    *
    * @throws Error when the brain names a difficulty that does not exist (a content error).
    */
@@ -51,8 +53,8 @@ export class BotLeaves {
     if (position === undefined || !isPlayableTeam(team)) {
       return null;
     }
-    const memory = BotLeaves.read(brain.memory);
-    return {
+    const memory = BotLeaves.read(brain.memory, (id) => state.entities.isTargetable(id));
+    const turn: BotTurn = {
       state,
       id: entityId,
       team,
@@ -67,6 +69,11 @@ export class BotLeaves {
       objective: null,
       destination: null,
     };
+    const lock = state.entities.attackTargetOf(entityId);
+    if (lock !== null && state.entities.isUntargetable(lock)) {
+      BotMovement.stop(turn);
+    }
+    return turn;
   }
 
   /** The decision a finished turn makes; an unplayable turn keeps its brain. */
@@ -255,12 +262,19 @@ export class BotLeaves {
     turn.next = { ...turn.next, nextCastTick: turn.state.tick + castIntervalTicks };
   }
 
-  /** A bot's memory from its brain; anything it does not hold reads as a fresh bot's. */
-  private static read(memory: AiMemory): BotMemory {
+  /**
+   * A bot's memory from its brain; anything it does not hold reads as a fresh bot's. A target it
+   * may no longer pick (dead, removed or Veiled, DEC-266) reads as none, so a later fight with it
+   * sends a new `attack-target` (`CombatSystem` keeps a Veiled target but does not hit it).
+   */
+  private static read(memory: AiMemory, isTargetable: (id: EntityId) => boolean): BotMemory {
     return {
       lane: typeof memory.lane === 'string' ? memory.lane : '',
       isRetreating: memory.isRetreating === true,
-      targetId: typeof memory.targetId === 'string' ? memory.targetId : null,
+      targetId:
+        typeof memory.targetId === 'string' && isTargetable(memory.targetId)
+          ? memory.targetId
+          : null,
       nextCastTick: typeof memory.nextCastTick === 'number' ? memory.nextCastTick : 0,
       isHalted: memory.isHalted === true,
       pathGoalX: typeof memory.pathGoalX === 'number' ? memory.pathGoalX : null,

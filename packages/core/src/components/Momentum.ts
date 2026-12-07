@@ -67,8 +67,18 @@ export class Momentum {
    * last move touched walls that the heading points into, the drive builds along them and keeps
    * pressing into them, so the next move touches them again. Mutates `velocity` and returns its
    * length, the new speed.
+   *
+   * @param accelerationScale - Multiplies the build-up this tick, both the fast part to `walkSpeed`
+   *   and the slow ramp (Berserk's 1.2, DEC-382 (R5); both parts, DEC-479); the slide-off at
+   *   `grip` keeps its rate.
    */
-  public drive(velocity: MutableVec2, heading: Vec2, top: number, cap: number): number {
+  public drive(
+    velocity: MutableVec2,
+    heading: Vec2,
+    top: number,
+    cap: number,
+    accelerationScale = 1,
+  ): number {
     const { guide, press } = this;
     const reach = this.aim(top === 0 ? Momentum.NO_HEADING : heading, top);
     const along = velocity.x * guide.x + velocity.y * guide.y;
@@ -81,7 +91,7 @@ export class Momentum {
     // would hold a unit at rest against a slanted wall forever.
     if (along < -CONTACT_EPSILON) driven = Math.min(0, along + this.profile.grip);
     else if (along > reach) driven = Math.max(reach, along - this.profile.grip);
-    else driven = Math.min(this.buildUp(along), reach);
+    else driven = Math.min(this.buildUp(along, accelerationScale), reach);
     velocity.x = guide.x * driven + acrossX * kept + press.x * this.acceleration;
     velocity.y = guide.y * driven + acrossY * kept + press.y * this.acceleration;
     this.forgetWalls();
@@ -138,11 +148,12 @@ export class Momentum {
    * The forward speed after one tick of driving: fast to `walkSpeed`, then the slow ramp. A speed
    * within `CONTACT_EPSILON` below `walkSpeed` counts as walk speed: `drive` reads the speed along a
    * unit heading that roundoff makes a hair short (a diagonal, a slide along a wall), so a strict
-   * test would cap it at walk speed every tick and the ramp would never start.
+   * test would cap it at walk speed every tick and the ramp would never start. `scale` multiplies
+   * both rates (`drive`'s `accelerationScale`).
    */
-  private buildUp(forward: number): number {
+  private buildUp(forward: number, scale: number): number {
     return forward < this.profile.walkSpeed - CONTACT_EPSILON
-      ? Math.min(this.profile.walkSpeed, forward + this.acceleration)
-      : forward + this.rampAcceleration;
+      ? Math.min(this.profile.walkSpeed, forward + this.acceleration * scale)
+      : forward + this.rampAcceleration * scale;
   }
 }

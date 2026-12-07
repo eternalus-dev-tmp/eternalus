@@ -1,6 +1,9 @@
+import type { AbilitySlot } from '../content/abilities/AbilityDefinition.types';
 import type { EntityId } from '../state/EntityStore.types';
 import type { Team } from '../teams/teams.types';
 import type { Vec2 } from '../utils/geometry.types';
+import type { EffectStep } from './AbilityEffect.types';
+import type { ComposableAbility } from './AbilityRegistry.types';
 
 /**
  * A basic attack's hit as `HitEffects` casts its on-hit steps: by the attacker at its level and
@@ -14,4 +17,22 @@ export type LandedHit = {
   readonly targetId: EntityId;
   readonly from: Vec2;
   readonly to: Vec2;
+};
+
+/**
+ * The on-hit steps `HitEffects.runCast` runs as one cast: who they are credited to and under
+ * which id, the slot, the steps and how they grow with the caster's level.
+ */
+export type OnHitCast = {
+  readonly casterId: EntityId;
+  /**
+   * The id the steps' damage is credited under: the status's or the weapon's (a basic attack) or
+   * the ability's (a shot).
+   */
+  readonly sourceId: string;
+  readonly slot: AbilitySlot;
+  readonly steps: readonly EffectStep[];
+  /** Per-level growth of a step field; `{}` for a basic attack's steps. */
+  readonly scaling: ComposableAbility['scaling'];
+  readonly casterLevel: number;
 };

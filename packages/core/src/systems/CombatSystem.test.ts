@@ -229,7 +229,14 @@ describe('CombatSystem', () => {
 
   it('fires a ranged attack at a target in reach with no line-of-fire check, once per interval (DEC-317 addendum)', () => {
     // A wall stands between them: the shot is fired all the same and ends at the wall.
-    const walled: CollisionQuery = { reach: () => 1, shotReach: () => 1, lightsShot: () => false };
+    const walled: CollisionQuery = {
+      reach: () => 1,
+      shotReach: () => 1,
+      lightsShot: () => false,
+      pushOut: (at) => at,
+      hasRoom: () => true,
+      hitsWall: () => false,
+    };
     const { state, spawn, context, combatSystem } = setUp(walled);
     const magus = spawn('magus', 'magus', 10, 'light');
     const dummy = spawn('light-mob', 'training-dummy', 5, 'dark');
@@ -305,6 +312,26 @@ describe('CombatSystem', () => {
     combatSystem().update(context);
 
     expect(warrior.getComponent(Combat).targetId).toBeNull();
+  });
+
+  it('keeps a target that turns untargetable (Veil, DEC-266) but does not hit it; hits it after', () => {
+    const { state, warrior, spawn, context, attack, combatSystem } = setUp();
+    const dummy = spawn('light-mob', 'training-dummy', 1, 'dark');
+    const veil = loadStatusEffects(CONFIG.tickRate, 2).get('invisible');
+    const system = combatSystem();
+    const health = dummy.getComponent(Health);
+
+    attack(dummy);
+    dummy.getComponent(StatusEffects).apply(veil, null, state.tick);
+    system.update(context);
+
+    expect(warrior.getComponent(Combat).targetId).toBe(dummy.id);
+    expect(health.current).toBe(health.max);
+
+    dummy.getComponent(StatusEffects).remove('invisible');
+    system.update(context);
+
+    expect(health.current).toBeLessThan(health.max);
   });
 
   describe('aimed attacks and sweeps (DEC-184)', () => {

@@ -12154,6 +12154,137 @@ tick)`), and a minion records the point that granted its levels (`Veterancy.gran
   `prettier --check` and `npm run docs:check`.
 - Next step: push; a teammate approves #147.
 
+### 2026-11-20 — Phase 4 / combat PR 5 (lane B, DEC-301): Vanguard Veil — feat/vanguard-veil-hamstring — sholtzman + Claude Code
+
+- What was done: built Veil (DEC-266, DEC-267) in two commits on `feat/vanguard-kit` (`e21692d6`).
+  Core (`a6eca325`): the `invisible` status (5 s, `TUNE`) sets the flags `untargetable` and
+  `hidden` and has the new field `endsOnDamage`; `StatusEffectSystem` marks such a status broken
+  on `damage-applied` (holder or attacker) and removes it at the end of its pass;
+  `EntityStore.isTargetable` is the one targeting rule (perception's hostile queries, the leash,
+  `CombatSystem`, `attack-target`, the bot memory). Snapshot and client (this commit):
+  `EntitySnapshot.isHidden` (set only when `true`); `findUnitAt` skips hidden units;
+  `EntityLayer` leaves out a hidden unit of another team (body, status cues, health bar, minimap
+  dot) and draws one of the viewer's team faded through the new `Renderer.withOpacity`
+  (`HIDDEN_UNIT_OPACITY` 0.4, a look: DEC-266 says "faded" and names no value); the viewer's team
+  comes from `HealthBarVisibility.viewerTeam`, so it holds after the player dies. 05 §18 bullet
+  "Veil" and one pointer sentence in the §8 status note (implementation-status text only). Every
+  new test failed first on a deliberate break: B1 to B23 in
+  `eternalus-agent-work/abilities/veil-breaks.log`.
+- Open: the Owner Calls card "veil-own-bleed" (does a bleed the Vanguard applied before Veil end
+  Veil when it ticks?) is not answered; built as option 1 (yes).
+- Checks run: `npm run check`, exit 0 (core 2057/2057, client 2128/2128, server 84/84, protocol
+  30/30, docs check passed). An earlier run failed only on two duel-test timeouts under load
+  (core `Simulation.duel.test.ts` 61.6 s > 60 s, server `CoreDuelSimulation.test.ts`
+  31.7 s > 30 s). The core duel takes 1555 ticks on base `e21692d6` and on this branch (counted
+  side by side), so Veil does not make it longer.
+- Next step: pre-PR gate on Veil (branch against `e21692d6`); then Hamstring on lane A's
+  `ProjectileImpact` (DEC-314) once `feat/ranged-attacks` is committed.
+
+### 2026-11-21 — Phase 4 / combat PR 5 (lane B, DEC-301): Veil pre-PR gate, round 1 fixes — feat/vanguard-veil-hamstring — sholtzman + Claude Code
+
+- What was done: applied the round 1 findings of the three critics (architecture, correctness,
+  ponytail; reports in `eternalus-agent-work/abilities/veil-gate/`). Core: `CombatSystem`,
+  `PathingSystem` and `StuckSystem` keep an untargetable held target but neither hit nor chase it
+  (new `EntityStore.isUntargetable`, the status part of `isTargetable`, because `isAlive` needs
+  `Health`); a broken status stops counting at the hit (`StatusEffects.recompute` skips it,
+  BTD-4); `StateHasher` hashes a pending break (`'broken'`, only when set); a re-applied Veil
+  after the hit stays on (test). Client: `Viewer` (`game/Viewer.ts`, the player's Legend and
+  team, kept after death) gives each entity shown, faded or hidden; `Match` injects its rule into
+  `EntityLayer` (fades body, cues, bar and minimap dot) and `HealthBarVisibility` reads the same
+  `Viewer` (BTD-5); `HIDDEN_UNIT_OPACITY` moved to `EntityLayer.constants.ts`. Ponytail cuts and
+  TSDoc reflows; Veil cites balancing.md:182. Docs: 05 §18 "Veil" bullet rewritten; one pointer
+  line each in the implementation-status notes of 03, 08 and 11; `INBOX.md` HC-B19 (BTD-1..5,
+  built under DEC-223, sign-off asked). New tests failed first on breaks B25 to B39
+  (`eternalus-agent-work/abilities/veil-breaks.log`).
+- Open: Owner Calls card "veil-own-bleed" (Sam picked "Other" with an empty note; build stays as
+  option A until the note lands); HC-B19 sign-off.
+- Checks run: `npm run check:quick` exit 0; Prettier clean on every changed file;
+  `npm run docs:check` passed; full `npm run check` exit 0 (core 2062/2062, client 2131/2131,
+  server 84/84, protocol 30/30, docs check passed).
+- Next step: critics round 2 on `git diff 59c8f4a3..HEAD`; then the push line for Sam, PR base
+  `feat/vanguard-kit`; then Hamstring on lane A's `ProjectileImpact` (PR #148).
+
+### 2026-11-21 — Phase 4 / combat PR 5 (lane B, DEC-301): Veil pre-PR gate, round 2 fixes — feat/vanguard-veil-hamstring — sholtzman + Claude Code
+
+- What was done: critics round 2 on `59c8f4a3..9cf41171` (reports `architecture-r2.md`,
+  `ponytail-r2.md` in `eternalus-agent-work/abilities/veil-gate/`; correctness in chat). Fixed:
+  a bot Legend now drops a Veiled live attack with a `stop` at its next decision
+  (`BotLeaves.begin`, DEC-266); a broken status neither ticks nor runs out
+  (`StatusEffectRuntime`), so it always ends through the break (no `onExpire`);
+  `StatusEffectSystem` empties its broken set before removing, so a holder broken again by a
+  `status-expired` listener ends in the next pass; the scenario test for a held attack now holds
+  through 30 Veiled ticks; the Match test asserts the hidden enemy is not drawn. Ponytail cuts 1-4
+  (TSDoc), long comment lines, 08 `paths` gains `Viewer.ts`. 05 §18 "Veil" and `INBOX.md` HC-B19
+  updated ((6) added, not built). Owner question HC-Q75 "veil-held-attack" (the human player's
+  attack on a Veiled enemy: kept, as built, or dropped) is on Owner Calls v25. Tests red first:
+  B40 to B44 (`eternalus-agent-work/abilities/veil-breaks.log`). Rejected: ponytail cut 5
+  (`visibilityOf` per draw call is a cheap team check) and cut 6 (a private method grows
+  `Match.ts`).
+- Open: HC-Q75, HC-B19 sign-off, veil-own-bleed.
+- Checks run: `npm run check:quick` exit 0; Prettier clean; core vitest on `src/components`,
+  `src/systems`, `src/combat`, `src/abilities`, `src/state` (118 files, 832 tests) and `src/ai`
+  (16 files, 115 tests) pass; client `Match.healthBars.test.ts` passes. Full `npm run check` not
+  run yet on this commit.
+- Next step: full `npm run check`, then critics round 3 (the last) on the round 2 commits.
+
+### 2026-11-21 — Phase 4 / combat PR 5 (lane B, DEC-301): Veil pre-PR gate, round 3 (last) — feat/vanguard-veil-hamstring — sholtzman + Claude Code
+
+- What was done: full `npm run check` on the round 2 commits (38fedaa9) exit 0 (core 2065/2065,
+  client 2131/2131, server 84/84, protocol 30/30, docs check passed). Critics round 3 on
+  `9cf41171..38fedaa9`: architecture approve, no blocker (`architecture-r3.md`); correctness two
+  nits, no blocker (chat); ponytail comment trims only (`ponytail-r3.md`; reports in
+  `eternalus-agent-work/abilities/veil-gate/`). Fixed: a status that has run out when a hit lands
+  no longer breaks (`StatusEffects.breakOnDamage(tick)`), so a `status-expired` listener that
+  hurts the holder cannot end it twice (the critic's probe saw two `status-expired`); the
+  snapshot's `statuses` leaves out a broken status at once (`EntitySnapshotter`); TSDoc in
+  `CombatSystem` (one 142-column line) and `statusEffects.types.ts` (`isUntargetable` named);
+  `INBOX.md` gains the HC-Q75 entry, HC-B19 (4) and (6) reworded; 05 §18 "Veil" updated. Tests
+  red first: B45, B46 (`eternalus-agent-work/abilities/veil-breaks.log`). Rejected: ponytail r3
+  reverts of the `Match.ts` and `StatusEffects.ts` TSDoc rewraps (round 2 N3 asked for them).
+- Open: HC-Q75, HC-B19 sign-off, veil-own-bleed (all on Owner Calls; none blocks the PR).
+- Checks run: Prettier clean; core vitest on `src/components`, `src/systems`, `src/combat`,
+  `src/abilities`, `src/state`, `src/ai` (134 files, 949 tests) pass; full `npm run check` on
+  these fixes exit 0 (core 2067/2067, client 2131/2131, server 84/84, protocol 30/30, docs check
+  passed).
+- Next step: push line for Sam (PR base `feat/vanguard-kit`), then Hamstring on lane A's
+  `ProjectileImpact` (PR #148), then PR 6 (Sentinel).
+
+### 2026-11-22 — Phase 4 / combat lane B, PR 3: Hamstring (DEC-268, DEC-269) — feat/vanguard-hamstring — sholtzman + Claude Code
+
+- What was done: built Hamstring, the Warrior's `ability-3`: the `projectile` effect
+  (`ProjectileEffect`) throws `hamstring-blade` through the `ShotLauncher` port
+  (`entities/ProjectileLauncher`); `AbilityImpact` runs the shot's `onHit` steps on the first
+  enemy body (80 and 2 bleed stacks on a unit, 80 × 0.3 and no bleed on a structure or map object;
+  walls stop it, allies pass) through `HitEffects.runSteps`; the `hit` shape holds a map object by
+  its position; `debuff` takes `stacks`. Client: the blade drops at its range. A Warrior bot may now
+  cast it. Records: 05 §18 "Hamstring", 02 §12, `INBOX.md` HC-B26 (the step names its projectile).
+- Checks run: one full `npm run check` (2026-11-22 01:25:30 to 01:35:01 MST) exit 0: format,
+  no-js, lint, typecheck, knip, `test:coverage` (core 351 files / 2228 tests, protocol 1 / 31,
+  client 310 / 2146, server 21 / 85), build, `Documentation check passed.` Log
+  `eternalus-agent-work/abilities/hamstring-check-1.log`. Every new or changed test was seen red
+  first or under a deliberate break (H1-H20, `hamstring-breaks.log`).
+- Next step: the pre-PR gate (max 3 rounds), then the owner pushes and opens the PR on
+  `feat/vanguard-veil-hamstring` (#150).
+
+### 2026-11-22 — Phase 4 / combat lane B, PR 3 gate round 1: Hamstring fixes — feat/vanguard-hamstring — sholtzman + Claude Code
+
+- What was done: fixed the round-1 findings of the pre-PR gate (reports in
+  `eternalus-agent-work/abilities/hamstring-gate/r1-*.md`). A1: the shot carries the ability's
+  `scaling` and the caster's level from the cast, so a thrower who dies or levels up mid-flight
+  does not change the hit; `StateHasher` hashes the shot's `casterLevel`. A5: the `hit` shape holds
+  the struck body by its id (`ShapePlacement.targetId`, `ShapeBody`), so another body on the same
+  point is not hit. A2: a test pins the 30 m/s flight by its hit ticks. A7: the projectile
+  catalogue is injected into `createDefaultAbilityRegistry`. A8, A9, A10, A12, A13, C4, C5, P7:
+  TSDoc, a companion types file and 05 §18 text. Records: `INBOX.md` HC-B26 (2) one launcher for
+  every shot (not built, waits for #148) and (3) no slow (a reading); 05 §18 "Hamstring".
+- Checks run: one full `npm run check` (2026-11-22 03:14:00 to 03:23:29 MST) exit 0: format,
+  no-js, lint, typecheck, knip, `test:coverage` (core 351 files / 2233 tests, protocol 1 / 31,
+  client 310 / 2146, server 21 / 85), build, `Documentation check passed.` Log
+  `eternalus-agent-work/abilities/hamstring-r1fix-check.log`. Every new or changed test was seen
+  red under a deliberate break (H21-H29, `hamstring-breaks.log`).
+- Next step: merge #150 (DEC-327) and the pushed #148 into this branch, add the Veil scenario
+  (A11), then gate round 2.
+
 ### 2026-11-20 — Phase 3 / sprint 3: respawn review round 3 and DEC-295 — fix/legend-respawn (PR #100) — claudiodh + Claude Code
 
 - What was done: answered swholtzman's CHANGES_REQUESTED review and the owner's DEC-295. A dead Legend now waits as itself: `DeathSystem` withdraws it (`EntityStore.withdraw`, not retired), `RespawnQueue` holds the same object and `StateHasher` hashes its fields; on return it gets full health and aether, no statuses, movement or target, faces the enemy Stronghold (S1), and a bot laner re-plans its lane (`assessLanes`). `createWithId` and `Progression.restore` are gone. DEC-186 "pay on respawn" (B1): a waiting Legend is owed its team's structure and boss XP and late kill XP, paid on `legend-respawned` with cause `respawn`, which `level-matches-xp` accepts only for a Legend back this tick. `RespawnSystem` is registered in every match, after the Duel round (a Duel test pins it, S4). Client: `LegendBodies` and `LegendBodyLayer` leave a greyed body where a Legend fell. Docs: DEC-295 row, BUG-6 `Fixed`, the INBOX item moved to Done, this file's #97 entry made whole again (B2). Not done: the design-doc updates of review S3 and N4.

@@ -32,6 +32,9 @@ const UNITS = loadDefaultContent(config.tickRate);
 const setUp = (assistWindowTicks = loadScoring(config.tickRate).assistWindowTicks) => {
   const logger = new MemoryLogger();
   const state = new GameState(config, 1);
+  const registry = createDefaultEntityRegistry();
+  const ids = new IdGenerator();
+  const units = new EntityFactory(registry, UNITS, ids, loadWeapons(config.tickRate));
   const pipeline = new DefaultSystemPipeline({
     invariants: new DefaultInvariantRunner({
       debug: TEST_DEBUG_CONFIG,
@@ -54,9 +57,6 @@ const setUp = (assistWindowTicks = loadScoring(config.tickRate).assistWindowTick
     ruinWall: RUINED_FORT_WALL_DEFINITION,
     assistWindowTicks,
   });
-  const registry = createDefaultEntityRegistry();
-  const ids = new IdGenerator();
-  const units = new EntityFactory(registry, UNITS, ids, loadWeapons(config.tickRate));
   const gem = new EntityFactory(registry, STRUCTURE_DEFINITIONS, ids).create(
     'cathedral-gem',
     'cathedral',

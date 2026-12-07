@@ -17,8 +17,8 @@ import type { KillCredit } from './KillCredit';
  * the Cathedral gem names the victim's last enemy damager as its killer (DEC-346).
  *
  * Every rule that changes a hit (friendly fire, statuses, structure multipliers, breakability) is a
- * `DamageStep`, run in order before `Health`; add one in `defaultDamageSteps.ts`. `kill` is the one
- * hit no step changes.
+ * `DamageStep`, run in order before `Health`; add one in `defaultDamageSteps.ts`. No step changes
+ * `kill` or `collapse`; `execute` runs the steps only to find a full block.
  */
 export class DamagePipeline {
   /**
@@ -81,12 +81,7 @@ export class DamagePipeline {
     if (amount === 0) {
       return { applied: false, reason: 'zero-damage' };
     }
-    const from = path === undefined ? {} : { path };
-    const final = steps.reduce(
-      (current, step) =>
-        Math.max(0, step.adjust({ targetId, amount: current, source, ...from }, state)),
-      amount,
-    );
+    const final = this.afterSteps(state, targetId, amount, source, steps, path);
     if (final === 0) {
       state.events.emit('damage-blocked', { targetId, source });
       return { applied: false, reason: 'blocked' };
@@ -109,6 +104,49 @@ export class DamagePipeline {
       return { applied: false, reason: 'already-dead' };
     }
     return this.land(state, targetId, health, health.total, source);
+  }
+
+  /**
+   * Kills `targetId` outright (an ability's `execute` step, DEC-204): it takes the target's health
+   * and every shield bar. The damage steps run on that amount only to find a full block (an
+   * unbreakable structure, a body that takes no damage, a teammate): then nothing happens. A step
+   * that only reduces the hit does not count, so nothing reduces an execute (not `damageTaken`,
+   * not a shield). It is announced as a killing hit from `source` (`damage-applied`, then
+   * `entity-died`), so the kill, the XP, the assists and the ultimate meter follow as for any kill.
+   */
+  public execute(state: GameState, targetId: EntityId, source: DamageSource): DamageResult {
+    const target = state.entities.get(targetId);
+    if (target === undefined) {
+      return { applied: false, reason: 'no-target' };
+    }
+    const health = target.findComponent(Health);
+    if (health === undefined) {
+      return { applied: false, reason: 'no-health' };
+    }
+    if (health.isDead) {
+      return { applied: false, reason: 'already-dead' };
+    }
+    if (this.afterSteps(state, targetId, health.total, source, this.steps) === 0) {
+      return { applied: false, reason: 'blocked' };
+    }
+    return this.land(state, targetId, health, health.total, source);
+  }
+
+  /** `amount` after each of `steps`, in order, never below 0; `path` as `apply` takes it. */
+  private afterSteps(
+    state: GameState,
+    targetId: EntityId,
+    amount: number,
+    source: DamageSource,
+    steps: readonly DamageStep[],
+    path?: HitPath,
+  ): number {
+    const from = path === undefined ? {} : { path };
+    return steps.reduce(
+      (current, step) =>
+        Math.max(0, step.adjust({ targetId, amount: current, source, ...from }, state)),
+      amount,
+    );
   }
 
   /** Takes `amount` off `health` and announces the hit, and the death when it kills. */

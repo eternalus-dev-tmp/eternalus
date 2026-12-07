@@ -181,6 +181,37 @@ describe('EntitySnapshotter', () => {
     expect(snapshotter.snapshotOf(new Bare('entity-3', 'bare')).statuses).toBeNull();
   });
 
+  it('marks an entity a `hidden` status holds (Veil, DEC-266), and leaves the key out otherwise', () => {
+    const veiled = new Bare('entity-1', 'warrior');
+    const statuses = new StatusEffects();
+    statuses.apply(STATUSES.get('invisible'), veiled.id, 0);
+    veiled.addComponent(statuses);
+    const furious = new Bare('entity-2', 'warrior');
+    const fury = new StatusEffects();
+    fury.apply(STATUSES.get('enraged'), null, 0);
+    furious.addComponent(fury);
+
+    const snapshotter = new EntitySnapshotter(4, CURVES, 1);
+
+    expect(snapshotter.snapshotOf(veiled).isHidden).toBe(true);
+    expect(snapshotter.snapshotOf(furious)).not.toHaveProperty('isHidden');
+    expect(snapshotter.snapshotOf(new Bare('entity-3', 'bare'))).not.toHaveProperty('isHidden');
+  });
+
+  it('leaves a broken status out of the list at once, as it leaves isHidden out (DEC-267)', () => {
+    const veiled = new Bare('entity-1', 'warrior');
+    const statuses = new StatusEffects();
+    statuses.apply(STATUSES.get('invisible'), veiled.id, 0);
+    statuses.apply(STATUSES.get('enraged'), null, 0);
+    veiled.addComponent(statuses);
+
+    statuses.breakOnHit(1);
+    const snapshot = new EntitySnapshotter(4, CURVES, 1).snapshotOf(veiled);
+
+    expect(snapshot.statuses?.map(({ id }) => id)).toEqual(['enraged']);
+    expect(snapshot).not.toHaveProperty('isHidden');
+  });
+
   it('snapshots the latest sweep as plain data, and null when there is none (DEC-304)', () => {
     const swinger = new Bare('entity-1', 'warrior');
     const combat = new Combat({ basic: { strategy: 'melee', damage: 1, reach: 1, interval: 5 } });
@@ -404,6 +435,26 @@ describe('EntitySnapshotter', () => {
     expect(snapshot.specId).toBe('knight');
     expect(snapshotter.snapshotOf(plain)).not.toHaveProperty('specId');
     expect(snapshotter.snapshotOf(new Bare('entity-3', 'bare'))).not.toHaveProperty('specId');
+    expect(structuredClone(snapshot)).toEqual(snapshot);
+  });
+
+  it('gives a placed body its outline, and leaves the key out for a structure and every other entity', () => {
+    const wall = new Bare('entity-1', 'wall');
+    wall.addComponent(new Footprint([SQUARE]));
+    const stronghold = new Stronghold('entity-2', 'stronghold');
+    stronghold.spawn({
+      definition: STRUCTURE_DEFINITIONS.get('stronghold'),
+      position: { x: 2, y: 2 },
+      team: 'light',
+    });
+    stronghold.addComponent(new Footprint([SQUARE]));
+    const snapshotter = new EntitySnapshotter(4, CURVES, 0);
+
+    const snapshot = snapshotter.snapshotOf(wall);
+
+    expect(snapshot.outline).toEqual([SQUARE]);
+    expect(snapshotter.snapshotOf(stronghold)).not.toHaveProperty('outline');
+    expect(snapshotter.snapshotOf(new Bare('entity-3', 'bare'))).not.toHaveProperty('outline');
     expect(structuredClone(snapshot)).toEqual(snapshot);
   });
 });

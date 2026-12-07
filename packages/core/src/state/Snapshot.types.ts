@@ -29,6 +29,12 @@ export type EntitySnapshot = {
    */
   readonly mapFeatureId?: string;
   /**
+   * `true` while a status makes the entity `hidden` (Veil, DEC-266): an enemy's screen does not
+   * draw it and a click does not pick it; its own side draws it faded. Absent otherwise (set only
+   * when `true`, so no other snapshot changes).
+   */
+  readonly isHidden?: boolean;
+  /**
    * A Legend's sub-class (spec) id from its roster slot (`RosterSlot.specId`), so the client draws
    * its sprite sheet (DEC-378 (2)). Left out for every other entity and for a Legend whose slot
    * names none.
@@ -64,6 +70,12 @@ export type EntitySnapshot = {
   readonly aether: { readonly current: number; readonly max: number } | null;
   /** The ground a zone covers (`ZoneArea`), as polygons in world units; `null` for non-zones. */
   readonly area: readonly Polygon[] | null;
+  /**
+   * The solid outline of a body placed during the match (an obstacle's `Footprint`: a Shield
+   * Wall), as polygons in world units, so the client can draw it. Absent for every other entity:
+   * a structure and a map object are drawn from the map.
+   */
+  readonly outline?: readonly Polygon[];
   /** A capture point's state (`Capturable`, architecture 07 §7); `null` for every other entity. */
   readonly capture: CaptureSnapshot | null;
   /**

@@ -2,6 +2,7 @@ import {
   type AttackMode,
   type EntityId,
   type EntitySnapshot,
+  findGemAt,
   findMapObjectAt,
   findUnitAt,
   type MapObject,
@@ -78,6 +79,8 @@ export class PlayerCommands implements PlayerActions {
    * Reads this tick's intent and queues its commands for the Legend `actorId`. `snapshot` is the
    * latest one: a Legend that is back in it after a respawn sends the held input again (DEC-295).
    *
+   * @param snapshot - The latest snapshot: a Legend back in it after a respawn gets the held input
+   *   again.
    * @returns Whether the player's movement input is non-zero this tick.
    */
   public apply(actorId: EntityId, snapshot: TargetSnapshot): boolean {
@@ -132,11 +135,14 @@ export class PlayerCommands implements PlayerActions {
 
   /**
    * The developer explorer's click on a map object (DEC-150): queues one `attack-target` for the
-   * Legend `actorId` on the living map object under `point`; open ground or a destroyed object
-   * queues nothing.
+   * Legend `actorId` on the Cathedral gem under `point`, else on the living map object there (the
+   * gem is drawn on top of the building, DEC-292); open ground or a destroyed object queues
+   * nothing.
    */
   public attackObjectAt(actorId: EntityId, point: Vec2, snapshot: TargetSnapshot): void {
-    const targetId = findMapObjectAt(this.mapObjects, snapshot.mapObjects ?? [], point);
+    const targetId =
+      findGemAt(snapshot.entities, point) ??
+      findMapObjectAt(this.mapObjects, snapshot.mapObjects ?? [], point);
     if (targetId !== null) {
       this.simulation.enqueueCommand({ type: 'attack-target', actorId, targetId });
     }

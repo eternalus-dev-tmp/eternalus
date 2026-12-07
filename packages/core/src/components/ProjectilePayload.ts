@@ -49,10 +49,31 @@ export class ProjectilePayload {
   }
 
   /**
-   * The radius of the blast it bursts in where it lands (its attack's `projectile.splash`,
-   * DEC-342), or `null` for a shot with no blast.
+   * The radius of the blast it bursts in where it lands (its weapon attack's `projectile.splash`,
+   * DEC-342), or `null` for a shot with no blast: a weapon's shot with no splash, or an ability's
+   * shot.
    */
   public get blastRadius(): number | null {
-    return this.impact.attack.projectile.splash?.radius ?? null;
+    return this.impact.kind === 'weapon'
+      ? (this.impact.attack.projectile.splash?.radius ?? null)
+      : null;
+  }
+
+  /**
+   * The fields that change the shot's future, for `StateHasher`: who it spares (owner), which
+   * walk-on outline it may hit (target), what it does there (impact kind, credited weapon or
+   * ability) and how hard it hits (origin, and an ability shot's cast level, as a cast in progress
+   * hashes it).
+   */
+  public get fields(): readonly (string | number | null)[] {
+    return [
+      this.ownerId,
+      this.targetId,
+      this.impact.kind,
+      this.source.definitionId,
+      this.origin.x,
+      this.origin.y,
+      ...(this.impact.kind === 'ability' ? [this.impact.casterLevel] : []),
+    ];
   }
 }

@@ -1,3 +1,4 @@
+import type { HealthCondition } from '../content/abilities/AbilityDefinition.types';
 import type { AreaHitQuery } from '../state/AreaHitQuery';
 import type { AreaAim, AreaAttacker } from '../state/AreaHitQuery.types';
 import type { EntityId } from '../state/EntityStore.types';
@@ -15,7 +16,9 @@ const NO_AIM: AreaAim = { targetId: null, point: null };
  * relative to the caster, sorted by id, so every run hits in the same order. A body with an
  * outline (a house, a wall, a fort, a structure footprint) is tested by its polygons, as a basic
  * attack reaches it; any other body by its circle. A walk-on outline is hit only when the cast
- * aims at it, and a body that ignores hits (`EntityStore.ignoresHits`) is not hit.
+ * aims at it, and a body that ignores hits (`EntityStore.ignoresHits`) is not hit. A filter's
+ * families keep the bodies of those families (the hit rule's own family filter), and its health
+ * condition the bodies whose health, read now, meets it (DEC-204).
  */
 export class TargetQuery {
   /**
@@ -46,16 +49,33 @@ export class TargetQuery {
     caster?: AreaAttacker,
   ): readonly EntityId[] {
     const area = this.shapes.shapeFor(shape.kind);
-    return this.areas.find(
+    // `exactOptionalPropertyTypes`: the hit rule's filter takes no `undefined` families.
+    const { health, families, ...rule } = filter;
+    const found = this.areas.find(
       state.entities,
       casterId,
       {
-        overlapsBody: ({ position, radius }) => area.overlaps(shape, placement, position, radius),
-        overlapsOutline: (polygon) => area.overlapsPolygon(shape, placement, polygon),
+        overlapsBody: (body) => area.overlaps(shape, placement, body),
+        overlapsOutline: (polygon, body) => area.overlapsPolygon(shape, placement, polygon, body),
       },
       aim,
-      filter,
+      families === undefined ? rule : { ...rule, families },
       caster,
+    );
+    return health === undefined
+      ? found
+      : found.filter((id) => TargetQuery.meets(state.entities.healthFractionOf(id), health));
+  }
+
+  /** Whether a health fraction (`undefined` without `Health`) meets `condition`. */
+  private static meets(
+    fraction: number | undefined,
+    { below, atOrAbove }: HealthCondition,
+  ): boolean {
+    return (
+      fraction !== undefined &&
+      (below === undefined || fraction < below) &&
+      (atOrAbove === undefined || fraction >= atOrAbove)
     );
   }
 }

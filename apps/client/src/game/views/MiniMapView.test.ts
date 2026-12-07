@@ -69,6 +69,7 @@ const createFakeContext = (): DrawContext => ({
   drawImage: vi.fn(),
   imageSmoothingEnabled: true,
   fillStyle: '',
+  globalAlpha: 1,
   strokeStyle: '',
   lineWidth: 1,
   lineJoin: 'miter',
@@ -388,6 +389,7 @@ describe('MiniMapView unit markers (DEC-187)', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
     units.show(null, snapshot, 0, null);
     const renderer = new RecordingRenderer();

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { NO_ABILITY_SHOTS } from '../abilities/__fixtures__/noAbilityShots';
 import { DamagePipeline } from '../combat/DamagePipeline';
 import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { Collider } from '../components/Collider';
@@ -68,7 +69,10 @@ const setUp = () => {
   const areas = new AreaHitQuery();
   const systems = [
     new MovementSystem(),
-    new ProjectileSystem(createDefaultProjectileImpacts(damage, null, areas), areas),
+    new ProjectileSystem(
+      createDefaultProjectileImpacts(damage, null, areas, NO_ABILITY_SHOTS),
+      areas,
+    ),
     new CombatSystem({ damage, factory, areas, reach: new ReachQuery() }),
   ];
   const context: SystemContext = { state, logger: new NullLogger() };

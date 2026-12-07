@@ -127,6 +127,12 @@ export const SWING_WEDGE = {
   startOpacity: 0.5,
 } as const;
 
+/** Edge of a body drawn by its outline (a Shield Wall): dark stone, as the ruins' dark stone. */
+export const BODY_OUTLINE_EDGE_COLOR = '#55584f';
+
+/** Width of that edge, in screen pixels. */
+export const BODY_OUTLINE_EDGE_WIDTH = 2;
+
 /**
  * The marker a structure kind draws in the main view, in world units; a kind not listed draws
  * none. The two lane towers differ in shape (DEC-87: spawner tier 1, buff tier 2).

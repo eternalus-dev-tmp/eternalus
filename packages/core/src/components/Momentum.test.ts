@@ -76,6 +76,23 @@ describe('Momentum', () => {
     expect(velocity.x).toBe(MAX_SPEED);
   });
 
+  it('builds up faster by the acceleration scale, to walk speed and on the ramp; grip keeps its rate (Berserk, DEC-382 (R5))', () => {
+    const rule = momentum();
+    const ramp = (MAX_SPEED - WALK_SPEED) / RAMP_TICKS;
+
+    const starting = { x: 0, y: 0 };
+    rule.drive(starting, EAST, MAX_SPEED, MAX_SPEED, 1.2);
+    expect(starting.x).toBeCloseTo(ACCELERATION * 1.2, 12);
+
+    const ramping = { x: WALK_SPEED, y: 0 };
+    rule.drive(ramping, EAST, MAX_SPEED, MAX_SPEED, 1.2);
+    expect(ramping.x).toBeCloseTo(WALK_SPEED + ramp * 1.2, 12);
+
+    const reversing = { x: MAX_SPEED, y: 0 };
+    rule.drive(reversing, WEST, MAX_SPEED, MAX_SPEED, 1.2);
+    expect(reversing.x).toBeCloseTo(MAX_SPEED - GRIP, 12);
+  });
+
   it('reaches the top speed on every heading, though roundoff reads a diagonal a hair below walk speed', () => {
     const stalled: number[] = [];
     for (let degrees = 0; degrees < 360; degrees += 1) {

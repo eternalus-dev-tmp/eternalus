@@ -27,12 +27,15 @@ import { loadSpawnWaves } from '../content/structures/loadSpawnWaves';
 import { OPENING_WAVE } from '../content/structures/spawnWaves';
 import type { ContentCatalogue } from '../content/ContentCatalogue';
 import type { StructureDefinition } from '../content/structures/structures.types';
+import { EntitySummoner } from '../entities/EntitySummoner';
+import { ProjectileLauncher } from '../entities/ProjectileLauncher';
 import { createDefaultStrategyRegistry } from '../entities/strategies/defaultStrategyRegistry';
 import { Structure } from '../entities/structures/Structure';
 import { LaneFlowFields } from '../map/LaneFlowFields';
 import { AbilitySystem } from './AbilitySystem';
 import { AetherRegenSystem } from './AetherRegenSystem';
 import { AreaHitQuery } from '../state/AreaHitQuery';
+import { BodySizeSystem } from './BodySizeSystem';
 import type { GameState } from '../state/GameState';
 import { ReachQuery } from '../state/ReachQuery';
 import type { Rect } from '../utils/geometry.types';
@@ -76,28 +79,31 @@ import { TickRate } from '../utils/TickRate';
 import { loadGuardPlans } from '../content/structures/loadGuardPlans';
 import { loadZoneLevelUp } from '../content/zones/loadZoneLevelUp';
 import { StatusEffectSystem } from './StatusEffectSystem';
+import { StatusSteeringSystem } from './StatusSteeringSystem';
 import { SystemPipeline } from './SystemPipeline';
 import { TeamKillAwards } from './TeamKillAwards';
 
 /**
  * The tick's systems in their fixed order (architecture 10 §9, 11 §1, 18 §3.2): the AI, horde
- * progress, the queued casts, aether regeneration, statuses, jumps (DEC-390: an airborne entity
- * moves by its takeoff velocity), movement, collision (DEC-121 (c): every later reader sees
- * resolved positions), the neighbour index, stuck detection (DEC-193), steering, the shots in
- * flight, combat, boss moves, map destruction, the gem eruption's blast (DEC-371), progression
- * (kill XP), minion veterancy, structure auras (DEC-315), structure losses and breakability,
- * spawning (none in a Duel, SCRUM-445), enraging, the Duel round (a Duel only: it heals and moves
- * a fallen Duel Legend before death), out-of-combat healing (DEC-188), respawn (queues the dead
- * Legends, FR-051), death, capture points, the Cathedral gem (none in a Duel), zone level-ups,
- * minion levels (after every level source), the match director, then invariants last. Combat runs
- * after movement, so a unit with a target in reach faces it, not its own way (DEC-192). This is the
- * one place a system is added, at its position in the tick (architecture 02 §9). It builds the
- * match's one `DamagePipeline`, one `StatusEffectApplier` (with the status effects loaded for this
- * match's config, checked against the ability registry: `checkStatusLinks`) and one `TargetQuery`,
- * and hands them to the systems that need them, so a damage step applies to every hit and every
- * status event comes from one place. What a landed shot does is one `ProjectileImpact` per impact
- * kind, from `createDefaultProjectileImpacts`; the match's one `EntityFactory` builds the shots
- * `CombatSystem` fires and the units `SpawnSystem` spawns.
+ * progress, the queued casts, aether regeneration, statuses, body sizes, status steering, jumps
+ * (DEC-390: an airborne entity moves by its takeoff velocity), movement, collision (DEC-121 (c):
+ * every later reader sees resolved positions), the neighbour index, stuck detection (DEC-193),
+ * steering, the shots in flight, combat, boss moves, map destruction, the gem eruption's blast
+ * (DEC-371), progression (kill XP), minion veterancy, structure auras (DEC-315), structure losses
+ * and breakability, spawning (none in a Duel, SCRUM-445), enraging, the Duel round (a Duel only:
+ * it heals and moves a fallen Duel Legend before death), out-of-combat healing (DEC-188), respawn
+ * (queues the dead Legends, FR-051), death, capture points, the Cathedral gem (none in a Duel),
+ * zone level-ups, minion levels (after every level source), the match director, then invariants
+ * last. Combat runs after movement, so a unit with a target in reach faces it, not its own way
+ * (DEC-192). This is the one place a system is added, at its position in the tick (architecture 02
+ * §9). It builds the match's one `DamagePipeline`, one `StatusEffectApplier` (with the status
+ * effects loaded for this match's config, checked against the ability registry:
+ * `checkStatusLinks`) and one `TargetQuery`, and hands them to the systems that need them, so a
+ * damage step applies to every hit and every status event comes from one place. What a landed shot
+ * does is one `ProjectileImpact` per impact kind, from `createDefaultProjectileImpacts`; the
+ * match's one `EntityFactory` builds the shots `CombatSystem` fires and the units `SpawnSystem`
+ * spawns, through one `ProjectileLauncher` the shots abilities throw and through one
+ * `EntitySummoner` the bodies they place.
  */
 export class DefaultSystemPipeline extends SystemPipeline {
   /** Creates the pipeline from its injected parts (`DefaultSystemPipelineOptions`). */
@@ -140,6 +146,10 @@ export class DefaultSystemPipeline extends SystemPipeline {
             map.flowFieldCorridorHalfWidth,
             forts.laneWalls,
           );
+    // A wall placed or removed during the match changed these cells (07 §10).
+    state.events.on('terrain-changed', ({ cells }) => {
+      flowFields?.markDirty(cells);
+    });
     // Minion strength reads lane progress from the lane fields, else the polyline (05 §9, DEC-384).
     // A death by the gem counts for the victim's last enemy damager in the assist window (DEC-346);
     // a boss whose kill pays a last hitter keeps each team's last Legend hitter (DEC-416).
@@ -154,13 +164,24 @@ export class DefaultSystemPipeline extends SystemPipeline {
         TeamKillAwards.lastHitterBossIds(progression.xpSources.teamKills),
       ),
     );
-    const hits = new HitEffects(abilities, damage, statuses, targets);
+    const steps = {
+      damage,
+      statuses,
+      launcher: new ProjectileLauncher(factory),
+      summoner: new EntitySummoner(factory),
+    };
+    const hits = new HitEffects(abilities, steps, targets);
+    const strategies = createDefaultStrategyRegistry();
     super([
       ...(hordes === undefined ? [] : [...hordes.decide, new HordeSystem(state, HORDE_STEERING)]),
-      new AbilitySystem(abilities, validator, damage, statuses, targets),
+      new AbilitySystem(abilities, validator, steps, targets),
       // After the casts, so a cast spends before the tick's regeneration (plan arch call 13).
       new AetherRegenSystem(AETHER_REGEN, tickRate),
-      new StatusEffectSystem(damage, statuses),
+      new StatusEffectSystem(state, damage, statuses),
+      // After the statuses, so a size takes effect in the tick its status starts or ends.
+      new BodySizeSystem(),
+      // After the AI, the commands and the statuses of this tick, before the walking it steers.
+      new StatusSteeringSystem(strategies.steering),
       new JumpSystem(loadLegendJump(tickRate)),
       new MovementSystem(),
       ...(hordes?.collisions ?? []),
@@ -170,7 +191,7 @@ export class DefaultSystemPipeline extends SystemPipeline {
             ...(hordes.space === null ? [] : [new SpaceSystem(hordes.space)]),
             new StuckSystem(loadStuckDetection(tickRate), reach),
             new PathingSystem(
-              createDefaultStrategyRegistry().movement,
+              strategies.movement,
               FORMATIONS,
               HORDE_STEERING.slotArrivalRadius,
               reach,
@@ -178,8 +199,8 @@ export class DefaultSystemPipeline extends SystemPipeline {
             ),
           ]),
       // Before combat, so a shot fired this tick flies a tick before it can land.
-      new ProjectileSystem(createDefaultProjectileImpacts(damage, hits, areas), areas, hits),
-      new CombatSystem({ damage, factory, areas, reach, hits }),
+      new ProjectileSystem(createDefaultProjectileImpacts(damage, hits, areas, hits), areas, hits),
+      new CombatSystem({ damage, factory, areas, reach, hits, strategies }),
       new BossMoveSystem(damage, BOSS_MOVES, createDefaultBossMoveEffects()),
       ...(state.worldObjects === undefined
         ? []

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { Health } from '../components/Health';
+import { LastEnemyHit } from '../components/LastEnemyHit';
 import { LastLegendHits } from '../components/LastLegendHits';
 import { TeamMembership } from '../components/TeamMembership';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
@@ -176,6 +177,17 @@ describe('KillCredit (DEC-346)', () => {
     expect(hits?.of('light')).toBe(lightLast);
     expect(hits?.of('dark')).toBe(dark);
     expect(state.entities.get(camp)?.findComponent(LastLegendHits)).toBeUndefined();
+  });
+
+  it("records an execute as the victim's last enemy hit, as any landed hit (DEC-204)", () => {
+    const { state, damage, legend } = setUp();
+    const victim = legend('light');
+    const enemy = legend('dark');
+
+    damage.execute(state, victim, { attackerId: enemy, kind: 'ability', definitionId: 'execute' });
+
+    const last = state.entities.get(victim)?.findComponent(LastEnemyHit);
+    expect(last?.attackerIdWithin(state.tick, 0)).toBe(enemy);
   });
 
   it('leaves every other killer as it is: a hit with an attacker, and other status damage', () => {

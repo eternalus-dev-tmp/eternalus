@@ -2,10 +2,13 @@ import type { EntitySnapshot, Snapshot, StatusSnapshot } from '@eternalus/core';
 import { describe, expect, it } from 'vitest';
 
 import { RecordingRenderer } from '../engine/render/RecordingRenderer';
+import type { Renderer } from '../engine/render/Renderer';
 import { createDefaultStatusCueRegistry } from './defaultStatusCueRegistry';
 import { createDefaultViewRegistry } from './defaultViewRegistry';
 import { EntityLayer } from './EntityLayer';
 import type { HealthBarSide } from './HealthBarView.types';
+import { HIDDEN_UNIT_OPACITY } from './EntityLayer.constants';
+import type { Visibility, VisibilityRule } from './EntityLayer.types';
 import {
   LEGEND_VISUAL_DIAMETER,
   MINI_MAP_LEGEND_GLYPH,
@@ -79,6 +82,20 @@ class SpyView implements EntityView {
   }
 }
 
+/**
+ * A view that marks each draw on the renderer as a `clear` named after the entity (`minimap <id>`
+ * on the mini map), so a test reads the order of bodies and opacity changes from `calls`.
+ */
+class MarkView implements EntityView {
+  public draw(state: EntityDrawState, renderer: Renderer): void {
+    renderer.clear(state.entity.id);
+  }
+
+  public drawMinimap(state: EntityDrawState, renderer: Renderer): void {
+    renderer.clear(`minimap ${state.entity.id}`);
+  }
+}
+
 /** A view that draws nothing and reports a fixed artwork radius, as a drawn sprite does. */
 class TallView implements EntityView {
   public constructor(private readonly radius: number) {}
@@ -128,6 +145,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
     layer.show(
       snapshot(6, [unit('a', 0, 0)]),
@@ -147,6 +165,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
 
     layer.show(snapshot(1, [unit('a', 0, 0)]), snapshot(2, [unit('a', 10, 4)]), 0.25, null);
@@ -161,6 +180,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
     const placeless = { ...unit('ghost', 0, 0), transform: null };
 
@@ -184,6 +204,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
     const times = (previous: Snapshot | null, current: Snapshot, alpha: number): number[] => {
       spy.drawn.length = 0;
@@ -211,6 +232,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
 
     layer.show(null, snapshot(1, [unit('tower', 0, 5), unit('north', 0, 1)]), 0, null);
@@ -226,6 +248,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
     const lifted = (id: string, height: number): EntitySnapshot => ({
       ...unit(id, 0, 0),
@@ -254,6 +277,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
 
     layer.show(snapshot(1, [unit('a', 0, 0)]), snapshot(2, [unit('a', 0, 0, SOUTH)]), 0.5, null);
@@ -270,6 +294,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
     const west = { x: -1, y: 0 };
 
@@ -291,6 +316,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
 
     layer.show(snapshot(1, []), snapshot(2, [unit('new', 50, 50)]), 0.5, null);
@@ -306,6 +332,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
     const placeless = { ...unit('ghost', 0, 0), transform: null };
 
@@ -325,6 +352,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
 
     layer.show(snapshot(7, [unit('a', 0, 0)]), snapshot(8, [unit('a', 0, 0)]), 0.5, null);
@@ -340,6 +368,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => null,
+      () => 'shown',
     );
     const legend = member('l', 'legend', 10);
 
@@ -366,6 +395,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       (health) => health?.current === 7,
       () => null,
+      () => 'shown',
     );
     const units = [
       member('me', 'legend', 1),
@@ -391,6 +421,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       (entity) => sides[entity.id] ?? null,
+      () => 'shown',
     );
     const foe = {
       ...member('foe', 'mob', 10, 3),
@@ -429,6 +460,7 @@ describe('EntityLayer', () => {
       createDefaultStatusCueRegistry(),
       () => false,
       (entity) => (entity.id === 'foe' ? 'enemy' : null),
+      () => 'shown',
     );
     const vanguard = {
       ...member('vanguard', 'mob', 10),
@@ -467,6 +499,7 @@ describe('EntityLayer', () => {
       cues,
       () => false,
       () => null,
+      () => 'shown',
     );
     const stun = { id: 'stun', ticksActive: 1, ticksLeft: 4 };
     const slow = { id: 'slow', ticksActive: 2, ticksLeft: null };
@@ -486,12 +519,108 @@ describe('EntityLayer', () => {
     expect(cued).toEqual([['a', stun]]);
   });
 
+  describe('hidden (Veiled) units (DEC-266)', () => {
+    const VEILED = [{ id: 'invisible', ticksActive: 1, ticksLeft: 100 }];
+
+    /** A hidden unit of `team` at (x, 0), with the Veil status (so a cue would draw for it). */
+    const veiled = (id: string, team: 'light' | 'dark', x: number): EntitySnapshot => ({
+      ...member(id, 'legend', x),
+      team,
+      isHidden: true,
+      statuses: VEILED,
+    });
+
+    /**
+     * A layer over `MarkView`, a cue for the Veil status that marks `cue <id>`, a bar for every
+     * unit, and `visibilityOf`.
+     */
+    const markLayer = (visibilityOf: VisibilityRule): EntityLayer => {
+      const cues = new StatusCueRegistry();
+      cues.register('invisible', {
+        draw: (state, _status, renderer) => {
+          renderer.clear(`cue ${state.entity.id}`);
+        },
+      });
+      return new EntityLayer(
+        new ViewRegistry(new MarkView()),
+        cues,
+        () => false,
+        () => 'enemy',
+        visibilityOf,
+      );
+    };
+
+    /** The marked bodies and cues, opacity changes and health bar tracks of `calls`, in order. */
+    const marks = (renderer: RecordingRenderer): unknown[] =>
+      renderer.calls.flatMap((call) => {
+        if (call.op === 'clear' || call.op === 'withOpacity') return [[call.op, call.args[0]]];
+        return call.op === 'fillPolygon' && call.args[1] === HEALTH_BAR_TRACK_COLOR
+          ? [['bar']]
+          : [];
+      });
+
+    it('leaves out a unit the rule hides, everywhere, and draws a faded one see-through: body, cue, bar and mini map dot', () => {
+      const rule: Record<string, Visibility> = { 'veiled-foe': 'hidden', 'veiled-pal': 'faded' };
+      const layer = markLayer((entity) => rule[entity.id] ?? 'shown');
+      const units = [
+        veiled('veiled-foe', 'dark', 0),
+        veiled('veiled-pal', 'light', 10),
+        member('foe', 'mob', 20),
+      ];
+
+      layer.show(null, snapshot(1, units), 0, null);
+      const renderer = new RecordingRenderer();
+      layer.draw(renderer);
+      const minimap = new RecordingRenderer();
+      layer.drawMinimap(minimap);
+
+      // Each fade wraps one unit's drawing; nothing at all for the hidden foe.
+      expect(marks(renderer)).toEqual([
+        ['withOpacity', HIDDEN_UNIT_OPACITY],
+        ['clear', 'veiled-pal'],
+        ['clear', 'foe'],
+        ['withOpacity', HIDDEN_UNIT_OPACITY],
+        ['clear', 'cue veiled-pal'],
+        ['withOpacity', HIDDEN_UNIT_OPACITY],
+        ['bar'],
+        ['bar'],
+      ]);
+      expect(marks(minimap)).toEqual([
+        ['withOpacity', HIDDEN_UNIT_OPACITY],
+        ['clear', 'minimap veiled-pal'],
+        ['clear', 'minimap foe'],
+      ]);
+      expect(layer.drawnAt('veiled-foe')).toBeNull();
+    });
+
+    it('fades each faded unit on its own, whatever its team', () => {
+      const layer = markLayer((entity) => (entity.isHidden === true ? 'faded' : 'shown'));
+
+      layer.show(
+        null,
+        snapshot(1, [veiled('dark-one', 'dark', 0), veiled('light-one', 'light', 10)]),
+        0,
+        null,
+      );
+      const renderer = new RecordingRenderer();
+      layer.draw(renderer);
+
+      const fade = ['withOpacity', HIDDEN_UNIT_OPACITY];
+      expect(marks(renderer)).toEqual([
+        ...[fade, ['clear', 'dark-one'], fade, ['clear', 'light-one']],
+        ...[fade, ['clear', 'cue dark-one'], fade, ['clear', 'cue light-one']],
+        ...[fade, ['bar'], fade, ['bar']],
+      ]);
+    });
+  });
+
   it('lifts a bar above the radius its view reports, not the footprint (a drawn sprite)', () => {
     const layer = new EntityLayer(
       new ViewRegistry(new TallView(3)),
       new StatusCueRegistry(),
       () => false,
       () => 'enemy',
+      () => 'shown',
     );
     const foe = {
       ...member('foe', 'mob', 10),
@@ -518,6 +647,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => 'enemy',
+      () => 'shown',
     );
     const foe = {
       ...member('foe', 'legend', 10),
@@ -543,6 +673,7 @@ describe('EntityLayer', () => {
       new StatusCueRegistry(),
       () => false,
       () => 'enemy',
+      () => 'shown',
     );
     const foe = (height: number): EntitySnapshot => ({
       ...member('foe', 'legend', 10),
@@ -584,6 +715,7 @@ describe('EntityLayer', () => {
       cues,
       () => false,
       () => 'enemy',
+      () => 'shown',
     );
     const stun = { id: 'stun', ticksActive: 1, ticksLeft: 4 };
     layer.show(

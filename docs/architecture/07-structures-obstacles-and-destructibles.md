@@ -647,6 +647,16 @@ snapshot's `mapFeatureId`, not by position. Interim differences:
   does not follow the owner yet (the minimap entity markers, SCRUM-151).
 - The density numbers on the HUD arrive with the HUD work (`feat/hud-and-character-select`, its
   capture tracker); this PR publishes the presence and draws the split bar in the world.
+- **Placed obstacles (`feat/sentinel-wall`, 2026-11-23; DEC-330 (7)).** `ObstacleDefinition` has
+  an optional `footprint` (§9): a polygon in metres, +x along the facing. `Obstacle` turns it to
+  the spawn's facing (`Placement.facing`) and installs it as a solid `Footprint`. The first one is
+  the Shield Wall's `shield-wall-barrier` (`content/obstacles/obstacleCatalogue.ts`, the factory's
+  obstacles beside the map objects'), placed during the match by a `summon` step (05 §18). Its
+  outline joins the walls and the nav grid at once and leaves them when it is removed
+  (`RuntimeWalls`, 10 §12); the grid change is announced as `terrain-changed` (§10, §11), which
+  marks the lane fields dirty. `NoMapObjectOverlapInvariant` checks map objects only, not placed
+  walls.
+
 - **Cathedral gem (`feat/cathedral-gem-hittable`; DEC-291, DEC-292, DEC-346).** The gem is its own
   body, apart from the building: a neutral `CathedralGem` structure built on the `cathedral` map
   feature, `never` breakable, so `BreakabilityStep` blocks every hit. `DamagePipeline` announces a
@@ -666,9 +676,8 @@ snapshot's `mapFeatureId`, not by position. Interim differences:
   **Implementation status, 2026-11-27 (player-stack fold).** The held attack button no longer
   picks the gem in the client: it sends `attack-aim` (DEC-319 (6)), and core decides what the
   aimed sweep or shot strikes. Only the developer explorer's click still picks a target in the
-  client (`MatchViewControls.clickAt`, DEC-183). Before the fold, the client's aim picked the gem
-  before the plinth (`findGemAt` before `findMapObjectAt`); `findGemAt` now has no caller in the
-  game. Nothing lands on a body that takes no damage (DEC-317 addendum), except the gem: every
+  client (`MatchViewControls.clickAt`, DEC-183): it picks the gem before the plinth
+  (`PlayerCommands.attackObjectAt`: `findGemAt` before `findMapObjectAt`). Nothing lands on a body that takes no damage (DEC-317 addendum), except the gem: every
   weapon sweep, straight shot and damaging ability area that touches the gem lands on it, so the
   gem strikes back (`EntityStore.ignoresHits`, DEC-292). A blast and a turret's arc shot do not:
   a blast hits units only (DEC-342 (3)), and an arc shot never lands on a body that takes no

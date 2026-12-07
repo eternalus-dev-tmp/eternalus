@@ -182,6 +182,7 @@ invariant `finite-transforms` checks the position and the facing
 | `CombatHitbox`   | a big boss's local body outline and head outline (`BodyShape`, static definition data, DEC-381)                                        | each of at least 3 finite corners, every head corner inside the outline (`BodyShapeRule` at load; corners again on construction); mirrored only by `facing.x`, as the side-view art is; never hashed                                                                                                                                                            | `polygonAt(position, facing)`, `isHeadShot(origin, impactPoint, position, facing)`, `isBehind(point, position, facing, cosHalfAngle)` |
 | `ZoneArea`       | `polygons` (the building's floor, world units)                                                                                         | at least one polygon of at least 3 finite points                                                                                                                                                                                                                                                                                                                | `contains(point)`, `reachFrom(center)`                                                                                                |
 | `MapFeatureLink` | `featureId` (`MapFeature.id`)                                                                                                          | set once at spawn by `EntityFactory`, never changed; setup data the replay carries, so not hashed; one feature may back several entities (a zone and a structure, DEC-233), so a consumer selects by feature id and by the group it reads; that at most one of them carries each group is a world rule, checked by `map-feature-groups-unique` (15 §3, DEC-252) | none (the snapshot reads `featureId`)                                                                                                 |
+| `Summoned`       | `ownerId` (the caster that placed the body: a Shield Wall, 05 §3 `summon`, DEC-382)                                                    | fixed at placing; added before the body joins the match                                                                                                                                                                                                                                                                                                         | none (read-only)                                                                                                                      |
 
 Cross-component calls go through the entity (`entity.get(Team)`), not through a global lookup.
 Pairs that are always used together (`Combat` and `Movement`) may hold a direct reference,
@@ -433,6 +434,19 @@ the spec in `loadDisplayContent`, not at simulation boot (05 §18). `Combat` gai
 `equip(attacks, weaponId)`, which the `swap-weapon` effect calls after `swap()`, so
 `Combat.weaponId` is the weapon in hand. Only the Zealot has a second weapon
 ([05 §18](05-abilities-weapons-and-loadouts.md#18-implementation-status)).
+
+**Implementation status, 2026-11-23 (branch `feat/sentinel-kit`, lane B PR 6; the Sentinel
+kit).** `Transform.radius` is the built radius times a scale, and `Transform.resize` alone changes
+the scale (Berserk's `size` stat, `systems/BodySizeSystem`). A unit definition may list
+`statusImmunities`, the statuses the unit never gets (DEC-207); `StatusEffects` keeps the list.
+The strategy registry has a `steering` key: one `StatusSteering` strategy per status `steering`
+form (`FleeSourceSteeringStrategy` for Fear's `flee-source`, `CowerSteeringStrategy` for its
+`cower`, DEC-382 (R3 D)). `entities/EntitySummoner` puts a
+summoned body (a Shield Wall) into the match through the one `EntityFactory`, behind the
+`Summoner` port in `state/`, as `ProjectileLauncher` does for shots. `entities/isCollisionMover`
+is the one test of which units walls stop (DEC-363). Details:
+[05 §18](05-abilities-weapons-and-loadouts.md#18-implementation-status), "Berserk", "Shield
+Wall" and "Rip & Tear and Fear".
 
 - Legends also install `Jump` (2026-11-27, DEC-390), which is not in the §3 table: the held jump
   key, the tick in the air, the height and the takeoff velocity. `JumpSystem` flies it and

@@ -123,7 +123,10 @@ export interface Perception {
 Rules: radii come from the entity's `Vision` component or its profile, never "everything"; a
 query touches at most the 9 surrounding cells
 [research §4](../research/game-architecture-and-performance-research.md#4-spatial-partitioning-and-collision);
-results are id-sorted. Fog of war is **post-MVP**; `Vision` is its extension point.
+results are id-sorted. A `hostileTo` query keeps only units an enemy may pick
+(`EntityStore.isTargetable`: alive, and no status sets `untargetable`), so it leaves out a Veiled
+unit and a dead one; the leashed mobs and the bot memory use the same rule, so `ai/` reads no
+components for it (DEC-327). Fog of war is **post-MVP**; `Vision` is its extension point.
 
 ## 4. Controllers
 
@@ -565,6 +568,9 @@ work named:
   content) or the first tick `AiSystem` sees the entity (injected content).
 - `Perception` has `unitsWithin` and `nearest`; `structuresWithin` waits for a controller that
   needs it (M2c reads lane objectives from `state.laneStructures`).
+- Veil (DEC-266, DEC-327): §3 states the targeting rule; how each AI controller drops a target
+  that turned untargetable is in
+  [05 §18, "Veil"](05-abilities-weapons-and-loadouts.md#18-implementation-status).
 - **2026-11-12 (corner camp boss).** §4.6 places corner-camp bosses post-MVP; DEC-236 approves
   corner camps for Phase 3 instead. Until `BossController` (Phase 3 sprint 3.6), the corner boss
   (`corner-boss`) is a guard of the `corner-camp` guard plan held by `GuardController` (§4.4),

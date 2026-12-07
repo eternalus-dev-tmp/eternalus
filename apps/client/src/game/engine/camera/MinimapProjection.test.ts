@@ -28,6 +28,7 @@ const createFakeContext = (): DrawContext => ({
   drawImage: vi.fn(),
   imageSmoothingEnabled: true,
   fillStyle: '',
+  globalAlpha: 1,
   strokeStyle: '',
   lineWidth: 1,
   lineJoin: 'miter',

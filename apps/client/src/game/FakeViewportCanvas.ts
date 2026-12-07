@@ -72,6 +72,7 @@ export class FakeViewportCanvas extends FakeBrowserTarget implements ViewportCan
       drawImage: ignore,
       imageSmoothingEnabled: true,
       fillStyle: '',
+      globalAlpha: 1,
       strokeStyle: '',
       lineWidth: 1,
       lineJoin: 'miter',

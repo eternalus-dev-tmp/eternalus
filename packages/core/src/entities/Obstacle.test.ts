@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { Collider } from '../components/Collider';
+import { Footprint } from '../components/Footprint';
 import { Health } from '../components/Health';
 import { TeamMembership } from '../components/TeamMembership';
 import { Transform } from '../components/Transform';
@@ -48,5 +49,40 @@ describe('Obstacle', () => {
 
     expect(tree.getComponent(Health).current).toBe(400);
     expect(rock.hasComponent(Health)).toBe(false);
+  });
+
+  it('turns to the spawn facing and places a footprint outline there, solid', () => {
+    const wall = new Obstacle('entity-3', 'fake-wall');
+    const square = [
+      { x: -0.5, y: -2 },
+      { x: 0.5, y: -2 },
+      { x: 0.5, y: 2 },
+      { x: -0.5, y: 2 },
+    ];
+
+    wall.spawn({
+      definition: { ...ROCK, id: 'fake-wall', obstacleType: 'barrier', footprint: square },
+      position: { x: 10, y: 10 },
+      facing: { x: 0, y: -3 },
+    });
+
+    expect(wall.getComponent(Transform).facing).toEqual({ x: 0, y: -1 });
+    expect(wall.getComponent(Footprint).walkOn).toEqual([]);
+    expect(wall.getComponent(Footprint).polygons).toEqual([
+      [
+        { x: 8, y: 10.5 },
+        { x: 8, y: 9.5 },
+        { x: 12, y: 9.5 },
+        { x: 12, y: 10.5 },
+      ],
+    ]);
+  });
+
+  it('has no footprint without one in its definition', () => {
+    const tree = new Obstacle('entity-1', 'fake-tree');
+
+    tree.spawn({ definition: TREE, position: { x: 0, y: 0 } });
+
+    expect(tree.hasComponent(Footprint)).toBe(false);
   });
 });

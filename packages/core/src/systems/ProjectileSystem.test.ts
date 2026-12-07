@@ -26,6 +26,7 @@ import type { GameEventMap } from '../state/GameEvents.types';
 import type { Team } from '../teams/teams.types';
 import type { Polygon, Vec2 } from '../utils/geometry.types';
 import { MovementSystem } from './MovementSystem';
+import { NO_ABILITY_SHOTS } from '../abilities/__fixtures__/noAbilityShots';
 import { createDefaultProjectileImpacts } from './defaultProjectileImpacts';
 import { ProjectileSystem } from './ProjectileSystem';
 import { AreaHitQuery } from '../state/AreaHitQuery';
@@ -48,6 +49,7 @@ const projectileSystem = (hits: HitRunner | null = null): ProjectileSystem => {
       new DamagePipeline(damageStepsWithoutLaneProgress()),
       hits,
       areas,
+      NO_ABILITY_SHOTS,
     ),
     areas,
   );
@@ -90,6 +92,9 @@ const setUp = (wallAtX: number | null = null) => {
           },
           shotReach: (from, _dir, distance, radius) =>
             Math.max(0, Math.min(distance, wallAtX - radius - from.x)),
+          pushOut: (at) => at,
+          hasRoom: () => true,
+          hitsWall: () => false,
         };
   const state = new GameState(CONFIG, 1, null, collisions === null ? {} : { collisions });
   const events: GameEventMap['entity-removed'][] = [];

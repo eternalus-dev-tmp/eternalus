@@ -96,7 +96,8 @@ store order; it never sorts them as numbers. `remove(id, cause)` retires an enti
 object can be added back (FR-051, DEC-295). Both are the only ways out and always carry a
 `RemovalCause` (`'died' | 'despawned' | 'consumed' | 'dev-removed' | 'match-ended'`, plus the killer
 for `'died'`); an invariant checks no entity disappears any other way. The store never
-exposes a `Map` for iteration.
+exposes a `Map` for iteration. `isTargetable(id)` is the one rule for whether an enemy may pick a
+unit as a target: it is alive, and no status sets `untargetable` (Veil, DEC-266, DEC-327).
 
 `GameState` is mutable only inside `Simulation.step()`, and only through component methods that
 guard their own invariants (`Health.applyDamage` clamps; `Team.setTeam` emits `team-changed`).
@@ -283,6 +284,7 @@ export type EntitySnapshot = {
   readonly specId?: string; // a Legend's sub-class from its roster slot, so the client draws its sprite (DEC-378 (2), DEC-397)
   readonly combatHitbox?: Polygon; // a big boss's body outline in world units, mirrored to its facing; a click inside it selects the unit (DEC-381)
   readonly team: Team | null;
+  readonly isHidden?: boolean; // present, true, while a status sets `hidden` (Veil, DEC-266, DEC-327)
   readonly transform: {
     readonly x: number;
     readonly y: number;
@@ -334,6 +336,12 @@ checks ([15](15-diagnostics-and-runtime-testing.md) §3; DEC-233, DEC-256).
 `SnapshotSystem` builds each `EntitySnapshot` through `EntitySnapshotter`
 (`state/EntitySnapshotter.ts`), one group per component, so a new component group changes that
 class and the `EntitySnapshot` type, never `GameState` (DEC-232).
+
+Core decides what is hidden (ADR 0016 point 1): `isHidden` is one flag for every viewer, made in
+core from the statuses, and present only while a status sets `hidden`. The client does not read
+the statuses to find it. Its `Viewer` decides how a hidden unit shows to the player
+([08](08-game-engine.md) §8), and `findUnitAt` (the unit under a click) skips a hidden unit, so a
+click does not pick one (DEC-327).
 
 `Match` keeps the two latest snapshots (`previous`, `current`); `SceneView.draw(previous, current,
 alpha)` pairs the entities of both by id (both arrays are in store order; an entity spawned or
@@ -601,12 +609,15 @@ each closed by the session or phase named:
 - `Replay` has no `versions` yet (they arrive with the content catalogue).
 - `map/` still reads its own `MapConfig`, `DEFAULT_MAP_CONFIG`, `MapRandom` and
   `validateMapConfig` until session A swaps to `GameConfig` and `SeededRandom` (06 §10).
+- Veil (`feat/vanguard-veil-hamstring`, DEC-266, DEC-327): §2 and §5 state the build; the
+  systems that keep a held target that turned untargetable (`EntityStore.isUntargetable`) are in
+  [05 §18, "Veil"](05-abilities-weapons-and-loadouts.md#18-implementation-status).
 
 **Implementation status, 2026-11-20 (branch `feat/ranged-attacks`, PR 1; DEC-300).**
 `ProjectileSystem` removes each shot with cause `consumed`; projectiles are not pooled (04 §11,
 DEC-309), so nothing listens for `entity-removed` on a projectile's behalf. No `projectile-hit`
-event exists (05 §10, DEC-314). `StateHasher` hashes a shot's payload (owner, target, impact kind,
-source definition, origin, end ticks left) and a `Movement` speed limit when one is set (10 §2,
+event exists (05 §10, DEC-314). `StateHasher` hashes a shot's payload fields
+(`ProjectilePayload.fields`; an ability shot adds its cast level, 05 §18), its end ticks left and a `Movement` speed limit when one is set (10 §2,
 DEC-314); a match with no shot keeps its hash.
 
 **Implementation status, 2026-11-22 (branch `feat/wall-turrets`, PR 4; DEC-335).** `StateHasher`
@@ -627,6 +638,17 @@ beside `HitRunner`: `StepRunner` (`runSteps`, run a list of steps for a landed h
 attacker's statuses' steps), which `abilities/HitEffects` satisfies and `ProjectileSystem` uses for
 a lit shot. It is apart from `HitRunner`, so a consumer that runs only an attack's own `onHit`
 steps does not depend on it.
+
+**Implementation status, 2026-11-23 (branch `feat/sentinel-kit`, lane B PR 6; the Sentinel
+kit).** `GameState` has one more part. `walls` is the `PlacedWalls` port beside `collisions`: the
+walls placed during the match (a Shield Wall; [10](10-physics.md) §12). A placed body carries its
+caster in the `Summoned` component (DEC-382). `EntitySnapshot` may carry `outline`, a placed
+body's outline (a Shield Wall), left out for every other entity. `StateHasher` also hashes a
+placed body's caster and the form and heading of a steering status (Fear), each only when
+present, so a match without them keeps its hash; the radius it hashes is the scaled one
+(Berserk). Details:
+[05 §18](05-abilities-weapons-and-loadouts.md#18-implementation-status), "Berserk", "Shield
+Wall" and "Rip & Tear and Fear".
 
 ## Related
 

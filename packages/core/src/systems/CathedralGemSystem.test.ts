@@ -50,6 +50,7 @@ const setUp = () => {
   const applier = new StatusEffectApplier(loaded);
   const system = new CathedralGemSystem(state, applier, loaded, CATHEDRAL_GEM);
   const statusSystem = new StatusEffectSystem(
+    state,
     new DamagePipeline(damageStepsWithoutLaneProgress()),
     applier,
   );

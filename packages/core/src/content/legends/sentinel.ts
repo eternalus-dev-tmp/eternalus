@@ -31,6 +31,7 @@ export const SENTINEL = {
   },
   passiveOptions: ['wrecking-run'], // its movement is `movementProfile.momentum` below; the stun, self damage and barging are not built (05 §7, 10 §12)
   defaultPassiveId: 'wrecking-run', // every Sentinel (DEC-307, DEC-338 (5))
+  statusImmunities: ['feared'], // DEC-207: Sentinels are immune to Fear, from any source
   defaultAction: null,
   referenceHeight: 4.6, // TUNE: ~15 ft (an elephant)
   spriteWidth: 13, // TUNE: tuneable after game testing (DEC-424: the body ratio of DEC-06; the Warrior's x 2.5)

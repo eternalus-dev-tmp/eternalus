@@ -4,7 +4,7 @@ description: The mini engine in apps/client/src/game/engine/ (GameLoop, FrameSch
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, engine, rendering, game-loop, performance]
 paths:
   [
@@ -12,6 +12,7 @@ paths:
     'apps/client/src/game/views/**',
     'apps/client/src/game/Match.ts',
     'apps/client/src/game/HealthBarVisibility.ts',
+    'apps/client/src/game/Viewer.ts',
     'apps/client/src/game/LegendBodies.ts',
     'apps/client/src/game/LegendAnimation*',
     'apps/client/src/game/LegendSprites*',
@@ -286,6 +287,16 @@ flowchart LR
   the status's time passes, read from the snapshot (`EntitySnapshot.statuses`); the look is in
   `WindupRingsView.constants.ts`. `main.tsx` passes the registry's `statusIds` to the display
   catalogue's boot check, which refuses a status core does not have (ADR 0023).
+- Hidden units: `Viewer` (`game/Viewer.ts`) decides what the player sees. It takes the current
+  player with each snapshot (`Match.playerId`, which sim mode's `dev-set-controller` can move),
+  keeps the first team it finds (also after the player dies) and gives each entity shown, faded
+  or hidden from `EntitySnapshot.isHidden` ([03](03-game-model.md) §5). `Match` injects its
+  `visibilityOf` into
+  `EntityLayer`, as it injects the health-bar rule: a hidden unit of the viewer's team draws
+  faded (`Renderer.withOpacity`), any other hidden unit not at all, also while the viewer's team
+  is not known yet. `HealthBarVisibility` reads the same `Viewer`, so it holds no team of its own.
+  The later per-seat filter (multiplayer plan W10) replaces this one rule, not view code
+  (DEC-327).
 - Fallen Legend bodies: `LegendBodies` (`game/`) reads `entity-removed` with the cause `died`
   through `Simulation.on` and keeps where each Legend last stood, from the latest snapshot; the
   view draws those bodies greyed out for the rest of the match (DEC-295). Presentation only: core
@@ -454,6 +465,10 @@ Game-loop plan GL-5 (`feat/results-flow`): `Match.tick` calls the match observer
 after the tick on which `MatchBridge` publishes `match-ended`; the world keeps running (DEC-92)
 until `MatchState` leaves the phase ([13](13-game-interface.md) §2). A pause overlay still pauses
 the loop, but not the timer that leaves the phase (DEC-134).
+
+Veil (`feat/vanguard-veil-hamstring`, DEC-266, DEC-327): §8 states the `Viewer`; the faded draw
+of body, status cues, health bar and minimap dot, and sim mode, are in
+[05 §18, "Veil"](05-abilities-weapons-and-loadouts.md#18-implementation-status).
 
 Gem eruption cut-scene (`feat/cathedral-eruption-boss`, 2026-11-26; DEC-371 E1):
 `CathedralCutscene` overrides the camera around the mid-game eruption, through

@@ -1,10 +1,9 @@
 import type { AbilityRegistry } from '../abilities/AbilityRegistry';
 import { CastInstance } from '../abilities/CastInstance';
+import type { StepServices } from '../abilities/CastInstance.types';
 import { castStatsOf } from '../abilities/castStatsOf';
 import type { TargetQuery } from '../abilities/TargetQuery';
-import type { DamagePipeline } from '../combat/DamagePipeline';
 import type { Command } from '../commands/Command.types';
-import type { StatusEffectApplier } from '../combat/StatusEffectApplier';
 import { Abilities } from '../components/Abilities';
 import type { AbilitySlotRuntime } from '../components/AbilitySlotRuntime';
 import type { CastInProgress } from '../components/Abilities.types';
@@ -42,15 +41,14 @@ export class AbilitySystem implements System {
    * @param registry - Where abilities are composed and effects found.
    * @param validator - The cast rules, the same the handler checks with (the match's
    *   `CastValidator`, through its `SlotReadiness` port).
-   * @param damage - The match's one damage pipeline, for the effects.
-   * @param statuses - The match's one status applier, for the effects.
+   * @param services - The match's one damage pipeline and status applier, and the ports that put
+   *   a `projectile` step's shot and a `summon` step's body into the match.
    * @param targets - The match's one target query, for the effects' targets.
    */
   public constructor(
     private readonly registry: AbilityRegistry,
     private readonly validator: Pick<SlotReadiness, 'blockedBy' | 'priceOf'>,
-    private readonly damage: DamagePipeline,
-    private readonly statuses: StatusEffectApplier,
+    private readonly services: StepServices,
     private readonly targets: Pick<TargetQuery, 'find'>,
   ) {}
 
@@ -183,11 +181,10 @@ export class AbilitySystem implements System {
         ...castStatsOf(caster.findComponent(StatusEffects)),
       },
       {
+        ...this.services,
         state,
         effects: this.registry,
         targets: this.targets,
-        damage: this.damage,
-        statuses: this.statuses,
       },
     ).run({ from: here, to: here }, cast.nextStep);
     if (next < ability.steps.length) {

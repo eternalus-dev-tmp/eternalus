@@ -275,3 +275,15 @@ export const doPolygonsOverlap = (a: Polygon, b: Polygon): boolean =>
       doSegmentsIntersect(start, end, corner, b[(cornerIndex + 1) % b.length] ?? corner),
     );
   });
+
+/**
+ * `outline`, authored around the origin with +x pointing forward, turned to point along `facing`
+ * (a unit vector) and moved to `position`: a body's local outline in the world (a Shield Wall's
+ * rectangle, `ObstacleDefinition.footprint`). Rotation by the facing's components, so no
+ * trigonometry.
+ */
+export const placePolygon = (outline: Polygon, position: Vec2, facing: Vec2): Polygon =>
+  outline.map(({ x, y }) => ({
+    x: position.x + x * facing.x - y * facing.y,
+    y: position.y + x * facing.y + y * facing.x,
+  }));

@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { abilityMatch } from './abilities/__fixtures__/abilityMatch';
 import { TEST_KIT, unitsWithWarriorKit } from './abilities/__fixtures__/casterState';
-import { shippedOnHitEffects, testAbilityRegistry } from './abilities/__fixtures__/fakeAbilities';
+import {
+  shippedOnHitEffects,
+  shippedRegistryWithUnbuilt,
+  testAbilityRegistry,
+} from './abilities/__fixtures__/fakeAbilities';
 import { RecordingEffect } from './abilities/__fixtures__/RecordingEffect';
 import { stepPastCountdown } from './abilities/__fixtures__/stepPastCountdown';
 import type { Command } from './commands/Command.types';
@@ -122,6 +126,11 @@ describe('Simulation: casting', () => {
       config: createDefaultGameConfig(),
       seed: 1,
       logger: new NullLogger(),
+      content: unitsWithWarriorKit({
+        abilities: ['blade-runner', 'veil', 'fake-unbuilt'],
+        ultimate: 'fury',
+      }),
+      abilities: shippedRegistryWithUnbuilt(),
     });
     const events: string[] = [];
     sim.on('ability-cast', ({ abilityId }) => events.push(`cast ${abilityId}`));
@@ -131,8 +140,8 @@ describe('Simulation: casting', () => {
 
     play(sim, 1, { 0: [castBy('entity-1'), castBy('entity-1', 'ability-3')] });
 
-    // Hamstring (effects: []) stays unavailable, refused as its command applies; Blade Runner casts
-    // later in the tick, in AbilitySystem.
+    // The unbuilt fake in ability-3 (effects: []) stays unavailable, refused as its command
+    // applies; Blade Runner casts later in the tick, in AbilitySystem.
     expect(events).toEqual(['rejected unavailable', 'cast blade-runner']);
   });
 });
@@ -206,6 +215,69 @@ describe('Simulation.dashReach', () => {
 
     expect(sim.dashReach({ x: 0, y: 0 }, { x: 1, y: 0 }, 8, 0.5)).toBe(8);
     expect(sim.snapshot()).toEqual(before);
+  });
+});
+
+describe('Simulation.summonPreview (DEC-382, HC-B43 (7), HC-S15)', () => {
+  /** The Shield Wall barrier's outline: 1 m along its facing, 4 m across. */
+  const WALL = [
+    { x: -0.5, y: -2 },
+    { x: 0.5, y: -2 },
+    { x: 0.5, y: 2 },
+    { x: -0.5, y: 2 },
+  ];
+  const EAST = { x: 1, y: 0 };
+  /** The two-lane map with a rift across it at x 100.2 to 100.8, and its walls (no objects). */
+  const sim = (withMap = true) =>
+    new Simulation({
+      config: createDefaultGameConfig(),
+      seed: 1,
+      logger: new NullLogger(),
+      ...(withMap
+        ? {
+            map: {
+              ...TWO_LANE_MAP,
+              terrain: [
+                {
+                  id: 'rift',
+                  kind: 'rift' as const,
+                  shape: [
+                    { x: 100.2, y: 0 },
+                    { x: 100.8, y: 0 },
+                    { x: 100.8, y: 60 },
+                    { x: 100.2, y: 60 },
+                  ],
+                },
+              ],
+            },
+            mapObjects: [],
+          }
+        : {}),
+    });
+
+  it('places the outline: free on open ground, blocked over a wall or past the map edge, as the cast does', () => {
+    const match = sim();
+
+    expect(match.summonPreview(WALL, { x: 96, y: 30 }, EAST, 3)).toEqual({
+      outline: [
+        { x: 98.5, y: 28 },
+        { x: 99.5, y: 28 },
+        { x: 99.5, y: 32 },
+        { x: 98.5, y: 32 },
+      ],
+      isBlocked: false,
+    });
+    expect(match.summonPreview(WALL, { x: 98, y: 30 }, EAST, 3)?.isBlocked).toBe(true);
+    expect(match.summonPreview(WALL, { x: 2, y: 30 }, { x: -1, y: 0 }, 3)?.isBlocked).toBe(true);
+    expect(match.summonPreview(WALL, { x: 96, y: 30 }, { x: 0, y: 0 }, 3)).toBeNull();
+  });
+
+  it('places the outline but never blocks it in a match with no map, and changes nothing', () => {
+    const match = sim(false);
+    const before = match.snapshot();
+
+    expect(match.summonPreview(WALL, { x: 0, y: 0 }, EAST, 3)?.isBlocked).toBe(false);
+    expect(match.snapshot()).toEqual(before);
   });
 });
 

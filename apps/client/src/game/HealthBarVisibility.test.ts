@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { FakeGameEvents } from './__fixtures__/FakeGameEvents';
 import { HealthBarVisibility } from './HealthBarVisibility';
+import { Viewer } from './Viewer';
 
 /** The source of a hit by `attackerId` (`null`: no attacker, e.g. the environment). */
 const hit = (attackerId: string | null): GameEventMap['damage-applied']['source'] => ({
@@ -64,8 +65,11 @@ const snapshotOf = (entities: EntitySnapshot[], humanLegendId: string | null = '
 /** A visibility rule over `entities`, with its fake event source. */
 const setUp = (entities = [PLAYER, ENEMY, ALLY, CAMP, TOWER], humanLegendId?: string | null) => {
   const events = new FakeGameEvents();
-  const bars = new HealthBarVisibility(events);
-  bars.observe(snapshotOf(entities, humanLegendId));
+  const snapshot = snapshotOf(entities, humanLegendId);
+  const viewer = new Viewer(snapshot.match.humanLegendId);
+  const bars = new HealthBarVisibility(events, viewer);
+  viewer.observe(snapshot);
+  bars.observe(snapshot);
   const damage = (targetId: string, attackerId: string | null) => {
     events.emit('damage-applied', { targetId, amount: 1, absorbed: 0, source: hit(attackerId) });
   };
@@ -130,13 +134,16 @@ describe('HealthBarVisibility (DEC-195)', () => {
     expect([PLAYER, ALLY, TOWER].map(bars.healthBarOf)).toEqual([null, 'ally', null]);
   });
 
-  it('takes the player from the caller in an online Duel, not the snapshot human (ADR 0016)', () => {
+  it('takes the player from the viewer in an online Duel, not the snapshot human (ADR 0016)', () => {
     // The dark seat: the snapshot's human is the light player, the caller names its own Legend.
     const OPPONENT = entity('rival', 'legend', 'light');
     const DARK_PLAYER = entity('mine', 'legend', 'dark');
     const events = new FakeGameEvents();
-    const bars = new HealthBarVisibility(events);
-    bars.observe(snapshotOf([OPPONENT, DARK_PLAYER, ENEMY], 'rival'), 'mine');
+    const viewer = new Viewer('mine');
+    const bars = new HealthBarVisibility(events, viewer);
+    const snapshot = snapshotOf([OPPONENT, DARK_PLAYER, ENEMY], 'rival');
+    viewer.observe(snapshot);
+    bars.observe(snapshot);
     const damage = (targetId: string) => {
       events.emit('damage-applied', { targetId, amount: 1, absorbed: 0, source: hit('x') });
     };

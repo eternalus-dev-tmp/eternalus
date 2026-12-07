@@ -88,7 +88,8 @@ describe('pickReadySlot (DEC-205)', () => {
       picks.add(pickReadySlot(turn, readiness, AIM));
     }
 
-    expect([...picks]).toEqual(['ability-1']); // Blade Runner, the one other built ability
+    // Blade Runner, Veil and Hamstring: the Warrior's other built abilities, never the gadget.
+    expect([...picks].sort()).toEqual(['ability-1', 'ability-2', 'ability-3']);
   });
 
   it('reaches every ready slot over many seeds', () => {

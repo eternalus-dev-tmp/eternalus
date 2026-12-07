@@ -18,6 +18,7 @@ import { KnownAbilityRefsRule } from './validation/KnownAbilityRefsRule';
 import { KnownLevelCurveRule } from './validation/KnownLevelCurveRule';
 import { KnownProjectileRule } from './validation/KnownProjectileRule';
 import { KnownSpecWeaponRule } from './validation/KnownSpecWeaponRule';
+import { KnownStatusRefsRule } from './validation/KnownStatusRefsRule';
 import { KnownWeaponRule } from './validation/KnownWeaponRule';
 import { LevelScalingRule } from './validation/LevelScalingRule';
 import { MomentumWalkSpeedRule } from './validation/MomentumWalkSpeedRule';
@@ -50,6 +51,7 @@ describe('createDefaultContentRules', () => {
       KitInPoolRule,
       PassiveInOptionsRule,
       BodyShapeRule,
+      KnownStatusRefsRule,
     ]);
   });
 

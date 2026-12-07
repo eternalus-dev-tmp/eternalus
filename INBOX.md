@@ -703,6 +703,392 @@ Reply inline (`Decision: …`).
       damage gives nothing. Recommendation: A. No number is added until you answer.
   - Answered 2026-11-27 (DEC-412, Owner Calls v103): "A: like the capture point boss
     (recommended)". Built in #136.
+- [x] **HC-Q75 — "veil-held-attack": does the enemy player's attack on a Vanguard who Veils
+      survive the Veil? (`feat/vanguard-veil-hamstring`, 2026-11-21; Owner Calls card
+      "veil-held-attack"; DEC-266).** DEC-266 says what bots, mobs and turrets do, not the human
+      player. Built and tested; nothing waits on the answer. (A) **Kept (built):** while Veil
+      lasts, the player's Legend neither faces, hits nor chases the Vanguard; when Veil ends it
+      attacks again without a new click, unless the player moved and stopped in between (stopping
+      sends `stop`). While the attack is kept, the player's Legend counts as attacking the
+      Vanguard, so the Vanguard's allied minions and guards rank it as attacking an ally Legend
+      (aggro). (B) **Dropped:** the attack ends when Veil starts, and the player clicks again
+      after it. (B) is a small follow-up: the client's `PlayerCommands` and the server's
+      `SeatCommands` forget their attack target when it turns hidden and send `stop`. My advice
+      is (B): it is the genre norm, and under (A) the Legend runs at the Vanguard the moment Veil
+      ends. Every AI controller already drops a Veiled target at its next decision (HC-B19 (3)).
+      HC-B19 (6) stays open under either answer, because the systems keep a held target until the
+      controller's `stop` arrives. Keep (A), or switch to (B)?
+  - Answered 2026-11-22 (DEC-327): neither (A) nor (B). Attacks become isolated events with no
+    target (lane A's attack rework, owner calls HC-Q77 and attack-click-hold). An attack area
+    that touches the Vanguard after Veil starts ends Veil; a miss leaves the Vanguard hidden.
+    Lane A builds the target-free attack; `feat/vanguard-veil-hamstring` makes no code change for
+    it, and the held attack (A) goes away with that rework. 05 §18 "Veil" says so.
+- [x] **HC-B19 — Better than the design, built under your standing rule (DEC-223), sign-off
+      asked: five parts of the Veil build (`feat/vanguard-veil-hamstring`, 2026-11-21; pre-PR
+      critic rounds 1 and 2), and one more not built.** Nothing waits on the answer; parts (1) to
+      (5) are built and tested. The design
+      text of 03, 05, 08 and 11 changes only after your sign-off; until then each doc's
+      "Implementation status" points to 05 §18, "Veil".
+      (1) **A status may end on damage (`endsOnDamage`).** The 05 §8 sketch of a status definition
+      has no such field. DEC-267 asks for "one end rule in one place": the field is on the status,
+      and `StatusEffectSystem` holds the one rule (a hit marks the status, the system removes it:
+      `status-expired`, no `onExpire`). Rejected: an `ends-on-damage` flag, because flags are rules
+      on the holder, and this is the status's own life.
+      (2) **`EntitySnapshot.isHidden`.** One flag for every viewer, present only while a status
+      sets `hidden`, made in core. Rejected: the client reads `statuses` and a "hides" flag per
+      status, which puts a game rule in the client (ADR 0016 point 1: core owns visibility).
+      03 §5 does not list it yet.
+      (3) **`EntityStore.isTargetable` is the one targeting rule.** Alive, and no status sets
+      `untargetable`. Perception's hostile queries, the leashed mobs, `attack-target` and the bot
+      memory use it, so `ai/` does not read components. `CombatSystem`, `PathingSystem` and
+      `StuckSystem` read `isUntargetable` (the status part only): they keep a Veiled target but do
+      not hit or chase it, and each AI controller drops it at its next decision (a bot with a
+      `stop`). 11 §3 should say that a hostile query keeps only units an enemy may pick (a dead
+      unit is left out too). Whether the human player's attack is kept is a separate question
+      (HC-Q75).
+      (4) **A broken status stops at the hit.** Before, a status a hit broke stayed in force until
+      the next tick's pass, so the Vanguard that hit stayed hidden and untargetable for one or two
+      ticks. Now `StatusEffects` recomputes without a broken status at once (no flags, no
+      modifiers), and a broken status neither ticks nor runs out, so it always ends through the
+      break (no `onExpire`); the snapshot's `statuses` leaves it out at once, and only its removal
+      and `status-expired` wait for the pass. A status that has already run out when the hit lands
+      does not break: it ends by expiry, once. `StateHasher` hashes the pending break.
+      (5) **`Viewer` decides what the player sees.** A small `Viewer` in `game/` keeps the
+      player's Legend and team (also after the player dies) and gives each entity shown, faded or
+      hidden; `Match` injects that rule into `EntityLayer` and `HealthBarVisibility` reads the same
+      `Viewer`. Before, `HealthBarVisibility` (the health-bar rule) also held the viewer's team, and
+      a team not known yet showed hidden enemies faded. With `Viewer`, an unknown team hides them,
+      and the later per-seat filter (multiplayer plan W10) replaces one rule, not view code.
+      (6) **Not built, my advice is no: one query for "the held target, while targetable".** The
+      round 2 critic noted that `CombatSystem`, `PathingSystem` and `StuckSystem` each check
+      `isUntargetable` on their held target, and one `EntityStore` query could hold the rule.
+      It would serve all three, with `CombatSystem` keeping its own dead check beside it (a dead
+      target clears, a Veiled one stays). The gain is one line in each of three systems, and
+      `EntityStore` is already over 300 lines; build it when a fourth caller appears.
+      Keep all five, build (6) now, or name the ones to change?
+  - Answered 2026-11-22 (DEC-327): (1) replaced by the owner's end rule: the act of hitting ends
+    Veil, not the damage. A periodic status tick (a bleed on before Veil) does not end it; any
+    other hit dealt or taken does, and so does a debuff from another entity. The field is now
+    `endsOnHit` (`StatusEffects.breakOnHit`). (2) to (5) signed off: (2) and (3) "sure sounds
+    good", (3) with the note that a basic attack needs no target (lane A's attack rework), (4)
+    "sure? if it fits what ive been saying" (it does: a hit ends Veil at once), (5) "yes". (6) got
+    no answer and stays not built. Built on `feat/vanguard-veil-hamstring`; 03 §2 and §5, 05 §8,
+    08 §8 and 11 §3 now state (1) to (5).
+- [x] **HC-Q79 — "veil-no-damage-hit": does a hit that does no damage end Veil? (DEC-327 delta
+      critic F1, `feat/vanguard-veil-hamstring`, 2026-11-22; asked on the Owner Calls page, v46).**
+      Today a Veiled Vanguard that strikes an enemy wall that cannot break, or tries to stun an
+      enemy that cannot be stunned, stays hidden: the hit does nothing (the damage pipeline blocks
+      it to 0, or the target refuses the debuff), so no event marks it. Your words in DEC-327: "the
+      action of attacking ... not the damage they did itself, but the interaction". (A) Any hit
+      that touches something ends Veil, also with no damage (recommended): built with lane A's
+      target-free attack rework, which decides contact in one place (one hit event at contact,
+      handed to lane A). (B) Only a hit that does something ends Veil, as built now. Until you
+      answer, the rule stays as built.
+  - Note 2026-11-22 (Hamstring merge critic M1-7; not asked again): the outcome is the same.
+    Such a hit still leaves the Vanguard hidden. The reason changed. Lane A's attack rework (PR 2,
+    #159) is now in the Hamstring branch, and it drops a sweep, shot or melee hit on a body that
+    takes no damage before the damage step. So the game records no hit, and no event marks it
+    (rule 2 of `AreaHitQuery`, `ProjectileSystem`, `MeleeAttackStrategy`; DEC-333 (2)). The stun
+    case did not change. For (A), the contact goes in `EntityStore.recordHits` or where a shot
+    stops on a body that takes no damage.
+  - Correction 2026-11-22 (Hamstring merge critic round 2, M2-1): the last sentence of the note
+    above is wrong in part. Veil does not end through `EntityStore.recordHits`. It ends when
+    `StatusEffectSystem` sees a `damage-applied` or `status-applied` event. Three places drop a
+    hit on a body that takes no damage before any record or event: rule 2 of `AreaHitQuery.find`
+    (sweeps and ability areas), `MeleeAttackStrategy.attack`, and `ProjectileSystem` (a shot
+    stops on such a body). For (A), each of the three places sends one contact event, and
+    `StatusEffectSystem` listens to it.
+  - Answered 2026-11-23 (DEC-343): (A). Any hit that touches an enemy ends Veil, also when it
+    does nothing. Lane A's attack rework builds it. Until then, the rule stays as built. Your
+    answer also said that an attack from behind while invisible does critical damage. The game
+    has no critical hits and no bonus from behind, so that is not today's rule. The coordinator
+    asks you if you want it as a new rule. 05 §8 states (A); 05 §18 states what is built today.
+- [x] **HC-B26 — Better than the design, built under your standing rule (DEC-223), sign-off
+      asked: Hamstring's blade takes its speed, width and range from the blade's own definition
+      (`feat/vanguard-hamstring`, 2026-11-22; DEC-268, DEC-269).** Nothing waits on the answer;
+      it is built and tested. The player sees no difference: the blade flies at 30 m/s, 0.3 m
+      wide, for 12 m (DEC-268, all `TUNE`). The design puts the speed, width and range on the
+      ability's step (05 §3, the `projectile` row). The build puts them in one place, the blade's
+      projectile definition (`content/projectiles/hamstringBlade.ts`), and the step names it by
+      id, as a weapon names its arrow or bolt (DEC-314 (5)). So the blade is tuned in one file,
+      and it flies and drops at its range the same way the weapons' shots do. Not built:
+      a shot that passes through enemies (`pierce`) or bursts (no ability needs them yet). The
+      design text of 05 §3 changes only after your sign-off; until then 05 §18, "Hamstring",
+      records the difference. Keep it, or put the numbers back on the step?
+  - (2) Also better than the design, not built yet (gate round 1, 2026-11-22): one way to put
+    every shot in the match. Today there are two. `ProjectileLauncher.launch` (Hamstring) repeats
+    the last five steps of the weapons' `RangedProjectileAttackStrategy`: build the projectile,
+    add its payload, steer it, add it, announce it. The two copies must always stay the same. The
+    fix: the weapon strategy also launches through the one `ShotLauncher`. The player sees no
+    difference. It changes lane A's weapon code (#148), so lane B builds it with lane A after #148
+    merges. (A) Build it. (B) Keep the two copies.
+    - Note 2026-11-22 (Hamstring merge critic M1-6): (A) also removes a second difference. A
+      weapon's shot aims first at the unit it attacks, then at the floor under the aim point.
+      Hamstring's blade aims only at the floor under the aim point. A player sees no difference. A
+      bot casts the blade at an enemy unit. When that unit and another body touch the blade at the
+      same point, the blade can hit the other body; a bot's arrow hits the unit (DEC-317 (8)). (A)
+      makes one rule for the target of every shot, with a test. #148 and PR 2 (#159) are now in
+      the Hamstring branch; #148 is not merged yet.
+  - (3) A reading, sign-off asked: Hamstring does not slow. DEC-269 names 80 damage and 2 bleed
+    stacks, and no slow. That matches the "Serrated" variety in `more-abilities.md` §2 ("2 bleed
+    stacks, no slow"). The game design (`06-abilities-and-progression.md`, approved with DEC-11)
+    says the first enemy hit "bleeds and is slowed", and the base ability in `more-abilities.md`
+    §2 is "slowed 1.5 s". (A) No slow, as built. (B) Also slow the enemy for 1.5 s: this needs a
+    new `slowed` status and the slow amount from you.
+    - Answered by DEC-199 (batch 2026-11-11) and the readings line of batch 2026-11-16: the default kit's Hamstring is the Serrated form,
+      "80 damage and 2 bleed stacks, no slow", a reading you did not change. So (A) holds and is
+      not asked again. `06-abilities-and-progression.md` now names the Serrated default.
+  - (4) Built under your standing rule (DEC-223), sign-off asked (gate round 2, R2-A6,
+    2026-11-22): the player sees no difference, and every match hash stays the same. Each shot
+    now lists its own hashed fields (`ProjectilePayload.fields`), as a chase watch does
+    (`ChaseWatch.fields`). Before, `StateHasher` read them one by one and chose the cast level by
+    the impact kind. Keep it?
+  - (5) Found, not built (gate round 2, R2-C6; reason corrected in round 3, R3-2; 2026-11-22):
+    the player sees no difference today. A `hit` area ("the one body just struck") works only in
+    an `onHit` list (a status's or a shot's). Content that puts it on a cast's own step or on a
+    dash's path loads without an error and hits nothing. No content does this today; the shape's
+    TSDoc and a test say so. The fix is a load-time check of about 15 lines with tests: the step
+    walk learns which lists are `onHit` lists, and it passes that to each shape's check, which
+    only the `hit` shape reads. It is not built here because round 3 was this branch's last
+    critic round (your limit), so new code would ship with no review. Under your standing rule
+    (DEC-223) it should not stay open. (A) Build it in lane B's next PR (PR 6, Sentinel Rip &
+    Tear, which adds the `cone` shape and goes through the same check) (advised). (B) Leave it,
+    as documented.
+  - (6) Found, not built (Hamstring merge critic round 2, M2-5; 2026-11-22): the player sees no
+    difference. Two places decide if an enemy unit stands on a point: a click on a unit
+    (`findUnitAt`, on the screen's data) and an aim at a palace floor or a gate (`AreaHitQuery`,
+    on the live game). Each has its own copy of the rule. The copies already disagreed once: a
+    Veiled unit blocked an aim at the floor, but not a click (fixed by M1-1, with a test on each
+    side). The fix: one rule that both use, with one test. It is not built here because it
+    changes lane A's PR 2 code (`AreaHitQuery`; #159 is still open). (A) Build it in lane B's
+    next PR, after #159 merges (advised). (B) Keep the two copies; a test on each side keeps them
+    the same.
+  - Answered 2026-11-23 (DEC-343): (1) kept, as built; 05 §3 now states it. (2) (A): lane B
+    builds the one shot launcher with lane A after #148 merges. (4) kept, as built. (5) (A): built
+    in lane B's PR 6 (Sentinel Rip & Tear). (6) (A): built in lane B's next PR, after #159 merges.
+- [x] **HC-Q107 — Rip & Tear: how wide is the fan in front of the Sentinel? (lane B PR 6,
+      `feat/sentinel-kit`, card "PR6 R1 cone" on the Owner Calls page v92, 2026-11-23).**
+      Nothing waits on the answer; the build uses (A), marked `TUNE`. The Sentinel claws in a fan
+      in front of it, and every enemy in the fan is hit. The fan reaches 3 m past the Sentinel's
+      body (`balancing.md`, Rip & Tear row). Nothing gives its width. The weapon arcs (DEC-304)
+      are 70° (Bastions) to 160° (Wuuthrad). (A) 90°, a quarter circle (built). (B) 120°.
+      (C) 60°. (D) Other (note). Code: `content/abilities/ripAndTear.ts`.
+  - Answered 2026-11-26 (DEC-382, R1): (A) 90°, a quarter circle. As built.
+- [x] **HC-Q108 — Rip & Tear: do weak enemies (under 30% health) also take double damage, and
+      how far are they pushed? (lane B PR 6, card "PR6 R2 low health", 2026-11-23).** Nothing
+      waits on the answer; the build uses (A). The balancing row says enemies under 30% health
+      "take double and are dragged 1.5 m toward you". DEC-204 changed the drag to a push away and
+      added the kill at 10% health or less. It says nothing about the double damage or the push
+      distance. Each health check is made when its part of the attack happens, in order: damage,
+      then the kill, then the push. So an enemy that the 90 damage takes under 30% is also pushed,
+      and an enemy that it takes to 10% or less dies. (A) Double damage (180), pushed 1.5 m away
+      (built). (B) Normal damage (90), pushed 1.5 m away. (C) Other (note).
+  - Answered 2026-11-26 (DEC-382, R2): (A) double damage (180), pushed 1.5 m away. As built.
+- [x] **HC-Q109 — Rip & Tear Fear: do enemies run or cower, and for how long? (lane B PR 6, card
+      "PR6 R3 fear", 2026-11-23).** Nothing waits on the answer; the build uses (A). After Rip &
+      Tear, every enemy that survives within 3 m of the Sentinel's body is feared. DEC-203: a
+      feared unit runs away at half speed or cowers in place, for 2 to 4 s, and the source may
+      choose which. The build: the unit runs straight away from the Sentinel for 2 s, and it
+      cannot attack or use abilities. A player's own Legend runs too; its move, attack and ability
+      keys do nothing for those 2 s. A second Rip & Tear starts a new 2 s; Fear never adds up.
+      Sentinels are never feared (DEC-207). (A) Run away for 2 s (built). (B) Run away for 3 s.
+      (C) Cower in place for 2 s. (D) Random run or cower, 2 to 4 s. (E) Other (note). Code:
+      `content/status-effects/feared.ts`.
+  - Answered 2026-11-26 (DEC-382, R3): (D) random run or cower, 2 to 4 s. Built: each Fear draws
+    its form and its duration from the match's seeded random numbers (`StatusEffectApplier`;
+    `content/status-effects/feared.ts`).
+- [x] **HC-Q110 — Shield Wall: where does it stand, and who can break it? (lane B PR 6, card
+      "PR6 R4 wall", 2026-11-23).** Nothing waits on the answer; the build uses (A). DEC-330 (7):
+      the wall stays until it breaks, each Legend has at most 2, and a third removes the oldest.
+      The build: the wall is 4 m long and 1 m thick, at a right angle to the aim, with its middle
+      3 m in front of the Sentinel. It has 800 health (`balancing.md`). It blocks walking and
+      shots for both teams, attacks from both teams damage it, and it stays when the Sentinel
+      dies. If the spot overlaps a wall, a building, the map edge or another Shield Wall (also the
+      Sentinel's own oldest one), the cast does not happen and costs nothing. A wall can stand in
+      a gate opening. The narrowest gate opening is about 12 m (the middle lane; 18.5 m on the
+      side lanes; measured on the seed-1 map). One Sentinel's 2 walls (8 m) cannot close a gate,
+      but 2 Sentinels can close the middle gate. `more-abilities.md` says the wall "never blocks a
+      gate or a lane fully". (A) As built: both teams can break it, and it may stand in a gate.
+      (B) As built, but only the Sentinel's enemies can damage it. (C) As built, but a wall cannot
+      be placed in a gate opening. (D) Other (note). Code: `content/abilities/shieldWall.ts`,
+      `content/obstacles/shieldWallBarrier.ts`.
+  - Answered 2026-11-26 (DEC-382, R4): (A) as built. Both teams can break the wall, and it may
+    stand in a gate.
+- [x] **HC-Q111 — Berserk: does "speed +20%" mean a higher top speed only? (lane B PR 6, card
+      "PR6 R5 berserk speed", 2026-11-23).** Nothing waits on the answer; the build uses (A).
+      Berserk lasts 12 s: the Sentinel grows 1.3 times bigger, deals 1.5 times the damage, takes
+      30% less damage and gets 20% more speed (`balancing.md`). The Sentinel speeds up very slowly
+      (about 50 s to top speed today; Wrecking Run in PR 8 changes this). The build raises only
+      the top speed by 20%, so a Sentinel that starts from a stop gains almost nothing in 12 s.
+      (A) Top speed +20% only (built). (B) Top speed +20%, and it also speeds up 20% faster.
+      (C) Other (note). Code: `content/status-effects/berserk.ts`.
+  - Answered 2026-11-26 (DEC-382, R5): (B) top speed +20%, and it also speeds up 20% faster.
+    Built: the `acceleration` status stat (`content/status-effects/berserk.ts`, `MovementSystem`).
+- [x] **HC-Q112 — Rip & Tear: does the 10% kill also work on towers and the Stronghold? (lane B
+      PR 6, card "PR6 R6 execute", 2026-11-23).** Nothing waits on the answer; the build uses
+      (A). Rip & Tear kills every enemy in the fan that has 10% health or less (DEC-204). DEC-206
+      (1) says the attack applies to "every enemy in the fan", and towers, the Stronghold, gates
+      and walls are enemies too. If the kill works on them, a Sentinel finishes any tower or the
+      Stronghold at 10% with one cast. The build kills units only: Legends, minions, camp
+      monsters and bosses. Buildings still take the normal damage. (A) Units only (built).
+      (B) Every enemy in the fan. (C) Other (note). Code: `abilities/effects/ExecuteEffect.ts`
+      (`TargetFilter.families`).
+  - Answered 2026-11-26 (DEC-382, R6): (A) units only. As built.
+- [x] **HC-Q113 — Berserk in a tight space: what happens when the bigger Sentinel does not fit?
+      (lane B PR 6, correctness critic round 3, M1, 2026-11-24).** Nothing waits on the answer;
+      the build uses (A). Berserk makes the Sentinel 1.3 times as wide: 3.25 m, from 2.5 m.
+      Between two rocks or walls less than 3.25 m apart, the bigger body does not fit. Before
+      this fix it grew there and stood partly inside a rock, and the game's error check reported
+      it. Now the Sentinel keeps its normal size there. Berserk still counts: the damage, the
+      damage reduction, the speed and the 12 s all start at the cast. The body grows in the
+      first moment the Sentinel has room, for example when it walks out of the gap. (A) Normal
+      size until there is room (built, DEC-365 (1)). (B) Move the Sentinel to the nearest free
+      ground and grow it there; it can jump a few metres. (C) Grow in place and stand partly
+      inside the rock. (D) Other (note). Code: `systems/BodySizeSystem.ts`.
+  - Answered 2026-11-26 (DEC-382): Other (note): "cannot activate if there isnt enough space.
+    normal size until the user clears the area, then they can activate it. gives small prompt
+    saying "not enough space"". Built: the cast is refused with the reason `no-room` and spends
+    nothing; the ultimate slot shows "Not enough space" while the reason holds. The DEC-365 (1)
+    rule stays as the safety net.
+- [ ] **HC-S13 — Scheduled: an online Duel must not send a hidden enemy to a player
+      (Samarjit's review of #150, 6026306663, nit 1; lane B PR 6, 2026-11-23).** Nothing to
+      answer now. `isHidden` on a snapshot entity only tells the client not to draw the unit
+      (`Viewer`, HC-B19 (5)). The snapshot still holds the hidden enemy and its position. In a
+      single-player match this is safe. In a server-run Duel, a changed client could show the
+      enemy. The multiplayer plan already has the fix: W10 builds the per-seat snapshot and its
+      visibility filter in core (ADR 0016 point 1, draft), and the match host (MP-4) sends each
+      seat only what core filters. That filter must leave out every enemy that is hidden from the
+      seat's team (Veil today, any `hidden` status later). Scheduled with W10; it needs no change
+      before a server-run Duel exists.
+- [x] **HC-B43 — Better than the design, sign-off asked: nine items from the PR 6 critics
+      (lane B PR 6, `feat/sentinel-kit`, pre-PR gate rounds 1 and 2, 2026-11-23;
+      COMBAT-ABILITIES-LANE-2-24 and -25).** Nothing blocks the PR. Item (4) changes one design
+      line after your yes. (1) Built, recorded as DEC-363: one rule pushes a unit out of the
+      walls, and one rule says which units walls stop. A new Shield Wall and a body that grows
+      (Berserk) use both; the collision step uses the second. Before, each of the three had its
+      own copy, and the copies differed. Say "no" and it goes back. (2) Not
+      built: a map object that breaks (a wall segment, a rock) could leave the walls by the same
+      path as a placed wall (`RuntimeWalls` and the `terrain-changed` event). Today it has its own
+      path, outside PR 6. (A) Keep two paths. (B) One path, in a follow-up PR. (3) Not built: a
+      placed wall could carry its owner on the wall itself (a `Summoned` component) in place of
+      the match's ledger of who placed what (`SummonLedger`). The ledger is kept: it copies the
+      shipped `ChargeLedger`, and the oldest-wall lookup stays one read. (4) Built: Rip & Tear's
+      fan is written as a reach past the body edge and an arc in degrees (`{ reach, arcDegrees }`),
+      the words of the weapon sweeps (DEC-319, DEC-304). The design text (05 §3) says a radius and
+      the cosine of the half angle. With your yes, the 05 §3 line changes to match.
+      Round 2 added five items. (5) Built, DEC-364 (1): the guard leash check allows 6 m, not
+      5.5 m (your "about 5.5 m" of DEC-181). A Berserk Sentinel is wider, and the old value could
+      report a guard that did nothing wrong (5.82 m by the DEC-144 formula). Only the check reads
+      the value; play does not change. (6) Built, DEC-364 (2) and DEC-365 (2): a unit under a new
+      Shield Wall is never pushed into a rock or another wall next to it. Before, this could
+      happen in a narrow pocket. The push does not look for free ground: if the shortest way out
+      is closed, the unit stays partly inside the new wall and can walk out.
+      (7) Not built, scheduled as HC-S15: when you aim Shield Wall where it cannot stand, the
+      outline does not show that the cast will be refused. (8) Not built, kept as it is: the rule
+      "which units walls stop" could live on the entity store, so that the overlap check
+      (`NoMapObjectOverlapInvariant`) shares it. The check keeps its own, wider rule on purpose:
+      it tests the collision code from outside (DEC-364 (3)). (9) Not built, kept as it is: the
+      ledger of placed walls could forget a broken wall when it breaks. Today the one reader
+      (`SummonEffect`) skips broken walls.
+  - Answered 2026-11-26 (DEC-382; Owner Calls v97, the card's words): (1) keep it, as built.
+    (2) one path, in a follow-up PR, not in PR 6. (3) store the owner on each wall, after a
+    critic pass on the design: built (the `Summoned` component; `SummonLedger` is gone). (4) yes,
+    reach and degrees: 05 §3 now says `cone { reach, arcDegrees }`. (5) keep 6 m. (6) keep it,
+    and a unit that a push moves into an object takes damage, "balanced; tuneable": built for a
+    knock-back and for the push-out under a new Shield Wall, 40 per push, credited to the caster
+    (`content/abilities/knockback.ts`, `TUNE`). (7) build it in PR 6 now, red where the wall
+    cannot stand: built (HC-S15). (8) the check keeps its own rule. (9) the list forgets a broken
+    wall: it falls out of (3).
+- [ ] **HC-B69 — Better than the design, not built, sign-off asked: three follow-ups from the
+      #150 Step C merge critic (`chore/veil-hamstring-step-c`, 2026-11-27;
+      COMBAT-ABILITIES-LANE-2-36, -37).** Nothing blocks the PR. Option A (recommended): build
+      all three as follow-up PRs after the stack lands. Option B: keep the code as it is.
+      (1) **One rule marks a body that answers a hit it takes no damage from.** The Cathedral gem
+      takes no damage, but a hit on it still lands, so the gem strikes the hitter (DEC-292). Other
+      bodies that take no damage (a wall before its rule, a forest camp) ignore hits. Today the
+      code knows the gem by its own part: the hit rule asks "is this the Cathedral gem?". A
+      second such body would need an edit there. A flag on the breakability rule ("a hit on it
+      lands") would make it data. Code: `EntityStore.ignoresHits` checks `CathedralGemState`
+      (a `ponytail:` comment names the ceiling); DEC-333 has a 2026-11-27 note.
+      (2) **A missed swing shows the attack animation too.** The player's Legend sprite plays its
+      attack frames only when a weapon hit lands. A swing that hits nothing shows the swing wedge
+      but no attack frames, and a shot that misses shows none either. Start the frames when the
+      attack starts, hit or miss. Code: `apps/client/src/game/LegendAnimation.ts` listens to
+      `damage-applied`; a sweep's start tick is `EntitySnapshot.swing.atTick`.
+      (3) **One method draws a Legend's swing wedge.** Today two methods draw it: the plain Legend
+      view and the sprite view, and a test keeps it to one wedge. A base method that draws the
+      wedge and then calls one overridable "draw the figure" method makes "once" true by design.
+      The player sees no change. It waits for the fold, because lane A has the same text (#123
+      stack) and a change here now would make the two branches conflict. Code:
+      `apps/client/src/game/views/LegendView.ts` (`draw`, `drawBody`),
+      `LegendSpriteView.ts` (`draw`); critic round 2 finding N2.
+- [x] **HC-B62 — Better than the design, not built, sign-off asked: five follow-ups from the
+      PR 6 gate on your answers (lane B PR 6, #175, gate v98 round 1, 2026-11-27;
+      COMBAT-ABILITIES-LANE-2-31, -32).** Only (3) changes what the player sees, and only in a rare
+      case. Nothing blocks the PR.
+      (1) **One place builds "this damage came from this cast".** Five ability steps write the
+      same three fields (who cast it, that it is an ability, which ability) when they deal
+      damage. One helper would hold them, so a new field (an item, a level) changes one place.
+      Three of the five steps are outside PR 6, so this is a follow-up PR after the stack lands.
+      Code: `{ attackerId, kind: 'ability', definitionId }` in `DamageEffect`, `ExecuteEffect`,
+      `ProjectileEffect`, `KnockbackEffect`, `SummonEffect`.
+      (2) **The aim overlay keeps one copy of the Shield Wall outline.** Each step of the aim
+      overlay carries the outline core placed, and the overlay copies it into the frame it gives
+      the painter. Passing the step to the painter removes the copy. Then the one check of the
+      shape's kind in the aim code (`shape?.kind === 'outline'` in
+      `apps/client/src/game/AimTargeting.ts`) can move to the painter of that kind too. It changes
+      what every aim painter receives, so it is a follow-up PR. Code: `AimStep.placed`,
+      `AimFrame.placed` (`apps/client/src/game/views/AimOverlayView.types.ts`).
+      (3) **A minion that is still walking out of the building it spawned in takes no push
+      damage.** Walls do not stop such a minion yet (DEC-363). Today a knock-back toward a wall
+      still deals it the 40 impact damage, although the wall does not stop it. The fix is one
+      check in `KnockbackEffect`. It needs one more import for ability code
+      (`entities/isCollisionMover`, beside the `entities/unitFamilies` import it has), so the
+      import table in 02 §2 and `packages/core/AGENTS.md` gets one line. This is rare, and the
+      player sees it only as a missing 40 damage.
+      (4) **One test stand-in for the collision rule.** Seven tests write their own stand-in for
+      `CollisionQuery`, so each new method of it changes all seven. One `FakeCollisionQuery` class
+      beside the port (02 §8) would hold them. Test code only.
+      (5) **Named options in place of trailing optional parameters.** `Movement.advance` and
+      `StatusEffects.apply` take trailing optional parameters (a scale, a duration, a steering
+      form), and some callers pass `undefined` to reach the last one. An options object (`{ durationTicks, steering }`) reads better and
+      stays stable when the next field comes.
+      Built in PR 6 from the same review, under the standing rule to build the better design now
+      (DEC-223, DEC-232); the player sees no change, sign-off asked: (a) the Berserk room check
+      asks `Transform.radiusAt` for the grown radius, so it no longer recomputes the built radius
+      from the size now. (b) The Berserk room check gets the grown size from the one status rule
+      (`StatusEffects.multiplierWith`), not from its own copy. The copy gave a wrong size when
+      two statuses both add to the size; no status does that today.
+      Options: (A) all five as follow-up PRs after the stack lands, and keep (a) and (b)
+      (recommended); (B) only some (name them in the note); (C) none, keep (a) and (b);
+      (D) other (note).
+  - Answered 2026-11-27 (DEC-426; Owner Calls v108, the card's words): A: build all five as
+    follow-up PRs after the stack merges; keep the two built clean-ups (recommended).
+- [ ] **HC-S14 — Scheduled: the map-object overlap check does not see placed walls (lane B PR 6,
+      `feat/sentinel-kit`, critic N8, 2026-11-23).** Nothing to answer now.
+      `NoMapObjectOverlapInvariant` checks that no unit stands inside a map object. It does not
+      check a placed wall (a Shield Wall). The summoner pushes every unit out of a new wall, and
+      a body grows only where the grown body has room (DEC-365 (1)). A push never moves a unit
+      into a map object (DEC-364 (2), DEC-365 (2)). The push does not search for free ground, so
+      a unit can stay partly inside the placed wall (10 §12). It can walk out, and a dash that
+      starts there can cross the 1 m wall. Scheduled
+      with PR 8 (passives), which changes placed walls again (DEC-307: a charging Sentinel stops
+      at the wall, 05 §18): the check for placed walls, and a swept first leg for a move that
+      starts inside one (the `ponytail` remark on `CollisionResolver`).
+- [x] **HC-S15 — Scheduled: the Shield Wall aim outline does not show a refused cast (lane B
+      PR 6, `feat/sentinel-kit`, architecture critic round 2, BTD-1, 2026-11-23).** Nothing to
+      answer now. The outline shows where the wall will stand. A cast is refused, and spends
+      nothing, where the wall would overlap a wall or leave the map; the outline looks the same
+      there. The client also repeats core's rule for turning the outline (`placePolygon`).
+      Scheduled with lane B PR 7 (the Magus kit, DEC-301): a placement preview from core, as
+      `Simulation.dashReach` is for a dash. It returns the placed outline and whether it has
+      room (`PlacedWalls.isBlocked`), so there is one turning rule and the overlay can show a
+      refused cast. It is not built in PR 6: it adds a port across core and the client, and the
+      gate's three critic rounds are used. PR 7 is the next lane B PR, and its placed zone
+      (Sanctuary) is a second user of the preview.
+  - Built 2026-11-27 in PR 6 (DEC-382, HC-B43 (7) B): core places the outline (`summonPreview`:
+    the placed outline and whether the cast is refused there), and the client draws exactly that
+    outline, red where the cast is refused. The client keeps no copy of `placePolygon`.
 - [x] **HC-Q67 — Combat gaps: build before the presentation (2026-11-27)? In which order?
       (combat audit, COMBAT-WEAPONS-ABILITIES-35, 2026-11-20; asked on the Owner Calls page).**
       Your nine combat questions: 0 of 9 are true today. Evidence and the proposed PRs (two lanes,
@@ -1009,6 +1395,11 @@ Reply inline (`Decision: …`).
       (`BotLeaves.movement = new BotMovement()`), and `stopsShot` stays static; (R2-A10)
       splitting `BotLeaves.ts` (328 lines): a split rewires the bot tree in the last critic
       round, and the leaves are one cohesive set.
+      Note 2026-11-27 (merge of `feat/vanguard-kit` into `feat/vanguard-veil-hamstring`, Step
+      C): (2) now has two rules. Weapons, shots and ability areas ask `EntityStore.ignoresHits`:
+      it is `takesNoDamage`, except that a hit on the Cathedral gem lands (DEC-292).
+      `takesNoDamage` stays the rule for the damage step (`BreakabilityStep`) and the bots' line
+      of fire (`LineOfFire`). DEC-333 has the same note.
   - Answered 2026-11-23 (DEC-344 (3), Owner Calls v68): "B: sign off, and build the two skipped
     suggestions in a follow-up". (1) and (2) stay. Lane A builds R2-A8 and R2-A10 in its next PR
     after PR 2.
@@ -5928,6 +6319,14 @@ create)` for the find-or-add pattern (three copies: `StuckSystem`, `VeterancySys
     - This should actively be planned for, but is not yet a hard requirement (not until sprint 3)
 
 ## Done
+
+- 2026-12-06 — **Your answers HC-B81 and HC-Q169: the #150 join keeps what is built (DEC-478,
+  DEC-479)** (`feat/vanguard-veil-hamstring`, PR #150): (HC-B81) "A: 7.5 m, as built": the
+  Greater Boss's leash check allows 7.5 m, so a fight with a Berserk Sentinel does not report a
+  false fault; play does not change. (HC-Q169) "A: both parts, as built": Berserk makes both
+  parts of the Sentinel's speed-up 20% faster, the fast part to walk speed and the slow ramp to
+  full speed. Nothing new is built. Design doc changed: architecture 05 §18 (the `acceleration`
+  stat). Decision: DEC-478, DEC-479.
 
 - 2026-11-27 — **Your answer HC-Q131: the 2-level limit of a mini boss kill includes the corner
   camp's clear bonus (DEC-423)** (`feat/corner-camp-clear-bonus`, with DEC-393): nothing changes

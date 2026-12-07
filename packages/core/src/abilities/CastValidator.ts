@@ -27,7 +27,9 @@ import type { CastRejectReason } from './CastValidator.types';
  * come here), the cooldown is over, an ultimate's
  * meter is full (`not-charged`), the aether covers the price, the aim suits the ability's
  * targeting (its `CastTargeting` strategy: a directional cast needs a direction, `no-target`),
- * then each restriction in content order. `slotBlockedBy` runs the same checks without the aim's.
+ * each step's own checks (`AbilityEffect.casterBlockedBy`: Berserk's grown body needs room,
+ * `no-room`; then `AbilityEffect.aimBlockedBy`: a summoned wall needs room, `no-target`), then each
+ * restriction in content order. `slotBlockedBy` runs the same checks without the aim's.
  * A refused cast spends nothing and starts no cooldown.
  */
 export class CastValidator implements SlotReadiness {
@@ -130,6 +132,10 @@ export class CastValidator implements SlotReadiness {
     if (aimReason !== null) {
       return aimReason;
     }
+    const stepReason = CastValidator.stepBlockedBy(ability, aim, actorId, state);
+    if (stepReason !== null) {
+      return stepReason;
+    }
     for (const { rule, spec } of ability.restrictions) {
       const reason = rule.check(spec, actorId, state);
       if (reason !== null) {
@@ -147,6 +153,28 @@ export class CastValidator implements SlotReadiness {
     return (
       definition.slot === 'gadget' || steps.some(({ effect }) => effect.isCasterMotion === true)
     );
+  }
+
+  /**
+   * The first reason a step of `ability` gives: its check of the caster
+   * (`AbilityEffect.casterBlockedBy`), then, with an aim, its check of `aim`
+   * (`AbilityEffect.aimBlockedBy`); `null` when no step refuses.
+   */
+  private static stepBlockedBy(
+    ability: Ability,
+    aim: Aim | null,
+    actorId: EntityId,
+    state: GameState,
+  ): AbilityRejectReason | null {
+    for (const { effect, spec } of ability.steps) {
+      const reason =
+        effect.casterBlockedBy?.(spec, actorId, state) ??
+        (aim === null ? null : (effect.aimBlockedBy?.(spec, aim, actorId, state) ?? null));
+      if (reason !== null) {
+        return reason;
+      }
+    }
+    return null;
   }
 
   /** The price of an ability already resolved (see `priceOf`). */

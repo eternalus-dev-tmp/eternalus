@@ -253,6 +253,28 @@ describe('EntityStore', () => {
     expect(store.isAlive('nobody')).toBe(false);
   });
 
+  it('reads an entity as targetable while it is alive and no status makes it untargetable (Veil, DEC-266)', () => {
+    const store = storeWith('dummy');
+    const minion = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(30)).create(
+      'light-mob',
+      'light-minion',
+      { team: 'dark', position: { x: 0, y: 0 } },
+    );
+    store.add(minion);
+    const statuses = minion.getComponent(StatusEffects);
+
+    expect(store.isTargetable(minion.id)).toBe(true);
+    statuses.apply(loadStatusEffects(30, 2).get('invisible'), null, 0);
+    expect(store.isTargetable(minion.id)).toBe(false);
+    expect(store.isAlive(minion.id)).toBe(true);
+    statuses.remove('invisible');
+    expect(store.isTargetable(minion.id)).toBe(true);
+    minion.getComponent(Health).applyDamage(1e6);
+    expect(store.isTargetable(minion.id)).toBe(false);
+    expect(store.isTargetable('dummy')).toBe(false);
+    expect(store.isTargetable('nobody')).toBe(false);
+  });
+
   it("reads, sets and clears an entity's attack target", () => {
     const store = storeWith('dummy');
     const factory = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(30));

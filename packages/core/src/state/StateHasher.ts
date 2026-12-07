@@ -18,6 +18,7 @@ import { ProjectilePayload } from '../components/ProjectilePayload';
 import { Progression } from '../components/Progression';
 import { Veterancy } from '../components/Veterancy';
 import { StatusEffects } from '../components/StatusEffects';
+import { Summoned } from '../components/Summoned';
 import { TeamMembership } from '../components/TeamMembership';
 import { Transform } from '../components/Transform';
 import { TurretState } from '../components/TurretState';
@@ -328,6 +329,12 @@ export class StateHasher {
           status.stacks,
           status.periodAnchorTick,
           status.expiresTick,
+          ...(status.isBroken ? ['broken'] : []),
+          // Only a status that steers (Fear) adds its form and heading, so other statuses hash as
+          // before.
+          ...(status.steering === null
+            ? []
+            : ['steering', status.steering, status.heading.x, status.heading.y]),
         ]),
       ]);
     }
@@ -366,22 +373,15 @@ export class StateHasher {
     if (progression !== undefined) {
       fields.push(['progression', progression.xp, progression.level]);
     }
-    // A shot's payload is fixed at firing but decides who it spares (owner), which walk-on outline
-    // it may hit (target), what it does there (impact kind, credited weapon or ability) and how
-    // hard it hits (origin); its range and where it slows (an arc shot's are cut to its aim point)
-    // decide where it stops; how long it has been ending (-1 while it flies) decides when it is
-    // removed.
+    // A shot's payload is fixed at firing but decides its hit (`ProjectilePayload.fields`); its
+    // range and where it slows (an arc shot's are cut to its aim point) decide where it stops; how
+    // long it has been ending (-1 while it flies) decides when it is removed.
     const shot = entity.findComponent(ProjectilePayload);
     if (shot !== undefined) {
       const flight = entity.findComponent(ProjectileFlight);
       fields.push([
         'projectile',
-        shot.ownerId,
-        shot.targetId,
-        shot.impact.kind,
-        shot.source.definitionId,
-        shot.origin.x,
-        shot.origin.y,
+        ...shot.fields,
         flight?.endTicksLeft ?? -1,
         flight?.range ?? -1,
         flight?.slowFrom ?? -1,
@@ -419,6 +419,12 @@ export class StateHasher {
     const lastLegendHits = entity.findComponent(LastLegendHits);
     if (lastLegendHits !== undefined) {
       fields.push(['last-legend-hits', ...lastLegendHits.fields]);
+    }
+    // A placed body's caster decides which body the caster's next cast removes (Shield Wall,
+    // DEC-382 (HC-B43 (3))). Only a placed body adds it, so a match without one hashes as before.
+    const summoned = entity.findComponent(Summoned);
+    if (summoned !== undefined) {
+      fields.push(['summoned', summoned.ownerId]);
     }
     return fields;
   }

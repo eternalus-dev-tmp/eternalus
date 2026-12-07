@@ -334,6 +334,23 @@ export class EntityStore {
   }
 
   /**
+   * Whether an enemy may pick the entity as a target: it is alive and not `isUntargetable`. The one
+   * rule for every picker: perception's hostile queries, the AI memories and `attack-target`. An
+   * area still hits an untargetable entity; it only cannot be chosen.
+   */
+  public isTargetable(id: EntityId): boolean {
+    return this.isAlive(id) && !this.isUntargetable(id);
+  }
+
+  /**
+   * Whether a status makes the entity `untargetable` (Veil, DEC-266). The systems that act on a
+   * held target keep such a target but neither hit nor chase it.
+   */
+  public isUntargetable(id: EntityId): boolean {
+    return this.entities.get(id)?.findComponent(StatusEffects)?.has('untargetable') === true;
+  }
+
+  /**
    * Points the entity's `Combat` at `targetId`. Lets `commands/` set a
    * target without importing `components/`, as `steer` does for movement.
    *

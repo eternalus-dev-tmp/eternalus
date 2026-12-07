@@ -17,6 +17,7 @@ export type DrawContext = Pick<
   | 'fillStyle'
   | 'fillText'
   | 'font'
+  | 'globalAlpha'
   | 'lineJoin'
   | 'lineTo'
   | 'lineWidth'

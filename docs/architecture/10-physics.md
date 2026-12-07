@@ -497,6 +497,29 @@ ring's size puts that second crossing far from the turret, near the end of the b
 measured). The sentence in §4 that concave footprints are split into convex colliders does not hold
 for wall pieces; that was so before PR 4.
 
+**2026-11-23 (branch `feat/sentinel-kit`, lane B PR 6; Berserk).** A body's radius can change in a
+match. `Transform.radius` is the built radius times a scale, and `Transform.resize` alone changes
+the scale. `systems/BodySizeSystem` runs after `StatusEffectSystem` and before `MovementSystem`.
+Each tick it sets every body with statuses to its `size` stat (05 §18, "Berserk"). Every reader
+(collision, reach, areas, shots, clicks, the hash, the snapshot) reads the one radius. A moving
+body that grows is moved out of the walls it now overlaps by `CollisionQuery.pushOut`
+(`CollisionResolver.pushOut`: up to `MAX_SLIDE_CONTACTS` passes, each the shortest way out of the
+deepest overlap, then the bounds clamp). Each pass is a swept move: it stops short of a wall the
+body does not overlap, slides along it, and stays inside the bounds (it slides along their edge).
+So a push never moves a body into another wall or a map object (DEC-364, DEC-365). The
+passes do not search for free ground: they can end with the body still inside a wall it already
+overlapped (a gap narrower than the grown body, or more walls than passes). The clamp is not
+swept; it moves only a body that grew at the map's edge and overlaps no wall, and it can move
+that body into one. Where the push leaves the grown body
+in a wall (`CollisionQuery.hasRoom`), the body does not grow and does not move: it keeps its
+size, and `BodySizeSystem` tries again each tick, so the body grows in the first tick it has room
+(DEC-365). Since DEC-382 (`INBOX.md` HC-Q113) the same room test (`state/placeWithRoom`) also
+refuses a Berserk cast without room (`no-room`, 05 §18), so this rule is the safety net for a
+body that grows in another way. So a body that grows keeps `reach`'s precondition (no unit starts
+inside a wall). A deploying mob grows in place and is not pushed, as `CollisionSystem` lets it
+pass its walls.
+`Collider.shape.radius` stays the built radius; no code reads it at runtime.
+
 **2026-11-23 (branch `feat/tower-orbs`; DEC-342).** Both wall turret bolts and the tower orb are
 arc shots (`ProjectileFlight.isArc`, 05 §10). `ProjectileSystem` does not sweep an arc shot while
 it flies (§7), and `NoMapObjectOverlapInvariant` skips it. So three statements of the 2026-11-22
@@ -527,10 +550,46 @@ and `lightsShot`. So where the dated notes above say that a shot's walls come fr
 import `physics/`, and `physics/` may not import `state/` or `content/`, so `utils/` is the one
 layer both can call (as for `isPointInBlockingArea`, DEC-334).
 
+**2026-11-23 (branch `feat/sentinel-wall`, lane B PR 6; DEC-330 (7), DEC-307).** A wall can be
+added during the match (a Shield Wall, 05 §18). `StaticCollisionIndex` has `add`, and `remove`
+now takes a shape out of its buckets, so an id can be added again (a gate may reuse this).
+`map/RuntimeWalls` is the one place a placed body's outline joins and leaves the walls: `add` puts
+it into the index, stamps it on the nav grid and reports the changed cells as `terrain-changed`
+(07 §10), which marks the lane fields over them dirty; `remove` undoes all three, and `Simulation`
+calls it at every `entity-removed`. `abilities/` and `entities/` reach it through the
+`GameState.walls` port (`PlacedWalls`, beside `collisions`), which also answers whether an outline
+has room (`isBlocked`: no overlap with an indexed polygon, passages ignored, and inside the map).
+The map's own objects keep their removal path (`INBOX.md` HC-B43 (2)). A unit that a new wall
+covers is pushed out by the summoner (`EntitySummoner`) through `CollisionQuery.pushOut`, the rule
+`BodySizeSystem` uses (the Berserk note above), so `CollisionResolver`'s precondition (no move
+starts inside a wall) still holds, with one exception: the push takes at most
+`MAX_SLIDE_CONTACTS` passes and does not search for free ground, so a unit can stay partly inside
+the new wall, also where there is room close by. It is never moved into a map object. From there
+it can walk out but not deeper in, and a dash can cross the 1 m wall (the `ponytail` remark on
+`CollisionResolver`; `INBOX.md` HC-S14). One predicate, `entities/isCollisionMover`,
+says which units walls stop: `CollisionSystem` slides exactly these, and only these are pushed
+(DEC-363). `NoMapObjectOverlapInvariant` keeps its own, wider test on purpose: it checks the
+collision code from outside, so it does not share that code's predicate.
+
 **2026-11-26 (branch `feat/shots-over-lava`; HC-Q105, DEC-386 (2)).** Camp fires now light arrows:
 `MapSceneryBuilder` sets `canShotsCross` and `canLightShots` on each `<camp>-fire` object, so the
 2026-11-23 note's "Camp fires do not light arrows yet" no longer holds. The palace kitchen hearths
 still stop shots.
+
+**2026-11-26 (branch `feat/sentinel-kit-room`, lane B PR 6; DEC-382, `INBOX.md` HC-B43 (6)).** A
+knock-back into a wall hurts. `CollisionQuery.hitsWall` (`CollisionResolver.hitsWall`) says
+whether a wall stops a straight move short: `reach`'s sweep without the slide, cut at the map's
+bounds, true when the circle touches a wall more than `CONTACT_EPSILON` before the end of the
+move. The map's edge is not a wall, so a push the edge stops first hits none. `KnockbackEffect`
+asks it once per push, at the cast, for the whole push, and deals the knock-back's
+`impactDamage` (`content/abilities/knockback.ts`) when it is true. Known limit: the test is the
+straight sweep at the cast, not the travel, so the hit lands up to the travel time early, and a
+walk or another push during the travel does not change it (the `ponytail` remark on
+`KnockbackEffect`). The push-out of a unit under a new wall (`EntitySummoner`) deals the same
+damage to each unit it cannot free: `hasRoom` is false where the push ends. Here the map's edge
+counts, because `pushOut` clamps to the bounds and so leaves the unit inside the new wall. The
+summoner returns these units, and `SummonEffect` deals the damage, credited to the wall's caster
+(05 §18).
 
 **2026-11-26, correction (branch `feat/shots-over-lava`; critic Q105-C-1, C-2; DEC-386 correction,
 HC-Q115).** The note above took the fire's stones out of the shot's wall sweep only. Two bodies at
@@ -604,6 +663,13 @@ bot Sentinel at top speed that decides at its controller's cadence slides past t
 halts by less than its braking distance (`maxSpeed² / (2 × grip)`), turns back once and stops inside
 its arrival distance (`ai/BotMovement.test.ts`). Not built yet: the stun and self damage of a hit at
 full speed, barging through objects and walls (07 §3), and a Shield Wall that stops a Sentinel.
+
+**2026-11-27 (#150 merged with #132; DEC-292).** One change to the 2026-11-22 note. A body that
+takes no damage still stops every shot, but the shot lands on it only when it is the Cathedral gem
+(`EntityStore.ignoresHits`). A sweep or an ability area also skips every such body except the
+gem. On the gem the hit lands: the damage pipeline blocks the damage, and the gem strikes the
+hitter. A shot stops on the gem whether it aims at the gem or flies past it. `LineOfFire` and
+`BreakabilityStep` still use `EntityStore.takesNoDamage`.
 
 **2026-11-27 (DEC-390, Legend jump).** A Legend's jump height lives in its `Jump` component, not
 in §1's `Transform.height`. The height is only drawn: no physics reads it, and §1 keeps

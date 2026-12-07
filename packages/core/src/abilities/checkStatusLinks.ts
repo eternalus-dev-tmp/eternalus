@@ -61,9 +61,10 @@ const passiveProblems = (
 
 /**
  * Checks, at boot, the links between the statuses and the ability layer (architecture 05 §7, §8):
- * each `onHit` step passes the registry's step check (a strategy for every kind, each step's own
- * `validate`), a `grants` id names an ability of slot kind `granted`, and each passive ability
- * puts on statuses that last until removed (DEC-361). `loadStatusEffects` cannot: content does
+ * each `onHit` step passes the registry's step check as a step of an `onHit` list (a strategy for
+ * every kind, each step's own `validate`, a `hit` shape allowed, HC-B26 (5)), a `grants` id names
+ * an ability of slot kind `granted`, and each passive ability puts on statuses that last until
+ * removed (DEC-361). `loadStatusEffects` cannot: content does
  * not see the registry. `DefaultSystemPipeline` runs it where it loads the statuses.
  *
  * @throws ContentValidationError listing every problem of every status.
@@ -75,7 +76,7 @@ export const checkStatusLinks = (
   const permanent = new Set(statuses.filter((s) => s.durationTicks === null).map((s) => s.id));
   const problems = [
     ...statuses.flatMap((status) => [
-      ...registry.checkSteps(`Status "${status.id}" onHit`, status.onHit ?? []),
+      ...registry.checkSteps(`Status "${status.id}" onHit`, status.onHit ?? [], { isOnHit: true }),
       ...grantProblems(registry, status),
     ]),
     ...registry.definitions.all().flatMap((ability) => passiveProblems(ability, permanent)),

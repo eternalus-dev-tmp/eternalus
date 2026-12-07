@@ -42,10 +42,11 @@ describe('loadProjectiles', () => {
     ).toBe(1);
   });
 
-  it('ships the bolt, the arrow, the two turret bolts and the tower orb', () => {
+  it('ships the bolt, the arrow, the Hamstring blade, the two turret bolts and the tower orb', () => {
     expect(loadProjectiles(30).ids).toEqual([
       'magus-bolt',
       'arrow',
+      'hamstring-blade',
       'turret-bolt',
       'turret-heavy-bolt',
       'tower-orb',
@@ -80,7 +81,13 @@ describe('loadProjectiles', () => {
     expect(projectiles.get('arrow').litOnHit).toEqual([
       { kind: 'debuff', statusId: 'burn', shape: { kind: 'hit' } },
     ]);
-    for (const id of ['magus-bolt', 'tower-orb', 'turret-bolt', 'turret-heavy-bolt']) {
+    for (const id of [
+      'magus-bolt',
+      'hamstring-blade',
+      'tower-orb',
+      'turret-bolt',
+      'turret-heavy-bolt',
+    ]) {
       expect(projectiles.get(id).litOnHit).toBeUndefined();
     }
   });

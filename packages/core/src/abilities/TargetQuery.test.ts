@@ -11,6 +11,7 @@ import type { MapObject } from '../content/maps/mapObjects.types';
 import { loadWeapons } from '../content/weapons/loadWeapons';
 import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
 import { EntityFactory } from '../entities/EntityFactory';
+import { UNIT_FAMILIES } from '../entities/unitFamilies';
 import type { AreaAim } from '../state/AreaHitQuery.types';
 import { GameState } from '../state/GameState';
 import { WorldObjectStore } from '../state/WorldObjectStore';
@@ -86,9 +87,20 @@ const withHouse = (house: MapObject) => {
   });
   const houseId = world.snapshot()[0]?.entityId;
   const query = new TargetQuery(testAbilityRegistry([]), new AreaHitQuery());
-  const hits = (shape: EffectShape, from: Vec2, to: Vec2) =>
-    query.find(state, caster.id, shape, { from, to }, { team: 'enemies' });
-  return { houseId, hits };
+  const hits = (shape: EffectShape, from: Vec2, to: Vec2, targetId?: string) =>
+    query.find(
+      state,
+      caster.id,
+      shape,
+      targetId === undefined ? { from, to } : { from, to, targetId },
+      { team: 'enemies' },
+    );
+  const addEnemyAt = (position: Vec2) => {
+    const enemy = factory.create('warrior', 'warrior', { position, team: 'dark' });
+    state.entities.add(enemy);
+    return enemy.id;
+  };
+  return { houseId, hits, addEnemyAt };
 };
 
 describe('TargetQuery', () => {
@@ -119,6 +131,35 @@ describe('TargetQuery', () => {
     expect(everyone).toHaveLength(foes.length + 2);
   });
 
+  it('keeps only the bodies whose health, read now, meets the filter’s health condition (DEC-204)', () => {
+    const { state, caster, add, query } = setUp();
+    const at = (left: number) => {
+      const dummy = add('light-mob', 'training-dummy', 'dark', { x: 1, y: 0 });
+      dummy.getComponent(Health).applyDamage(100 - left); // a dummy has 100 health
+      return dummy.id;
+    };
+    const [low, edge, high] = [at(29), at(30), at(100)];
+    const find = (health: { below?: number; atOrAbove?: number }) =>
+      query.find(state, caster.id, DISC, ON_CASTER, { team: 'enemies', health });
+
+    expect(find({ below: 0.3 })).toEqual([low]);
+    expect(find({ atOrAbove: 0.3 })).toEqual([edge, high]);
+    expect(find({ atOrAbove: 0.3, below: 1 })).toEqual([edge]);
+    expect(find({})).toEqual([low, edge, high]);
+  });
+
+  it('keeps only the bodies of the filter’s families, when it names any', () => {
+    const { state, caster, add, query } = setUp();
+    const dummy = add('light-mob', 'training-dummy', 'dark', { x: 1, y: 0 });
+    const tower = add('buff-tower', 'buff-tower', 'dark', { x: 2, y: 2 });
+    const find = (families?: readonly string[]) =>
+      query.find(state, caster.id, DISC, ON_CASTER, { team: 'enemies', families });
+
+    expect(find(UNIT_FAMILIES)).toEqual([dummy.id]);
+    expect(find(['structure'])).toEqual([tower.id]);
+    expect(find()).toEqual([dummy.id, tower.id]);
+  });
+
   it('leaves the caster out unless the filter includes it', () => {
     const { state, caster, query } = setUp();
 
@@ -147,6 +188,17 @@ describe('TargetQuery', () => {
     expect(hits(path(3), { x: 0, y: -11 }, { x: 20, y: -11 })).toEqual([]);
     // Straight through the house, both ends and every corner far from the line.
     expect(hits(path(1), { x: 5, y: -30 }, { x: 5, y: 30 })).toEqual([houseId]);
+  });
+
+  it('finds only the struck body with `hit`, by its id: a house whatever its walls, not a unit on its position', () => {
+    const { houseId, hits, addEnemyAt } = withHouse(houseEastOf(1.5));
+    const westWall = { x: 1.5, y: 0 };
+    const housePosition = { x: 8.5, y: 0 }; // its corners' average, on none of its walls
+    const enemyId = addEnemyAt(housePosition);
+
+    expect(hits({ kind: 'hit' }, westWall, housePosition, houseId ?? '')).toEqual([houseId]);
+    expect(hits({ kind: 'hit' }, westWall, housePosition, enemyId)).toEqual([enemyId]);
+    expect(hits({ kind: 'hit' }, westWall, housePosition)).toEqual([]);
   });
 
   it('tests a structure footprint by its outline, not its circle (one outline rule, DEC-322 (3))', () => {

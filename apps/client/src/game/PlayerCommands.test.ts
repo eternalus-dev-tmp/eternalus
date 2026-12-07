@@ -93,6 +93,13 @@ const unit = (id: string, team: Team, x: number, y: number): EntitySnapshot => (
 const PLAYER: EntitySnapshot = { ...unit(ACTOR, 'light', 20, 20), family: 'legend' };
 /** A dark-team minion standing on the house, so the house and the unit overlap. */
 const ENEMY = unit('enemy-1', 'dark', 2, 2);
+/** The Cathedral gem, standing on the house too. */
+const GEM: EntitySnapshot = {
+  ...unit('gem-1', 'neutral', 2, 2),
+  kind: 'cathedral-gem',
+  family: 'structure',
+  gem: { holder: 'neutral', glowTicksLeft: 0, glowHits: 0, ticksSinceHit: null },
+};
 
 /** The snapshot parts a target is picked from: `entities` and the house's state. */
 const snapshotOf = (
@@ -334,19 +341,26 @@ describe('PlayerCommands', () => {
     expect(queued('cast-ability')).toBe(0);
   });
 
+  it('a click picks a unit over the Cathedral gem, and the gem over the house behind it (DEC-292)', () => {
+    const { commands, enqueueCommand } = setUp();
+    const point = { x: 2, y: 2 };
+
+    expect(commands.attackUnitAt(ACTOR, point, snapshotOf([PLAYER, GEM]))).toBe(false);
+    commands.attackUnitAt(ACTOR, point, snapshotOf([PLAYER, GEM, ENEMY]));
+    commands.attackObjectAt(ACTOR, point, snapshotOf([PLAYER, GEM]));
+
+    expect(enqueueCommand.mock.calls.map(([command]) => command)).toEqual([
+      { type: 'attack-target', actorId: ACTOR, targetId: ENEMY.id },
+      { type: 'attack-target', actorId: ACTOR, targetId: 'gem-1' },
+    ]);
+  });
+
   it('sends only the aim point over the Cathedral gem; core picks the hit (DEC-184, DEC-292)', () => {
     const { input, tick, enqueueCommand } = setUp();
-    const gem: EntitySnapshot = {
-      ...unit('gem-1', 'neutral', 2, 2),
-      kind: 'cathedral-gem',
-      family: 'structure',
-      gem: { holder: 'neutral', glowTicksLeft: 0, glowHits: 0, ticksSinceHit: null } as const,
-    };
     input.isAttacking = true;
     input.aim = { x: 2, y: 2 };
 
-    tick([PLAYER, gem]);
-    tick([PLAYER, gem, ENEMY]);
+    tick([PLAYER, GEM]);
 
     expect(enqueueCommand.mock.calls.map(([command]) => command)).toEqual([
       { type: 'attack-aim', actorId: ACTOR, aim: { x: 2, y: 2 } },

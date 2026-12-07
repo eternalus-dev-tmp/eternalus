@@ -1,3 +1,4 @@
+import type { AbilityRegistry } from '../AbilityRegistry';
 import type { AbilitySlot } from '../../content/abilities/AbilityDefinition.types';
 import { createDefaultGameConfig } from '../../config/defaultGameConfig';
 import type { MapObject } from '../../content/maps/mapObjects.types';
@@ -6,6 +7,7 @@ import type { DebugConfig } from '../../diagnostics/InvariantRunner.types';
 import { NullLogger } from '../../diagnostics/NullLogger';
 import type { DefinitionSource } from '../../entities/EntityFactory.types';
 import { Simulation } from '../../Simulation';
+import type { StructureSource } from '../../Simulation.types';
 import type { EntityId } from '../../state/EntityStore.types';
 import type { Team } from '../../teams/teams.types';
 import type { Vec2 } from '../../utils/geometry.types';
@@ -26,18 +28,24 @@ export type ScenarioSpawn = {
  * past (DEC-88 holds every unit idle until it ends), and a log of what the cast path and the
  * statuses announced. Each log line starts with its tick counted from the end of the countdown:
  * the first step after it is tick 1. Invariants run as in a release build unless `debug` is given
- * (`TEST_DEBUG_CONFIG` checks every invariant each tick and throws).
+ * (`TEST_DEBUG_CONFIG` checks every invariant each tick and throws). `abilities` replaces the
+ * shipped registry (a fake beside the shipped abilities); `structures` replaces the shipped
+ * structure definitions (`UNARMED_STRUCTURES`: lane towers that do not shoot, DEC-302).
  */
 export const abilityMatch = (
   spawns: readonly ScenarioSpawn[],
   {
     seed = 1,
     content,
+    abilities,
+    structures,
     world,
     debug,
   }: {
     readonly seed?: number;
     readonly content?: DefinitionSource;
+    readonly abilities?: AbilityRegistry;
+    readonly structures?: StructureSource;
     readonly world?: { readonly map: MapDefinition; readonly mapObjects: readonly MapObject[] };
     readonly debug?: DebugConfig;
   } = {},
@@ -47,6 +55,8 @@ export const abilityMatch = (
     seed,
     logger: new NullLogger(),
     ...(content === undefined ? {} : { content }),
+    ...(abilities === undefined ? {} : { abilities }),
+    ...(structures === undefined ? {} : { structures }),
     ...(debug === undefined ? {} : { debug }),
     ...world,
   });

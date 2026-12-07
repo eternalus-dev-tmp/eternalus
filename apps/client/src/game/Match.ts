@@ -35,6 +35,7 @@ import { MatchCamera } from './MatchCamera';
 import { MatchViewControls } from './MatchViewControls';
 import type { PlayerActions } from './PlayerActions';
 import { PlayerCommands } from './PlayerCommands';
+import { Viewer } from './Viewer';
 import { createDefaultStatusCueRegistry } from './views/defaultStatusCueRegistry';
 import { LegendSprites } from './LegendSprites';
 import { createDefaultViewRegistry } from './views/defaultViewRegistry';
@@ -71,6 +72,9 @@ export class Match implements LoopTarget {
 
   /** Which units draw a world health bar, and on which side; it listens to the simulation's events. */
   private readonly healthBars: HealthBarVisibility;
+
+  /** Who watches: the player's Legend and team, read by the rules that depend on it. */
+  private readonly viewer: Viewer;
 
   private readonly bodies: LegendBodies;
 
@@ -130,8 +134,10 @@ export class Match implements LoopTarget {
     const { map, presentation, mapObjects } = world;
     this.current = simulation.snapshot();
     this.legendSprites = new LegendSprites(deps);
-    this.healthBars = new HealthBarVisibility(simulation);
-    this.healthBars.observe(this.current, this.playerId);
+    this.viewer = new Viewer(this.playerId);
+    this.healthBars = new HealthBarVisibility(simulation, this.viewer);
+    this.viewer.observe(this.current);
+    this.healthBars.observe(this.current);
     this.bodies = new LegendBodies(simulation);
     this.bodies.observe(this.current);
     this.damageBadges = new DamageBadges(
@@ -159,6 +165,7 @@ export class Match implements LoopTarget {
       createDefaultStatusCueRegistry(),
       isDead,
       this.healthBars.healthBarOf,
+      this.viewer.visibilityOf,
     );
     this.camera = new MatchCamera(camera, map);
     this.casts = new AbilityCasts(
@@ -184,7 +191,12 @@ export class Match implements LoopTarget {
     const shown = (): WorldRect => this.camera.visibleArea();
     this.objects = new WorldObjectsView(mapObjects, hiddenRoofs, shown);
     const { isFallen } = this.objects;
-    this.aiming = new AimTargeting(deps.abilities, this.playerId, deps.dashReach);
+    this.aiming = new AimTargeting(
+      deps.abilities,
+      this.playerId,
+      deps.dashReach,
+      deps.summonPreview,
+    );
     const { isRetired } = this.retired;
     this.atmosphere = new BiomeAtmosphereView(scenery, shown);
     const featureSizes = { 'corner-camp': 2 * CORNER_CAMP_RING.radius } as const;
@@ -327,8 +339,9 @@ export class Match implements LoopTarget {
       this.developerMenu.publish();
     }
     this.developerMenu.observeLegends(this.current.entities);
+    this.viewer.observe(this.current, this.playerId);
     this.legendSprites.observe(this.current);
-    this.healthBars.observe(this.current, this.playerId);
+    this.healthBars.observe(this.current);
     this.damageBadges.observe(this.current, this.playerId);
     this.retired.observe(this.current);
     this.bodies.observe(this.current);

@@ -33,6 +33,7 @@ import { KnownAbilityRefsRule } from './validation/KnownAbilityRefsRule';
 import { KnownLevelCurveRule } from './validation/KnownLevelCurveRule';
 import { KnownProjectileRule } from './validation/KnownProjectileRule';
 import { KnownSpecWeaponRule } from './validation/KnownSpecWeaponRule';
+import { KnownStatusRefsRule } from './validation/KnownStatusRefsRule';
 import { KnownWeaponRule } from './validation/KnownWeaponRule';
 import { LevelScalingRule } from './validation/LevelScalingRule';
 import { MomentumWalkSpeedRule } from './validation/MomentumWalkSpeedRule';
@@ -45,6 +46,7 @@ import { SecondaryWeaponRule } from './validation/SecondaryWeaponRule';
 import { SpecClassExistsRule } from './validation/SpecClassExistsRule';
 import { SpecWeaponAllowedRule } from './validation/SpecWeaponAllowedRule';
 import { TurretNeedsAmmoRule } from './validation/TurretNeedsAmmoRule';
+import { STATUS_EFFECTS } from './status-effects/statusEffectCatalogue';
 import { WEAPONS } from './weapons/weaponCatalogue';
 
 /**
@@ -57,6 +59,7 @@ import { WEAPONS } from './weapons/weaponCatalogue';
  *   by default.
  * @param legends - The Legend classes the ability rules read pools from; the shipped set by default.
  * @param projectiles - The projectiles a unit's ranged attack may fire; the shipped set by default.
+ * @param statuses - The statuses a unit may be immune to; the shipped set by default.
  */
 export const createDefaultContentRules = (
   curves: Pick<ContentCatalogue<LevelCurveDefinition>, 'has'> = LEVEL_CURVE_CATALOGUE,
@@ -64,6 +67,7 @@ export const createDefaultContentRules = (
   abilities: Pick<ContentCatalogue<AbilityBase>, 'has' | 'get'> = ABILITIES,
   legends: Pick<ContentCatalogue<LegendDefinition>, 'has' | 'get'> = LEGEND_CLASSES,
   projectiles: Pick<ContentCatalogue<ProjectileDefinition>, 'has'> = PROJECTILES,
+  statuses: Pick<ContentCatalogue<{ id: string }>, 'has'> = STATUS_EFFECTS,
 ): readonly UnitDefinitionRule[] => [
   new KebabCaseIdRule(),
   new PositiveStatsRule(),
@@ -79,6 +83,7 @@ export const createDefaultContentRules = (
   new KitInPoolRule(legends),
   new PassiveInOptionsRule(legends),
   new BodyShapeRule(),
+  new KnownStatusRefsRule(statuses),
 ];
 
 /**

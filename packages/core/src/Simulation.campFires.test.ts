@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { NO_ABILITY_SHOTS } from './abilities/__fixtures__/noAbilityShots';
 import { DamagePipeline } from './combat/DamagePipeline';
 import { damageStepsWithoutLaneProgress } from './combat/__fixtures__/damageSteps';
 import { Health } from './components/Health';
@@ -67,6 +68,7 @@ const match = () => {
       new DamagePipeline(damageStepsWithoutLaneProgress()),
       null,
       areas,
+      NO_ABILITY_SHOTS,
     ),
     areas,
   );

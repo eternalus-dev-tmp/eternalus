@@ -7,13 +7,13 @@ import { ContentValidationError } from './ContentValidationError';
  * @param what - The content the message names ("aggro rules").
  * @param values - Each value as its label (definition id and field) and its authored value.
  * @param unit - The authored unit the message prints: `s` for a time, `per s` for a rate, `m` for
- *   a length.
+ *   a length, `hp` for an amount of health (a damage).
  * @throws ContentValidationError naming every value that is negative or not finite.
  */
 export const assertNonNegativeFinite = (
   what: string,
   values: readonly (readonly [label: string, value: number])[],
-  unit: 's' | 'per s' | 'm' = 's',
+  unit: 's' | 'per s' | 'm' | 'hp' = 's',
 ): void => {
   const problems = values
     .filter(([, value]) => !(Number.isFinite(value) && value >= 0))
