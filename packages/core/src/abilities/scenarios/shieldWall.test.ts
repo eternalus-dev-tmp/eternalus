@@ -304,6 +304,17 @@ describe('Shield Wall (scenario)', () => {
     expect(lightOnLane1.every(({ transform }) => (transform?.x ?? 0) > 61)).toBe(true);
   });
 
+  it('lets the Sentinel jump at once: placing the wall ends the cast (DEC-465)', () => {
+    const { sim, sentinel, walls, cast, run, entity } = wallMatch();
+    cast(sentinel, 'ability-3', EAST);
+    sim.enqueueCommand({ type: 'jump', actorId: sentinel, isHeld: true });
+
+    run(2); // the cast places the wall and the Sentinel takes off, then a tick in the air
+
+    expect(entity(sentinel)?.elevation?.height).toBeGreaterThan(0);
+    expect(walls()).toHaveLength(1);
+  });
+
   it('gives the same hash for the same seed and commands', () => {
     const play = (): number => {
       const { sim, raise, run } = wallMatch([

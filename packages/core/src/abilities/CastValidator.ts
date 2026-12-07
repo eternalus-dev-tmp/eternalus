@@ -23,7 +23,8 @@ import type { CastRejectReason } from './CastValidator.types';
  * slot holds an ability, the ability is built (`unavailable`), no other cast of the caster waits
  * (`casting`), the match does not hold units idle, no status forbids casting and the caster is
  * not in the air (`cannot-cast`: the countdown is a freeze, DEC-88; a Legend casts no ability in
- * the air, DEC-420 (4); a basic attack does not come here), the cooldown is over, an ultimate's
+ * the air, DEC-420 (4), but for a gadget, DEC-474, and a dash, DEC-466; a basic attack does not
+ * come here), the cooldown is over, an ultimate's
  * meter is full (`not-charged`), the aether covers the price, the aim suits the ability's
  * targeting (its `CastTargeting` strategy: a directional cast needs a direction, `no-target`),
  * each step's own checks (`AbilityEffect.casterBlockedBy`: Berserk's grown body needs room,
@@ -105,11 +106,12 @@ export class CastValidator implements SlotReadiness {
     if (abilities.hasPendingCast) {
       return 'casting';
     }
-    // DEC-420 (4): a Legend attacks in the air but casts no ability in the air.
+    // DEC-420 (4): a Legend attacks in the air but casts no ability in the air, but for a gadget
+    // and a dash (`canCastInAir`).
     if (
       state.match.isIdleHeld ||
       caster.findComponent(StatusEffects)?.has('cannot-cast') === true ||
-      caster.findComponent(Jump)?.isAirborne === true
+      (caster.findComponent(Jump)?.isAirborne === true && !CastValidator.canCastInAir(ability))
     ) {
       return 'cannot-cast';
     }
@@ -141,6 +143,16 @@ export class CastValidator implements SlotReadiness {
       }
     }
     return null;
+  }
+
+  /**
+   * Whether `ability` may be cast in the air: a gadget (DEC-474), or an ability with a step of its
+   * own that moves its caster, a dash or a teleport (`AbilityEffect.isCasterMotion`, DEC-466).
+   */
+  private static canCastInAir({ definition, steps }: Ability): boolean {
+    return (
+      definition.slot === 'gadget' || steps.some(({ effect }) => effect.isCasterMotion === true)
+    );
   }
 
   /**

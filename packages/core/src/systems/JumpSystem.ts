@@ -1,3 +1,4 @@
+import { Abilities } from '../components/Abilities';
 import { Jump } from '../components/Jump';
 import { Movement } from '../components/Movement';
 import { StatusEffects } from '../components/StatusEffects';
@@ -10,8 +11,11 @@ import type { System, SystemContext } from './System.types';
  * jumps again on the landing tick. While the match holds units idle (`state.match.isIdleHeld`, the
  * countdown) or a status holds the entity in place (`cannot-move`, a stun), nothing takes off and
  * a jump in the air ends at once: the Legend drops straight down (DEC-420, HC-Q127 C). A slow
- * does not change a jump in the air. Runs before `MovementSystem`, which moves an airborne entity
- * by its takeoff velocity.
+ * does not change a jump in the air. Nothing takes off while one of its casts is in progress
+ * (`Abilities.castsInProgress`: steps still wait, DEC-465) or while a push still moves it
+ * (`Movement.isForced`: a dash or a knock-back, DEC-481), so a held key jumps on the first tick
+ * free of both. Runs after `AbilitySystem`, so this tick's casts and pushes count, and before
+ * `MovementSystem`, which moves an airborne entity by its takeoff velocity.
  *
  * A jump has no cooldown and no cost (DEC-420, HC-Q125 A); bots send no `jump` command, so only
  * human players jump (DEC-420, HC-Q128 A).
@@ -37,7 +41,16 @@ export class JumpSystem implements System {
       }
       jump.advance(this.arc);
       const movement = entity.findComponent(Movement);
-      if (jump.isAirborne || !jump.isHeld || movement === undefined) {
+      const isCasting = (entity.findComponent(Abilities)?.castsInProgress.length ?? 0) > 0;
+      // DEC-465: no takeoff during a cast.
+      // DEC-481: no takeoff while a push (a dash or a knock-back) still moves the entity.
+      if (
+        jump.isAirborne ||
+        !jump.isHeld ||
+        movement === undefined ||
+        isCasting ||
+        movement.isForced
+      ) {
         return;
       }
       jump.takeOff(movement.velocity);
