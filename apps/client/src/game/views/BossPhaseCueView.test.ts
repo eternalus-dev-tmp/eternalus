@@ -45,7 +45,8 @@ const glyphs = (entity: EntitySnapshot, clock: number): Glyph[] => {
       facing: { x: 1, y: 0 },
       isFocused: false,
       frameTick: clock,
-      time: clock,
+      // Far from `frameTick`: a cue that read `time` would draw another frame, and fail here.
+      time: 0,
     },
     renderer,
   );

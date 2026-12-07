@@ -8,7 +8,8 @@ import type { EntityDrawState } from './EntityView.types';
  * Draws a boss's phase cue (DEC-417) in place of a cut-scene: when the boss enters a phase with a
  * look (`BOSS_PHASE_CUE_LOOKS`), rings grow out from it and fade, and for the rest of the phase it
  * glows and light motes orbit it. Everything comes from the snapshot's `bossPhase` and the frame's
- * `frameTick` (no random numbers), so a replay draws the same cue. `EntityLayer` draws it under the entities.
+ * `frameTick` (no random numbers), so a replay draws the same cue. `EntityLayer` draws it under
+ * the entities.
  */
 export class BossPhaseCueView {
   /**
