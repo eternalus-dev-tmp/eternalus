@@ -1,3 +1,4 @@
+import { Abilities } from '../components/Abilities';
 import { Aether } from '../components/Aether';
 import { BossMoveCast } from '../components/BossMoveCast';
 import { Capturable } from '../components/Capturable';
@@ -9,13 +10,17 @@ import { CombatClock } from '../components/CombatClock';
 import { LastEnemyHit } from '../components/LastEnemyHit';
 import { LastLegendHits } from '../components/LastLegendHits';
 import { Health } from '../components/Health';
+import { Loadout } from '../components/Loadout';
 import { Jump } from '../components/Jump';
 import { Movement } from '../components/Movement';
+import { ProjectileFlight } from '../components/ProjectileFlight';
+import { ProjectilePayload } from '../components/ProjectilePayload';
 import { Progression } from '../components/Progression';
 import { Veterancy } from '../components/Veterancy';
 import { StatusEffects } from '../components/StatusEffects';
 import { TeamMembership } from '../components/TeamMembership';
 import { Transform } from '../components/Transform';
+import { TurretState } from '../components/TurretState';
 import { INITIAL_FACING } from '../components/Transform.constants';
 import { Vision } from '../components/Vision';
 import type { Entity } from '../entities/Entity';
@@ -138,6 +143,14 @@ export class StateHasher {
       });
       parts.push(['defenderDamage', ...tallies]);
     }
+    // Legend hits (DEC-335) are appended only while some are recorded, for the same reason.
+    if (state.legendHits.size > 0) {
+      const hits: unknown[] = [];
+      state.legendHits.forEach((legendId, team, tick) => {
+        hits.push([legendId, team, tick]);
+      });
+      parts.push(['legendHits', ...hits]);
+    }
     // Lost towers are appended only once a lane has one, for the same reason.
     const lost = PLAYABLE_TEAMS.flatMap((team) =>
       Object.keys(state.teams[team].towersLostByLane)
@@ -184,8 +197,8 @@ export class StateHasher {
     }
     // A push waiting for the next step (a knockback landed this tick) is added only while it
     // waits, so entities without one hash as before.
-    if (movement !== undefined && (movement.push.x !== 0 || movement.push.y !== 0)) {
-      fields.push(['push', movement.push.x, movement.push.y]);
+    if (movement !== undefined && (movement.pendingPush.x !== 0 || movement.pendingPush.y !== 0)) {
+      fields.push(['push', movement.pendingPush.x, movement.pendingPush.y]);
     }
     // Only a facing other than INITIAL_FACING is added (a turn, DEC-192, or a start facing,
     // DEC-216 (6)), so entities that keep it hash as before.
@@ -198,6 +211,24 @@ export class StateHasher {
     if (movement !== undefined && (movement.heading.x !== 0 || movement.heading.y !== 0)) {
       fields.push(['heading', movement.heading.x, movement.heading.y]);
     }
+    // Only a set speed limit (a shot slowing to its end) adds a field, so states without one hash
+    // as before.
+    if (movement !== undefined && movement.speedLimit !== Number.POSITIVE_INFINITY) {
+      fields.push(['speed-limit', movement.speedLimit]);
+    }
+    // Forced motion (a dash or knock-back, ADR 0026 decision 4) adds a field only while a push is
+    // under way, so a match where nobody was pushed hashes as before.
+    if (movement?.isForced === true) {
+      fields.push([
+        'forced',
+        ...movement.forcedPushes.flatMap(({ x, y, ticksLeft }) => [x, y, ticksLeft]),
+      ]);
+    }
+    // The walls a unit with momentum touched, which its next tick builds along (DEC-307): a field
+    // only while there are some, so every other entity hashes as before.
+    if (movement !== undefined && movement.wallNormals.length > 0) {
+      fields.push(['walls', ...movement.wallNormals.flatMap(({ x, y }) => [x, y])]);
+    }
     const collider = entity.findComponent(Collider);
     if (collider !== undefined) {
       // Only an unbreakable collider adds a field, so states without walls hash as before.
@@ -208,8 +239,28 @@ export class StateHasher {
       );
     }
     const combat = entity.findComponent(Combat);
-    if (combat !== undefined && (combat.targetId !== null || combat.readyAtTick > 0)) {
-      fields.push(['combat', combat.targetId, combat.readyAtTick]);
+    if (
+      combat !== undefined &&
+      (combat.targetId !== null ||
+        combat.aimPoint !== null ||
+        combat.readyAtTick > 0 ||
+        combat.hitIds.length > 0)
+    ) {
+      // Only the melee mode, an aim point and recorded hits add fields, so runs that never use
+      // them hash as before (DEC-308, DEC-184). The hits decide whom the AI sees a unit attack
+      // (DEC-322 (2)).
+      fields.push([
+        'combat',
+        combat.targetId,
+        combat.readyAtTick,
+        ...(combat.mode === 'melee' ? ['melee'] : []),
+        ...(combat.aimPoint === null ? [] : ['aim', combat.aimPoint.x, combat.aimPoint.y]),
+        ...(combat.hitIds.length === 0 ? [] : ['hits', combat.hitsUntilTick, ...combat.hitIds]),
+      ]);
+    }
+    if (entity.findComponent(Loadout)?.isSecondaryInHand === true) {
+      // Only the second weapon in hand adds a field, so runs that never swap hash as before (DEC-303).
+      fields.push(['loadout', 'secondary']);
     }
     const cast = entity.findComponent(BossMoveCast);
     if (cast !== undefined) {
@@ -222,6 +273,50 @@ export class StateHasher {
     const aether = entity.findComponent(Aether);
     if (aether !== undefined) {
       fields.push(['aether', aether.current, aether.max]);
+    }
+    // Ability slots add a field only once one leaves its initial state (no cooldown, no charge,
+    // nothing queued, the ability it was built with), so a match where nobody cast hashes as
+    // before. A slot holding another ability (the `granted` slot during Fury) also adds its id.
+    const slots = (entity.findComponent(Abilities)?.slots ?? []).filter(
+      ({ abilityId, builtWith, cooldownUntilTick, charge, pendingCast }) =>
+        abilityId !== builtWith || cooldownUntilTick !== 0 || charge !== 0 || pendingCast !== null,
+    );
+    if (slots.length > 0) {
+      fields.push([
+        'abilities',
+        ...slots.map(({ slot, abilityId, builtWith, cooldownUntilTick, charge, pendingCast }) => [
+          slot,
+          cooldownUntilTick,
+          charge,
+          pendingCast && [pendingCast.point.x, pendingCast.point.y, pendingCast.targetId],
+          ...(abilityId === builtWith ? [] : [abilityId]),
+        ]),
+      ]);
+    }
+    // A passive adds a field only while it waits to be put on (from the spawn to the next
+    // `AbilitySystem` pass, and after a reset, `LegendReset`: a respawn or a Duel round).
+    if (entity.findComponent(Abilities)?.isPassiveDue === true) {
+      fields.push(['passive-due']);
+    }
+    // A cast with steps still to come (05 §4) adds a field only while one waits, so a match where
+    // every step fired at its cast hashes as before.
+    const casts = entity.findComponent(Abilities)?.castsInProgress ?? [];
+    if (casts.length > 0) {
+      fields.push([
+        'casts',
+        ...casts.map(({ abilityId, slot, aim, origin, casterLevel, tick, nextStep }) => [
+          abilityId,
+          slot,
+          aim.point.x,
+          aim.point.y,
+          aim.targetId,
+          origin.x,
+          origin.y,
+          casterLevel,
+          tick,
+          nextStep,
+        ]),
+      ]);
     }
     const statuses = entity.findComponent(StatusEffects);
     if (statuses !== undefined && statuses.active.length > 0) {
@@ -271,6 +366,32 @@ export class StateHasher {
     if (progression !== undefined) {
       fields.push(['progression', progression.xp, progression.level]);
     }
+    // A shot's payload is fixed at firing but decides who it spares (owner), which walk-on outline
+    // it may hit (target), what it does there (impact kind, credited weapon or ability) and how
+    // hard it hits (origin); its range and where it slows (an arc shot's are cut to its aim point)
+    // decide where it stops; how long it has been ending (-1 while it flies) decides when it is
+    // removed.
+    const shot = entity.findComponent(ProjectilePayload);
+    if (shot !== undefined) {
+      const flight = entity.findComponent(ProjectileFlight);
+      fields.push([
+        'projectile',
+        shot.ownerId,
+        shot.targetId,
+        shot.impact.kind,
+        shot.source.definitionId,
+        shot.origin.x,
+        shot.origin.y,
+        flight?.endTicksLeft ?? -1,
+        flight?.range ?? -1,
+        flight?.slowFrom ?? -1,
+      ]);
+      // Whether it is lit decides whether it runs its `litOnHit` steps where it lands (HC-Q89,
+      // DEC-345). Only a lit shot adds a field, so a match with no lit shot hashes as before.
+      if (flight?.isLit === true) {
+        fields.push(['lit']);
+      }
+    }
     const watch = entity.findComponent(ChaseWatch);
     if (watch !== undefined) {
       fields.push(['chase', ...watch.fields]);
@@ -283,6 +404,10 @@ export class StateHasher {
     const lastEnemyHit = entity.findComponent(LastEnemyHit);
     if (lastEnemyHit !== undefined) {
       fields.push(['last-enemy-hit', ...lastEnemyHit.fields]);
+    }
+    const turret = entity.findComponent(TurretState);
+    if (turret !== undefined) {
+      fields.push(['turret', turret.loadedId]);
     }
     // Only a held key or a jump in the air adds a field (DEC-390), so a Legend that never jumps
     // hashes as before.

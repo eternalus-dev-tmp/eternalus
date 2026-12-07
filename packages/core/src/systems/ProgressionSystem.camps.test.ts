@@ -9,6 +9,7 @@ import { loadDefaultContent } from '../content/loadDefaultContent';
 import type { MapDefinition } from '../content/maps/maps.types';
 import { MOB_DEFINITIONS } from '../content/mobs/mobCatalogue';
 import { LEVEL_CURVE_CATALOGUE } from '../content/progression/levelCurveCatalogue';
+import { ULTIMATE_CHARGE } from '../content/progression/ultimateCharge';
 import { XP_SOURCES } from '../content/progression/xpSources';
 import { CHECKPOINT_DEFENDER_LIMIT } from '../content/structures/guardPlans';
 import { loadGuardPlans } from '../content/structures/loadGuardPlans';
@@ -79,6 +80,7 @@ const campMatch = (
     units,
     curves: LEVEL_CURVE_CATALOGUE,
     xpSources: XP_SOURCES,
+    ultimateCharge: ULTIMATE_CHARGE,
   });
   const invariant = new LevelMatchesXpInvariant(LEVEL_CURVE_CATALOGUE);
   const violations: string[] = [];

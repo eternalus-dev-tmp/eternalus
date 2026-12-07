@@ -13,6 +13,8 @@ export type EntityDrawState = {
   readonly position: WorldPoint;
   /** The way the entity faces: a unit vector, interpolated like `position` (DEC-192). */
   readonly facing: WorldPoint;
+  /** The tick of the snapshot being drawn, so a view can age what a snapshot says happened. */
+  readonly tick: number;
   /**
    * Height above the ground in world units, interpolated like `position` (a jump, DEC-390).
    * Absent or 0 on the ground.

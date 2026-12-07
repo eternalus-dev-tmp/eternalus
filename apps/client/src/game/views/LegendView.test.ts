@@ -31,11 +31,16 @@ const WARRIOR: EntitySnapshot = {
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 };
 
 const AT = { x: 0, y: 0 };
+
+const SOUTH = { x: 0, y: 1 };
 
 describe('LegendView', () => {
   it.each(['light', 'dark'] as const)(
@@ -62,6 +67,7 @@ describe('LegendView', () => {
             facing: { x: 1, y: 0 },
             entity: troop,
             position: AT,
+            tick: 0,
             isFocused: false,
             frameTick: 0,
             time: 0,
@@ -97,6 +103,7 @@ describe('LegendView', () => {
             facing: { x: 1, y: 0 },
             entity: hero,
             position: AT,
+            tick: 0,
             isFocused: false,
             frameTick: 0,
             time: 0,
@@ -122,6 +129,7 @@ describe('LegendView', () => {
         facing: { x: 1, y: 0 },
         entity: { ...WARRIOR, transform: null },
         position: AT,
+        tick: 0,
         isFocused: false,
         frameTick: 0,
         time: 0,
@@ -141,6 +149,7 @@ describe('LegendView', () => {
         facing: { x: 1, y: 0 },
         entity: WARRIOR,
         position: AT,
+        tick: 0,
         isFocused: false,
         frameTick: 0,
         time: 0,
@@ -168,6 +177,31 @@ describe('LegendView', () => {
     ]);
   });
 
+  it('draws the swing wedge first, so the outline and disc stay on top (DEC-304)', () => {
+    const renderer = new RecordingRenderer();
+    const swing = { atTick: 5, direction: SOUTH, radius: 2, arcDegrees: 90 };
+
+    new LegendView().draw(
+      {
+        entity: { ...WARRIOR, swing },
+        position: AT,
+        facing: SOUTH,
+        tick: 5,
+        isFocused: false,
+        frameTick: 5,
+        time: 5,
+      },
+      renderer,
+    );
+
+    expect(renderer.calls.map((call) => call.op)).toEqual([
+      'fillPolygon',
+      'drawWorldGlyph',
+      'strokePath',
+      'drawWorldGlyph',
+    ]);
+  });
+
   it("adds the focus ring on top when it is the player's Legend", () => {
     const renderer = new RecordingRenderer();
 
@@ -176,6 +210,7 @@ describe('LegendView', () => {
         facing: { x: 1, y: 0 },
         entity: WARRIOR,
         position: AT,
+        tick: 0,
         isFocused: true,
         frameTick: 0,
         time: 0,
@@ -197,6 +232,7 @@ describe('LegendView', () => {
         facing: { x: 1, y: 0 },
         entity: WARRIOR,
         position: AT,
+        tick: 0,
         isFocused: false,
         frameTick: 0,
         time: 0,

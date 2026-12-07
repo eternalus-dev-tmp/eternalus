@@ -1,5 +1,12 @@
 import type { Polygon, Vec2 } from './geometry.types';
-import { closestPointOnSegment, distance, distanceToSegment, isPointInPolygon } from './geometry';
+import {
+  closestPointOnSegment,
+  distance,
+  distanceToPath,
+  distanceToSegment,
+  doSegmentsIntersect,
+  isPointInPolygon,
+} from './geometry';
 import { CONTACT_EPSILON } from './circlePolygon.constants';
 import type { CirclePenetration } from './circlePolygon.types';
 
@@ -17,6 +24,42 @@ export const doesCircleOverlapPolygon = (point: Vec2, radius: number, shape: Pol
   shape.some(
     (a, i) =>
       distanceToSegment(point, a, shape[(i + 1) % shape.length] ?? a) < radius - CONTACT_EPSILON,
+  );
+
+/**
+ * Whether a disc of `radius` at `centre` reaches `shape`: the centre is inside it, or its outline is
+ * at most `radius` away (touching counts, unlike `doesCircleOverlapPolygon`). How an ability's
+ * circle hits a map object; a basic attack's reach to an outline (`ReachQuery.isInReach`, through
+ * `aimPointOf`) is the same rule. `false` for a shape with no corners.
+ */
+export const doesDiscReachPolygon = (centre: Vec2, radius: number, shape: Polygon): boolean => {
+  const first = shape[0];
+  const last = shape.at(-1);
+  return (
+    first !== undefined &&
+    last !== undefined &&
+    (isPointInPolygon(centre, shape) ||
+      Math.min(distanceToPath(centre, shape), distanceToSegment(centre, last, first)) <= radius)
+  );
+};
+
+/**
+ * Whether the capsule of `radius` around the segment `from`–`to` reaches `shape`: either end's disc
+ * reaches it, a corner is within `radius` of the segment, or the segment crosses an edge (a path
+ * straight through a building). Touching counts. `false` for a shape with no corners.
+ */
+export const doesCapsuleReachPolygon = (
+  from: Vec2,
+  to: Vec2,
+  radius: number,
+  shape: Polygon,
+): boolean =>
+  doesDiscReachPolygon(from, radius, shape) ||
+  doesDiscReachPolygon(to, radius, shape) ||
+  shape.some(
+    (corner, i) =>
+      distanceToSegment(corner, from, to) <= radius ||
+      doSegmentsIntersect(from, to, corner, shape[(i + 1) % shape.length] ?? corner),
   );
 
 /**

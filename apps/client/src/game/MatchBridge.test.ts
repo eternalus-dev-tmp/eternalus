@@ -1,4 +1,5 @@
 import {
+  type AbilitySlotSnapshot,
   createDefaultGameConfig,
   type EntitySnapshot,
   type GameEventHandler,
@@ -35,8 +36,11 @@ const PLAYER: EntitySnapshot = {
   aether: { current: 95, max: 160 },
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 };
 
 /** The simulation's side of the bridge's listener table: who listens to what, and a way to emit. */
@@ -76,6 +80,7 @@ const snapshotAt = (tick: number, entities: readonly EntitySnapshot[] = []): Sna
     countdownEndTick: 0,
     humanLegendId: null,
   },
+  player: null,
   entities,
   hordes: [],
   teams: {
@@ -110,8 +115,11 @@ const zoneSnapshot = (
     lockedBy: null,
     presence: { light: 0, dark: 0, neutral: 0 },
   },
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
   ...(mapFeatureId !== undefined && { mapFeatureId }),
 });
 
@@ -129,8 +137,11 @@ const structureOf = (feature: MapFeature, current: number, max: number): EntityS
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
   mapFeatureId: feature.id,
 });
 
@@ -247,6 +258,7 @@ describe('MatchBridge', () => {
           weaponProgress: null,
           ultimatePips: null,
           slots: [],
+          grantedAbilityId: null,
         },
       },
       { player: null },
@@ -402,6 +414,104 @@ describe('MatchBridge', () => {
     expect(secondPoints?.points).toBe(firstPoints?.points);
   });
 
+  describe('ability slots', () => {
+    const slot = (changes: Partial<AbilitySlotSnapshot>): AbilitySlotSnapshot => ({
+      slot: 'ability-1',
+      abilityId: 'slam',
+      cooldownRemainingTicks: 90,
+      cooldownTicks: 480,
+      aetherCost: 50,
+      charge: null,
+      isReady: false,
+      blockedBy: 'on-cooldown',
+      ...changes,
+    });
+    const withPlayer = (slots: readonly AbilitySlotSnapshot[]): Snapshot => ({
+      ...snapshotAt(0, [PLAYER]),
+      player: { entityId: 'player-1', slots },
+    });
+
+    it("fills the slots from the snapshot's player: cooldown, cost and why it is blocked", () => {
+      const { bridge, huds } = setUp();
+      bridge.publishAll(withPlayer([slot({})]), 'player-1');
+
+      expect(huds[0]?.player?.slots).toEqual([
+        {
+          slot: 'ability-1',
+          abilityId: 'slam',
+          cooldownRemainingTicks: 90,
+          cooldownTicks: 480,
+          aetherCost: 50,
+          charge: null,
+          isReady: false,
+          blockedBy: 'on-cooldown',
+        },
+      ]);
+    });
+
+    it('has no slots while the snapshot has no player, or for another Legend', () => {
+      const { bridge, huds } = setUp();
+      bridge.publishAll(snapshotAt(0, [PLAYER]), 'player-1');
+      bridge.publishAll(
+        { ...withPlayer([slot({})]), player: { entityId: 'other', slots: [slot({})] } },
+        'player-1',
+      );
+
+      expect(huds.map((hud) => hud.player?.slots)).toEqual([[], []]);
+    });
+
+    it('maps an ability not built yet to unavailable and the ultimate to not-charged with no meter', () => {
+      const { bridge, huds } = setUp();
+      bridge.publishAll(
+        withPlayer([
+          slot({ slot: 'ability-2', blockedBy: 'unavailable', cooldownRemainingTicks: 0 }),
+          slot({ slot: 'ability-4', blockedBy: 'not-charged', aetherCost: 0, cooldownTicks: 0 }),
+        ]),
+        'player-1',
+      );
+
+      expect(
+        huds[0]?.player?.slots.map(({ slot: id, blockedBy, isReady, charge }) => [
+          id,
+          blockedBy,
+          isReady,
+          charge,
+        ]),
+      ).toEqual([
+        ['ability-2', 'unavailable', false, null],
+        ['ability-4', 'not-charged', false, null],
+      ]);
+    });
+
+    it('leaves the default action out: it has no HUD slot', () => {
+      const { bridge, huds } = setUp();
+      bridge.publishAll(withPlayer([slot({}), slot({ slot: 'default-action' })]), 'player-1');
+
+      expect(huds[0]?.player?.slots.map(({ slot: id }) => id)).toEqual(['ability-1']);
+    });
+
+    it('leaves the granted slot (Fury’s dash) out: it has no HUD slot', () => {
+      const { bridge, huds } = setUp();
+      bridge.publishAll(
+        withPlayer([slot({}), slot({ slot: 'granted', abilityId: 'fury-dash' })]),
+        'player-1',
+      );
+
+      expect(huds[0]?.player?.slots.map(({ slot: id }) => id)).toEqual(['ability-1']);
+    });
+
+    it('publishes the granted ability’s id, and null while none is granted', () => {
+      const { bridge, huds } = setUp();
+      bridge.publishAll(
+        withPlayer([slot({}), slot({ slot: 'granted', abilityId: 'fury-dash' })]),
+        'player-1',
+      );
+      bridge.publishAll(withPlayer([slot({})]), 'player-1');
+
+      expect(huds.map((hud) => hud.player?.grantedAbilityId)).toEqual(['fury-dash', null]);
+    });
+  });
+
   it('re-sends the same structure array while no health changed, and keeps each unchanged tile (DEC-221)', () => {
     const stronghold = lightFeature('stronghold');
     const gate = lightFeature('gate');
@@ -486,8 +596,11 @@ describe('MatchBridge', () => {
       aether: null,
       area: null,
       capture: null,
+      statuses: null,
+      projectile: null,
       aura: null,
       gem: null,
+      swing: null,
     };
     const start = snapshotAt(0, [bystander]);
     const { bridge, structures: published } = setUp(undefined, start);

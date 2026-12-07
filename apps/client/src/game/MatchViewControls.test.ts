@@ -13,6 +13,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { createDefaultViewRegistry } from './views/defaultViewRegistry';
 
+import { AbilityCasts } from './AbilityCasts';
 import { Camera } from './engine/Camera';
 import { BASE_ZOOM } from './engine/Camera.constants';
 import { BuildingRoofs } from './BuildingRoofs';
@@ -58,7 +59,12 @@ const HOUSE: MapObject = {
   ],
 };
 const HOUSE_STATES: readonly MapObjectSnapshot[] = [
-  { id: 'house', entityId: HOUSE_ENTITY, health: { current: 100, max: 100 }, isDestroyed: false },
+  {
+    id: 'house',
+    entityId: HOUSE_ENTITY,
+    health: { current: 100, max: 100 },
+    condition: 'standing',
+  },
 ];
 
 /** A living mob of `team` at `at`, as a snapshot shows it. */
@@ -75,8 +81,11 @@ const unit = (id: string, team: 'light' | 'dark', at: Vec2): EntitySnapshot => (
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 });
 /** The player's Legend, away from the point the camera looks at. */
 const PLAYER: EntitySnapshot = { ...unit(ACTOR, 'light', OPEN_GROUND), family: 'legend' };
@@ -122,6 +131,7 @@ const setUp = (
     view,
     [HOUSE],
     createDefaultViewRegistry(),
+    new AbilityCasts({ enqueueCommand }, vi.fn(), { usesAim: () => true, legendAt: () => null }),
   );
   // No living Legend here, so the minimap centres on the camera's focus (DEC-182).
   const miniMap = new MiniMapView(MAP, new MapView(MAP), RING, () => look);
@@ -305,6 +315,6 @@ describe('MatchViewControls', () => {
 
     controls.setPointerClaimed(false);
     commands.apply(ACTOR, { entities: [], mapObjects: HOUSE_STATES });
-    expect(sent()).toEqual([{ type: 'attack-target', actorId: ACTOR, targetId: HOUSE_ENTITY }]);
+    expect(sent()).toEqual([{ type: 'attack-aim', actorId: ACTOR, aim: IN_CATHEDRAL }]);
   });
 });

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { Deploying } from './components/Deploying';
 import { Footprint } from './components/Footprint';
+import { MapObjectBody } from './components/MapObjectBody';
+import { TeamMembership } from './components/TeamMembership';
 import { Transform } from './components/Transform';
 import { createDefaultGameConfig } from './config/defaultGameConfig';
 import { DEFAULT_MAP_LAYOUT } from './content/maps/defaultMapLayout';
@@ -19,10 +21,12 @@ import { DamagePipeline } from './combat/DamagePipeline';
 import { damageStepsWithoutLaneProgress } from './combat/__fixtures__/damageSteps';
 import { Simulation } from './Simulation';
 import type { RosterSlot } from './Simulation.types';
+import { AreaHitQuery } from './state/AreaHitQuery';
 import type { GameState } from './state/GameState';
+import { ReachQuery } from './state/ReachQuery';
 import { LaneRoutes } from './state/LaneRoutes';
 import type { PlayableTeam } from './teams/teams.types';
-import { isPointInPolygon } from './utils/geometry';
+import { boundsOf, isPointInPolygon } from './utils/geometry';
 import type { Vec2 } from './utils/geometry.types';
 import { countdownTicks } from './config/countdownTicks';
 
@@ -201,7 +205,7 @@ describe('Simulation with a roster and map objects (as the client builds a match
     HORDE_WALK_TIMEOUT_MS,
   );
 
-  it("gives each lane tower its fort's footprint as its Footprint, the Stronghold its palace outline, and a gate its own outline (DEC-185, D; DEC-217 (17))", () => {
+  it("gives each lane tower its fort's footprint as its Footprint, the Stronghold its outer walls and throne but not the palace floor, and a gate its own outline (DEC-185, D; DEC-217 (17); DEC-386 (1); DEC-344 (4))", () => {
     const config = createDefaultGameConfig();
     const map = new MapGenerator().generate(config, 1);
     const mapObjects = new MapObjectBuilder().build(map, new MapPresentationBuilder().build(map));
@@ -230,10 +234,24 @@ describe('Simulation with a roster and map objects (as the client builds a match
     expect(fort).toBe(12);
     expect(shapes.get('spawner-tower')).toBe(fort);
     expect(shapes.get('buff-tower')).toBe(fort);
-    expect(shapes.get('stronghold')).toBe(
-      mapObjects.find(({ kind }) => kind === 'stronghold')?.footprints.length,
+    // The outer walls and the throne (`partOf`) are the Stronghold's whole outline, all solid. The
+    // palace floor is not part of it: a hit on the floor never takes its health (DEC-344 (4)).
+    const palace = mapObjects.find(({ id }) => id === 'light-stronghold');
+    const body = mapObjects.filter(({ partOf }) => partOf === 'light-stronghold');
+    let stronghold: Footprint | undefined;
+    entities.forEach((entity) => {
+      if (entity.kind === 'stronghold' && entity.findComponent(TeamMembership)?.team === 'light') {
+        stronghold = entity.findComponent(Footprint);
+      }
+    });
+    expect(palace?.footprints.length).toBeGreaterThan(0);
+    expect(body.length).toBeGreaterThan(40);
+    expect(stronghold?.walkOn).toEqual([]);
+    expect(stronghold?.solid).toEqual(body.flatMap(({ footprints }) => footprints));
+    expect(stronghold?.polygons.some((polygon) => palace?.footprints.includes(polygon))).toBe(
+      false,
     );
-    expect(shapes.get('stronghold')).toBeGreaterThan(0);
+    expect(shapes.get('stronghold')).toBe(stronghold?.solid.length);
     expect(shapes.get('gate')).toBe(
       mapObjects.find(({ kind }) => kind === 'gate')?.footprints.length,
     );
@@ -277,10 +295,10 @@ describe('Simulation with a roster and map objects (as the client builds a match
 
     expect(structure).toBeDefined();
     expect(gap(legendAt)).toBeGreaterThan((structure?.transform?.radius ?? 0) + 5);
-    expect(entities.isInReach(legend?.id ?? '', structure?.id ?? '')).toBe(true);
+    expect(new ReachQuery().isInReach(entities, legend?.id ?? '', structure?.id ?? '')).toBe(true);
   });
 
-  it('puts a melee Legend at the outside of the palace wall in reach of its Stronghold, past its 40 m circle (DEC-185 D)', () => {
+  it('puts a melee Legend at the outside of an outer wall in reach of its Stronghold, past its 40 m circle (DEC-185 D, DEC-386 (1))', () => {
     const config = createDefaultGameConfig();
     const map = new MapGenerator().generate(config, 1);
     const mapObjects = new MapObjectBuilder().build(map, new MapPresentationBuilder().build(map));
@@ -294,8 +312,11 @@ describe('Simulation with a roster and map objects (as the client builds a match
     const centre = map.features.find(
       ({ kind, team }) => kind === 'stronghold' && team === 'light',
     )?.position;
-    const outline = mapObjects.find(({ id }) => id === 'light-stronghold')?.footprints[0] ?? [];
-    // The palace corner farthest from the centre, and a point 0.6 m out from it.
+    // The outer walls are the Stronghold's walls (DEC-386 (1)).
+    const outline = mapObjects
+      .filter(({ partOf }) => partOf === 'light-stronghold')
+      .flatMap(({ footprints }) => footprints.flat());
+    // The outer-wall corner farthest from the centre, and a point 0.6 m out from it.
     const gap = ({ x, y }: Vec2): number => Math.hypot(x - (centre?.x ?? 0), y - (centre?.y ?? 0));
     const corner = outline.reduce((far, point) => (gap(point) > gap(far) ? point : far));
     const out = 0.6 / gap(corner);
@@ -318,7 +339,71 @@ describe('Simulation with a roster and map objects (as the client builds a match
     const stronghold = ids.find(({ kind, team }) => kind === 'stronghold' && team === 'light');
 
     expect(gap(at)).toBeGreaterThan((stronghold?.transform?.radius ?? 0) + 5);
-    expect(entities.isInReach(legend, stronghold?.id ?? '')).toBe(true);
+    expect(new ReachQuery().isInReach(entities, legend, stronghold?.id ?? '')).toBe(true);
+  });
+
+  it("puts the palace and gate map objects on their structure's team: an own-team aim at the palace floor hits nothing, an enemy aim names the palace object, not the Stronghold, and a sweep that touches everything hits both (B8, DEC-322 (1), DEC-344 (4))", () => {
+    const config = createDefaultGameConfig();
+    const map = new MapGenerator().generate(config, 1);
+    const mapObjects = new MapObjectBuilder().build(map, new MapPresentationBuilder().build(map));
+    const simulation = new Simulation({
+      config,
+      seed: 1,
+      logger: new NullLogger(),
+      map,
+      mapObjects,
+    });
+    const centre = map.features.find(({ kind, team }) => kind === 'stronghold' && team === 'light')
+      ?.position ?? { x: 0, y: 0 };
+    const outline = mapObjects.find(({ id }) => id === 'light-stronghold')?.footprints[0] ?? [];
+    const gap = ({ x, y }: Vec2): number => Math.hypot(x - centre.x, y - centre.y);
+    const corner = outline.reduce((far, point) => (gap(point) > gap(far) ? point : far));
+    // 0.6 m out from the palace's far corner, and 1 m in from it: a floor point with no unit.
+    const along = (metres: number): Vec2 => ({
+      x: corner.x + ((corner.x - centre.x) * metres) / gap(corner),
+      y: corner.y + ((corner.y - centre.y) * metres) / gap(corner),
+    });
+    for (const team of ['light', 'dark'] as const) {
+      simulation.enqueueCommand({
+        type: 'dev-spawn',
+        kind: 'warrior',
+        definitionId: 'warrior',
+        team,
+        at: along(0.6),
+        count: 1,
+      });
+    }
+    simulation.step();
+    const { entities } = (simulation as unknown as { readonly state: GameState }).state;
+    const legendOf = (team: PlayableTeam): string =>
+      simulation
+        .snapshot()
+        .entities.find((entity) => entity.definitionId === 'warrior' && entity.team === team)?.id ??
+      '';
+    const stronghold = simulation
+      .snapshot()
+      .entities.find(({ kind, team }) => kind === 'stronghold' && team === 'light')?.id;
+    let palaceObject: string | undefined;
+    entities.forEach((entity) => {
+      if (entity.findComponent(MapObjectBody)?.object.id === 'light-stronghold') {
+        palaceObject = entity.id;
+      }
+    });
+    const everything = { overlapsBody: () => true, overlapsOutline: () => true };
+    const query = new AreaHitQuery();
+    const floor = along(-1);
+    const sweep = (attacker: string) =>
+      query
+        .find(entities, attacker, everything, { targetId: null, point: floor }, { team: 'enemies' })
+        .filter((id) => id === stronghold || id === palaceObject);
+
+    expect(entities.teamOf(palaceObject ?? '')).toBe('light');
+    expect(query.aimedBodyOf(entities, legendOf('light'), floor)).toBeNull();
+    expect(sweep(legendOf('light'))).toEqual([]);
+    // The floor is the palace object's, not the Stronghold's (DEC-344 (4)); the sweep touches the
+    // Stronghold's outer walls too.
+    expect(query.aimedBodyOf(entities, legendOf('dark'), floor)).toBe(palaceObject);
+    expect(sweep(legendOf('dark')).sort()).toEqual([stronghold, palaceObject].sort());
   });
 
   it("makes each lane tower's fort map object the tower's body: one health pool, no entity of its own (DEC-185 B)", () => {
@@ -346,7 +431,7 @@ describe('Simulation with a roster and map objects (as the client builds a match
     expect(towers.length).toBeGreaterThan(0);
     for (const { tower, health, fort } of bodies) {
       expect(tower).toBeDefined();
-      expect(fort).toMatchObject({ entityId: tower, isDestroyed: false });
+      expect(fort).toMatchObject({ entityId: tower, condition: 'standing' });
       expect(fort?.health).toEqual({ current: health?.current, max: health?.max });
     }
     expect(
@@ -408,6 +493,13 @@ describe('Simulation with a roster and map objects (as the client builds a match
     expect(top.y).toBeLessThan(centre.y);
     expect(grid?.isWalkableAt(top.x, top.y)).toBe(false);
     expect(grid?.isWalkableAt(centre.x, centre.y)).toBe(false);
+    // A dash from 1 m north of the top wall to its middle: the wall cuts it short.
+    const boxOf = (objectId: string) =>
+      boundsOf(mapObjects.find((object) => object.id === objectId)?.footprints.flat() ?? []);
+    const north = { x: top.x, y: boxOf(`${id}-fort-wall-top`).y - 1 };
+    const toTop = top.y - north.y;
+    const south = { x: 0, y: 1 };
+    expect(simulation.dashReach(north, south, toTop, 0.5)).toBeLessThan(toTop);
 
     new DamagePipeline(damageStepsWithoutLaneProgress()).apply(state, towerId, 1_000_000, {
       attackerId: warrior,
@@ -419,16 +511,23 @@ describe('Simulation with a roster and map objects (as the client builds a match
     const objects = new Map(simulation.snapshot().mapObjects?.map((object) => [object.id, object]));
     expect(state.entities.has(towerId)).toBe(false);
     // The wall the warrior hit falls with the tower, and so does the keep: their ground opens.
-    expect(objects.get(`${id}-fort-wall-top`)?.isDestroyed).toBe(true);
-    expect(objects.get(id)?.isDestroyed).toBe(true);
+    expect(objects.get(`${id}-fort-wall-top`)?.condition).toBe('destroyed');
+    expect(objects.get(id)?.condition).toBe('destroyed');
     expect(grid?.isWalkableAt(top.x, top.y)).toBe(true);
     expect(grid?.isWalkableAt(centre.x, centre.y)).toBe(true);
     expect(state.worldObjects?.blockingAt(top, 0.5)).toBeNull();
+    // The collision index drops the fallen pieces too, so the same dash now goes its whole way.
+    expect(simulation.dashReach(north, south, toTop, 0.5)).toBe(toTop);
+    // A dash from 1 m west of a standing ruin to its middle: the ruin still cuts it short.
+    const left = middle(`${id}-fort-wall-left`);
+    const west = { x: boxOf(`${id}-fort-wall-left`).x - 1, y: left.y };
+    const toLeft = left.x - west.x;
+    expect(simulation.dashReach(west, { x: 1, y: 0 }, toLeft, 0.5)).toBeLessThan(toLeft);
     // Every other wall stands, blocks the grid and collision, and has half a wall's health.
     for (const wall of standing) {
       const at = middle(wall);
       expect(objects.get(wall)).toMatchObject({
-        isDestroyed: false,
+        condition: 'ruin',
         health: { current: 1000, max: 1000 },
       });
       expect(grid?.isWalkableAt(at.x, at.y)).toBe(false);

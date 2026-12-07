@@ -7,6 +7,7 @@ import type { EntityDrawState } from './EntityView.types';
 import { HealthBarView } from './HealthBarView';
 import { lerpPoint } from './lerpPoint';
 import type { WorldLayer } from './SceneView.types';
+import type { StatusCueRegistry } from './StatusCueRegistry';
 import type { ViewRegistry } from './ViewRegistry';
 
 /**
@@ -24,12 +25,14 @@ export class EntityLayer implements WorldLayer {
   private readonly healthBars = new HealthBarView();
 
   /**
-   * Creates the layer over a view registry. `isDead` is the one dead rule (DEC-151 (2)), injected
-   * by `Match`, because views import nothing from `bridge/`. `healthBarOf` is the world health
-   * bar rule (`HealthBarVisibility`, DEC-195), injected because it reads the simulation's events.
+   * Creates the layer over a view registry and a status cue registry. `isDead` is the one dead rule
+   * (DEC-151 (2)), injected by `Match`, because views import nothing from `bridge/`. `healthBarOf`
+   * is the world health bar rule (`HealthBarVisibility`, DEC-195), injected because it reads the
+   * simulation's events.
    */
   public constructor(
     private readonly views: ViewRegistry,
+    private readonly cues: StatusCueRegistry,
     private readonly isDead: (health: EntitySnapshot['health']) => boolean,
     private readonly healthBarOf: HealthBarRule,
   ) {}
@@ -65,16 +68,34 @@ export class EntityLayer implements WorldLayer {
         alpha,
       );
       return [
-        { entity, position, facing, height, isFocused: entity.id === focusId, frameTick, time },
+        {
+          entity,
+          position,
+          facing,
+          tick: current.tick,
+          height,
+          isFocused: entity.id === focusId,
+          frameTick,
+          time,
+        },
       ];
     });
   }
 
   /**
+   * Where `id` is drawn in the main view since the last `show` (its interpolated position), so
+   * what is drawn around a unit sits on it; `null` when the layer does not draw it.
+   */
+  public drawnAt(id: string | null): WorldPoint | null {
+    return this.states.find(({ entity }) => entity.id === id)?.position ?? null;
+  }
+
+  /**
    * Draws every entity, back to front by `y`, so lower entities overlap higher ones. What lies on
    * the ground (`EntityView.drawGround`, an aura field) comes before every entity, so no unit is
-   * tinted by it. The health bars (`HealthBarView`) come after every entity of this layer, so no
-   * entity hides a bar.
+   * tinted by it. The status cues (each status's view in the `StatusCueRegistry`, such as the
+   * wind-up rings of DEC-283) and then the health bars (`HealthBarView`) come after every entity of
+   * this layer, so no entity hides them.
    */
   public draw(renderer: Renderer): void {
     const ordered = [...this.states].sort((a, b) => a.position.y - b.position.y);
@@ -83,6 +104,14 @@ export class EntityLayer implements WorldLayer {
     }
     for (const state of ordered) {
       this.views.viewFor(state.entity).draw(state, renderer);
+    }
+    for (const state of ordered) {
+      const { statuses } = state.entity;
+      if (statuses !== null) {
+        for (const status of statuses) {
+          this.cues.viewFor(status.id)?.draw(state, status, renderer);
+        }
+      }
     }
     for (const state of ordered) {
       const side = this.healthBarOf(state.entity);

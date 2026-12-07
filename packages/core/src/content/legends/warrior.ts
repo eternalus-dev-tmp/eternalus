@@ -18,11 +18,18 @@ export const WARRIOR = {
   alternateLayoutDescription: null,
   detailNames: { signature: null, proficiency: null, specialty: null },
   baseHealth: 600, // TUNE:
+  meleeReach: 2, // TUNE: DEC-305
   baseAether: 100, // TUNE: balancing.md (level 1)
   weaponBias: 'light',
   damageFocus: 'mixed',
   pickUp: 'pick-up',
+  abilityPool: ['blade-runner', 'veil', 'hamstring', 'fury'], // DEC-198: every ability and ultimate of the class
+  defaultKit: {
+    abilities: ['blade-runner', 'veil', 'hamstring'], // DEC-209 (2): keys 1-3, similar effects share a key
+    ultimate: 'fury', // DEC-209 (2): key 4
+  },
   passiveOptions: [],
+  defaultPassiveId: null, // the Vanguard has no passive (DISC-38)
   defaultAction: null,
   referenceHeight: 2.1, // TUNE: ~7 ft (Master Chief)
   spriteWidth: 5.2, // TUNE: tuneable after game testing (DEC-424: the body ratio of DEC-06; DEC-238's size)
@@ -33,7 +40,10 @@ export const WARRIOR = {
     acceleration: 45, // TUNE: m/s², top speed after about 0.13 s (4 ticks)
     mass: 1, // TUNE:
   },
-  defaultLoadout: { primaryWeaponId: 'raptor-talons' }, // TUNE: default weapon (05 §10 table) until the owner picks one (INBOX)
+  // The class's weapon, used only when no spec is named (dev spawn, core tests, golden replays):
+  // each Warrior spec names its own start weapon (DEC-387 (11)). A provisional 2026-10-25 pick:
+  // INBOX "Weapons — numbers and default weapons" asks the owner about the class defaults.
+  defaultLoadout: { primaryWeaponId: 'raptor-talons' }, // TUNE: DEC-387 (11)
   levelCurveId: 'legend',
   levelScaling: {
     healthPerLevel: 0.08, // TUNE: balancing.md

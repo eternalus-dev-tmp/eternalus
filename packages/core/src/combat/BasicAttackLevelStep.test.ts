@@ -11,6 +11,7 @@ import {
 } from '../content/maps/mapObjectDefinitions';
 import type { MapObject } from '../content/maps/mapObjects.types';
 import { LEGEND_LEVEL_CURVE } from '../content/progression/levelCurves';
+import { loadTurrets } from '../content/structures/loadTurrets';
 import { STRUCTURE_DEFINITIONS } from '../content/structures/structureCatalogue';
 import { loadWeapons } from '../content/weapons/loadWeapons';
 import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
@@ -46,6 +47,9 @@ const setUp = () => {
     createDefaultEntityRegistry(),
     STRUCTURE_DEFINITIONS,
     new IdGenerator(1000),
+    null,
+    null,
+    loadTurrets(CONFIG.tickRate).ammo,
   ).create('spawner-tower', 'spawner-tower', { position: { x: 0, y: 0 }, team: 'dark' });
   state.entities.add(tower);
   // Walls, turrets and gates are map objects, not structure entities (07 §13), spawned as a

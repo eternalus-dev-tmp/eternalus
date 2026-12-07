@@ -1,7 +1,9 @@
 import {
+  type AbilitySlot,
   CORNER_CAMP_RING,
   createDefaultGameConfig,
   type InputIntent,
+  loadDisplayContent,
   MapPresentationBuilder,
   MemoryLogger,
   NullLogger,
@@ -29,9 +31,13 @@ import { FOLLOW_VIEW_HEIGHT, FOLLOW_VIEW_WIDTH } from './Match.constants';
 import type { IntentSource } from './Match.types';
 import { HUD_PUBLISH_EVERY_TICKS } from './MatchBridge.constants';
 import { prepareMatchWorld } from './prepareMatchWorld';
+import { AIM_OVERLAY_FILL_COLOR } from './views/AimOverlayView.constants';
+import { WEATHER_MOTION } from './views/BiomeAtmosphereView.constants';
 import { FOCUS_RING_COLOR } from './views/entityViews.constants';
+import { WINDUP_RING_COLOR, WINDUP_RING_COUNT } from './views/WindupRingsView.constants';
 
 const SEED = 1;
+const ABILITIES = loadDisplayContent(createDefaultGameConfig().tickRate).abilities;
 const PLAYER: PlayerChoice = { legend: 'warrior', team: 'light' };
 /** The player as a Knight (a warrior sub-class), so its snapshot names the Knight's sheet. */
 const KNIGHT_PLAYER: PlayerChoice = { ...PLAYER, specId: 'knight' };
@@ -75,11 +81,18 @@ class ScriptedIntent implements IntentSource {
 
   public aim: Vec2 | null = null;
 
+  public triggered: readonly AbilitySlot[] = [];
+
   public projection: Projection | null = null;
 
   public read(projection: Projection): InputIntent {
     this.projection = projection;
-    return { move: this.move, isAttacking: this.isAttacking, aim: this.aim, triggered: [] };
+    return {
+      move: this.move,
+      isAttacking: this.isAttacking,
+      aim: this.aim,
+      triggered: this.triggered,
+    };
   }
 }
 
@@ -145,12 +158,12 @@ const setUp = (
       : { config, content }),
     ...(withMapObjects ? { mapObjects: world.mapObjects } : {}),
   });
+  const bus = new TypedEventBus<BridgeEventMap>();
   const scheduler = new FakeFrameScheduler();
   const renderer = new RecordingRenderer(atlases);
   const camera = new Camera({ x: 0, y: 0 }, FOLLOW_VIEW_WIDTH, FOLLOW_VIEW_HEIGHT);
   const input = new ScriptedIntent();
   const logger = new MemoryLogger();
-  const bus = new TypedEventBus<BridgeEventMap>();
   const match = new Match({
     legendSheets,
     legendSpriteWidths: SHIPPED_SPRITE_WIDTHS,
@@ -162,9 +175,13 @@ const setUp = (
     camera,
     input,
     logger,
+    abilities: ABILITIES,
+    // The port as `createBrowserMatch` binds it.
+    dashReach: (origin, direction, distance, radius) =>
+      simulation.dashReach(origin, direction, distance, radius),
     observer: { crashed: () => undefined, ended: () => undefined },
     isDeveloperMenuEnabled,
-    // A bus nobody listens to, at the shipped cadence.
+    // A bus only the tests listen to, at the shipped cadence.
     bridge: {
       bus,
       publishEveryTicks: HUD_PUBLISH_EVERY_TICKS,
@@ -210,6 +227,226 @@ const lastMinimap = (renderer: RecordingRenderer) => {
     worldPerPixel: view.width / area.width,
   };
 };
+
+describe('Match ability casts', () => {
+  it('queues a cast-ability for a pressed slot in quick cast, at the pointer', () => {
+    const { match, simulation, input } = setUp();
+    match.tick();
+    const enqueue = vi.spyOn(simulation, 'enqueueCommand');
+    input.aim = { x: 40, y: 50 };
+    input.triggered = ['ability-1'];
+
+    match.tick();
+
+    expect(enqueue.mock.calls.map(([command]) => command)).toContainEqual({
+      type: 'cast-ability',
+      actorId: match.playerEntityId,
+      slot: 'ability-1',
+      aim: { point: { x: 40, y: 50 }, targetId: null },
+    });
+    match.destroy();
+  });
+
+  describe('with Fury granted the dash (DEC-283)', () => {
+    /** A match whose snapshots hold `fury-dash` in the player's `granted` slot. */
+    const withGrantedDash = () => {
+      const made = setUp();
+      const real = made.simulation.snapshot.bind(made.simulation);
+      vi.spyOn(made.simulation, 'snapshot').mockImplementation(() => {
+        const snapshot = real();
+        const { player } = snapshot;
+        return {
+          ...snapshot,
+          player:
+            player === null
+              ? null
+              : {
+                  ...player,
+                  slots: player.slots.map((entry) =>
+                    entry.slot === 'granted' ? { ...entry, abilityId: 'fury-dash' } : entry,
+                  ),
+                },
+        };
+      });
+      made.match.tick();
+      return made;
+    };
+
+    it('casts at once with the pointer off the canvas, aimed at the Legend as a plain point', () => {
+      const { match, simulation, input } = withGrantedDash();
+      const enqueue = vi.spyOn(simulation, 'enqueueCommand');
+      const here = { x: playerX(match), y: playerY(match) };
+      input.aim = null;
+      input.triggered = ['granted'];
+      match.tick();
+
+      const casts = enqueue.mock.calls
+        .map(([command]) => command)
+        .filter((command) => command.type === 'cast-ability');
+      // A plain point: `toEqual` fails on a radius or facing, which the commandLog must not carry.
+      expect(casts).toEqual([
+        {
+          type: 'cast-ability',
+          actorId: match.playerEntityId,
+          slot: 'granted',
+          aim: { point: here, targetId: null },
+        },
+      ]);
+      match.destroy();
+    });
+
+    it('casts at once in aim-then-click too, without selecting the slot', () => {
+      const { match, bus, simulation, input } = withGrantedDash();
+      const enqueue = vi.spyOn(simulation, 'enqueueCommand');
+      const slots: (string | null)[] = [];
+      bus.on('aiming-slot', ({ slot }) => slots.push(slot));
+      match.setCastMode('aim-then-click');
+      input.aim = null;
+      input.triggered = ['granted'];
+
+      match.tick();
+
+      const casts = enqueue.mock.calls.filter(([command]) => command.type === 'cast-ability');
+      expect(casts).toHaveLength(1);
+      expect(slots).toEqual([]);
+      match.destroy();
+    });
+  });
+
+  it('publishes aiming-slot at once as a slot is selected, cancelled, and when paused', () => {
+    const { match, bus, input } = setUp();
+    const slots: (string | null)[] = [];
+    bus.on('aiming-slot', ({ slot }) => slots.push(slot));
+    match.setCastMode('aim-then-click');
+    input.aim = { x: 40, y: 50 };
+
+    input.triggered = ['ability-2'];
+    match.tick();
+    input.triggered = [];
+    match.cancelAim();
+    input.triggered = ['ability-3'];
+    match.tick();
+    input.triggered = [];
+    match.setPaused(true);
+
+    expect(slots).toEqual(['ability-2', null, 'ability-3', null]);
+    match.destroy();
+  });
+});
+
+describe('Match range overlay', () => {
+  /** The overlay's filled areas in the last frame. */
+  const overlayFills = (renderer: RecordingRenderer): number =>
+    renderer.calls.filter(
+      (call) => call.op === 'fillPolygon' && call.args[1] === AIM_OVERLAY_FILL_COLOR,
+    ).length;
+
+  it('draws the selected ability’s area in aim-then-click, and stops when the aim is cancelled', () => {
+    const { match, input, renderer } = setUp();
+    match.setCastMode('aim-then-click');
+    input.aim = { x: 40, y: 50 };
+    input.triggered = ['ability-1'];
+    match.tick();
+    input.triggered = [];
+
+    match.render(0);
+    // Blade Runner (the warrior's ability 1): the dash path and its end circle.
+    expect(overlayFills(renderer)).toBe(2);
+
+    match.cancelAim();
+    renderer.calls.length = 0;
+    match.render(0);
+    expect(overlayFills(renderer)).toBe(0);
+    match.destroy();
+  });
+
+  it('aims from where the Legend is drawn between two ticks, not from its snapshot position', () => {
+    const { match, input, simulation } = setUp();
+    const reach = vi.spyOn(simulation, 'dashReach');
+    const playerAt = () => {
+      const transform = match.snapshot.entities.find(
+        ({ id }) => id === match.playerEntityId,
+      )?.transform;
+      return { x: transform?.x ?? Number.NaN, y: transform?.y ?? Number.NaN };
+    };
+    match.setCastMode('aim-then-click');
+    input.move = { x: 1, y: 0 };
+    for (let tick = 0; tick < 5; tick += 1) match.tick();
+    input.aim = { x: 40, y: 50 };
+    input.triggered = ['ability-1'];
+    const before = playerAt();
+    match.tick();
+    input.triggered = [];
+    const after = playerAt();
+
+    match.render(0.5);
+
+    expect(after.x).not.toBeCloseTo(before.x, 3);
+    const [origin] = reach.mock.lastCall ?? [];
+    expect(origin?.x).toBeCloseTo((before.x + after.x) / 2, 9);
+    expect(origin?.y).toBeCloseTo((before.y + after.y) / 2, 9);
+    match.destroy();
+  });
+
+  it('asks the simulation how far the dash goes, so a wall shortens the drawn path', () => {
+    const { match, input, renderer, simulation } = setUp();
+    const reach = vi.spyOn(simulation, 'dashReach').mockReturnValue(3);
+    match.setCastMode('aim-then-click');
+    input.aim = { x: 40, y: 50 };
+    input.triggered = ['ability-1'];
+    match.tick();
+    input.triggered = [];
+
+    match.render(0);
+
+    expect(reach).toHaveBeenCalled();
+    const path = renderer.calls.find(
+      (call) => call.op === 'fillPolygon' && call.args[1] === AIM_OVERLAY_FILL_COLOR,
+    );
+    const corners = path?.op === 'fillPolygon' ? path.args[0] : [];
+    const [a, b] = corners;
+    expect(Math.hypot((b?.x ?? 0) - (a?.x ?? 0), (b?.y ?? 0) - (a?.y ?? 0))).toBeCloseTo(3);
+    match.destroy();
+  });
+
+  it('draws no overlay in quick cast, even with a slot pressed', () => {
+    const { match, input, renderer } = setUp();
+    input.aim = { x: 40, y: 50 };
+    input.triggered = ['ability-1'];
+    match.tick();
+
+    match.render(0);
+
+    expect(overlayFills(renderer)).toBe(0);
+    match.destroy();
+  });
+
+  it('draws the range overlay over the biome atmosphere, so the weather never hides it', () => {
+    // The phase/3 merge puts both layers last in one scene: the atmosphere, then the overlay.
+    const { match, input, renderer } = setUp();
+    match.setCastMode('aim-then-click');
+    input.aim = { x: 40, y: 50 };
+    input.triggered = ['ability-1'];
+    match.tick();
+    input.triggered = [];
+    // The overview shows the whole map, so the lava flows' shimmer is in view.
+    match.controls.overview();
+    renderer.calls.length = 0;
+
+    match.render(0);
+
+    const fillsOf = (isColor: (color: unknown) => boolean): number[] =>
+      renderer.calls.flatMap((call, index) =>
+        call.op === 'fillPolygon' && isColor(call.args[1]) ? [index] : [],
+      );
+    const shimmer = fillsOf((color) => String(color).startsWith(`rgba(${WEATHER_MOTION.glowRgb},`));
+    const overlay = fillsOf((color) => color === AIM_OVERLAY_FILL_COLOR);
+    expect(shimmer.length).toBeGreaterThan(0);
+    expect(overlay).toHaveLength(2);
+    expect(Math.max(...shimmer)).toBeLessThan(Math.min(...overlay));
+    match.destroy();
+  });
+});
 
 describe('Match', () => {
   it('updates the main scene and minimap when a map object is destroyed', () => {
@@ -319,7 +556,7 @@ describe('Match', () => {
     match.tick();
     const enqueue = vi.spyOn(simulation, 'enqueueCommand');
     const attacks = () =>
-      enqueue.mock.calls.filter(([command]) => command.type === 'attack-target').length;
+      enqueue.mock.calls.filter(([command]) => command.type === 'attack-aim').length;
     input.isAttacking = true;
     input.aim = { x: (corner.x + opposite.x) / 2, y: (corner.y + opposite.y) / 2 };
 
@@ -480,6 +717,31 @@ describe('Match', () => {
     expect(
       camera.contains(lightStronghold?.position ?? { x: -1, y: -1 }, map.width, map.height),
     ).toBe(true);
+  });
+
+  it("draws a status's cue through the shipped status cues: the wind-up rings (DEC-283)", () => {
+    const { match, renderer, simulation } = setUp();
+    const real = simulation.snapshot.bind(simulation);
+    vi.spyOn(simulation, 'snapshot').mockImplementation(() => {
+      const snapshot = real();
+      return {
+        ...snapshot,
+        entities: snapshot.entities.map((entity) =>
+          entity.id === match.playerEntityId
+            ? { ...entity, statuses: [{ id: 'fury-windup', ticksActive: 2, ticksLeft: 7 }] }
+            : entity,
+        ),
+      };
+    });
+    match.tick();
+
+    match.render(0);
+
+    const rings = renderer.calls.filter(
+      (call) => call.op === 'drawWorldGlyph' && call.args[2] === WINDUP_RING_COLOR,
+    );
+    expect(rings).toHaveLength(WINDUP_RING_COUNT);
+    match.destroy();
   });
 
   it("draws every corner camp's ring at core's ring diameter (Match injects it into MapView)", () => {

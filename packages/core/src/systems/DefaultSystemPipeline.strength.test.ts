@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { LaneProgressOf } from '../combat/MinionStrengthStep.types';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from '../config/matchPhases';
+import { loadAbilities } from '../content/abilities/loadAbilities';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { RUINED_FORT_WALL_DEFINITION } from '../content/maps/mapObjectDefinitions';
 import { loadScoring } from '../content/match/loadScoring';
 import { loadLevelCurves } from '../content/progression/loadLevelCurves';
+import { ULTIMATE_CHARGE } from '../content/progression/ultimateCharge';
 import { XP_SOURCES } from '../content/progression/xpSources';
 import { TEST_DEBUG_CONFIG } from '../diagnostics/InvariantRunner.constants';
 import { DefaultInvariantRunner } from '../diagnostics/DefaultInvariantRunner';
@@ -56,20 +58,18 @@ describe('DefaultSystemPipeline.laneProgressOf, the minion strength wiring (05 Â
       invariants: new DefaultInvariantRunner({
         debug: TEST_DEBUG_CONFIG,
         logger: new MemoryLogger(),
+        abilities: loadAbilities(config.tickRate),
         curves,
         phaseOrder: MATCH_PHASES,
         terminalPhases: TERMINAL_MATCH_PHASES,
       }),
       state,
-      progression: { units, curves, xpSources: XP_SOURCES },
+      factory: new EntityFactory(createDefaultEntityRegistry(), units),
+      progression: { units, curves, xpSources: XP_SOURCES, ultimateCharge: ULTIMATE_CHARGE },
       // Strength wiring is the subject here, not the match: no director moves the phase.
       director: { update: () => undefined },
       ruinWall: RUINED_FORT_WALL_DEFINITION,
-      hordes: {
-        factory: new EntityFactory(createDefaultEntityRegistry(), units),
-        space: null,
-        decide: [],
-      },
+      hordes: { space: null, decide: [] },
       assistWindowTicks: loadScoring(config.tickRate).assistWindowTicks,
     });
 

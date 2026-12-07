@@ -1,7 +1,8 @@
-import type { EntitySnapshot, Snapshot } from '@eternalus/core';
+import type { EntitySnapshot, Snapshot, StatusSnapshot } from '@eternalus/core';
 import { describe, expect, it } from 'vitest';
 
 import { RecordingRenderer } from '../engine/render/RecordingRenderer';
+import { createDefaultStatusCueRegistry } from './defaultStatusCueRegistry';
 import { createDefaultViewRegistry } from './defaultViewRegistry';
 import { EntityLayer } from './EntityLayer';
 import type { HealthBarSide } from './HealthBarView.types';
@@ -16,9 +17,12 @@ import {
   HEALTH_BAR_TRACK_COLOR,
 } from './HealthBarView.constants';
 import type { WorldLayer } from './SceneView.types';
+import { StatusCueRegistry } from './StatusCueRegistry';
+import type { StatusCueView } from './StatusCueView.types';
 import type { EntityDrawState, EntityView } from './EntityView.types';
 import { LegendSpriteView } from './LegendSpriteView';
 import { ViewRegistry } from './ViewRegistry';
+import { WINDUP_RING_COLOR, WINDUP_RING_COUNT } from './WindupRingsView.constants';
 
 const EAST = { x: 1, y: 0 };
 
@@ -37,8 +41,11 @@ const unit = (id: string, x: number, y: number, facing = EAST): EntitySnapshot =
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 });
 
 const snapshot = (tick: number, entities: EntitySnapshot[]): Snapshot => ({
@@ -50,6 +57,7 @@ const snapshot = (tick: number, entities: EntitySnapshot[]): Snapshot => ({
     countdownEndTick: 0,
     humanLegendId: null,
   },
+  player: null,
   entities,
   hordes: [],
   teams: {
@@ -117,6 +125,7 @@ describe('EntityLayer', () => {
     const spy = new SpyView();
     const layer = new EntityLayer(
       new ViewRegistry(spy),
+      new StatusCueRegistry(),
       () => false,
       () => null,
     );
@@ -135,6 +144,7 @@ describe('EntityLayer', () => {
     const spy = new SpyView();
     const layer = new EntityLayer(
       new ViewRegistry(spy),
+      new StatusCueRegistry(),
       () => false,
       () => null,
     );
@@ -145,10 +155,33 @@ describe('EntityLayer', () => {
     expect(spy.drawn.map((state) => state.position)).toEqual([{ x: 2.5, y: 1 }]);
   });
 
+  it('tells where it draws an entity (the interpolated position), and null for one it does not', () => {
+    const layer = new EntityLayer(
+      new ViewRegistry(new SpyView()),
+      new StatusCueRegistry(),
+      () => false,
+      () => null,
+    );
+    const placeless = { ...unit('ghost', 0, 0), transform: null };
+
+    layer.show(
+      snapshot(1, [unit('a', 0, 0)]),
+      snapshot(2, [unit('a', 10, 4), placeless]),
+      0.25,
+      null,
+    );
+
+    expect(layer.drawnAt('a')).toEqual({ x: 2.5, y: 1 });
+    expect(layer.drawnAt('ghost')).toBeNull();
+    expect(layer.drawnAt('missing')).toBeNull();
+    expect(layer.drawnAt(null)).toBeNull();
+  });
+
   it('gives every entity the moment the frame shows, in ticks: the previous tick plus alpha (DEC-323 (3))', () => {
     const spy = new SpyView();
     const layer = new EntityLayer(
       new ViewRegistry(spy),
+      new StatusCueRegistry(),
       () => false,
       () => null,
     );
@@ -175,6 +208,7 @@ describe('EntityLayer', () => {
     };
     const layer = new EntityLayer(
       new ViewRegistry(grounded),
+      new StatusCueRegistry(),
       () => false,
       () => null,
     );
@@ -189,6 +223,7 @@ describe('EntityLayer', () => {
     const spy = new SpyView();
     const layer = new EntityLayer(
       new ViewRegistry(spy),
+      new StatusCueRegistry(),
       () => false,
       () => null,
     );
@@ -216,6 +251,7 @@ describe('EntityLayer', () => {
     const spy = new SpyView();
     const layer = new EntityLayer(
       new ViewRegistry(spy),
+      new StatusCueRegistry(),
       () => false,
       () => null,
     );
@@ -231,6 +267,7 @@ describe('EntityLayer', () => {
     const spy = new SpyView();
     const layer = new EntityLayer(
       new ViewRegistry(spy),
+      new StatusCueRegistry(),
       () => false,
       () => null,
     );
@@ -251,6 +288,7 @@ describe('EntityLayer', () => {
     const spy = new SpyView();
     const layer = new EntityLayer(
       new ViewRegistry(spy),
+      new StatusCueRegistry(),
       () => false,
       () => null,
     );
@@ -265,6 +303,7 @@ describe('EntityLayer', () => {
     const spy = new SpyView();
     const layer = new EntityLayer(
       new ViewRegistry(spy),
+      new StatusCueRegistry(),
       () => false,
       () => null,
     );
@@ -279,10 +318,26 @@ describe('EntityLayer', () => {
     ]);
   });
 
+  it("hands the views the shown snapshot's tick", () => {
+    const spy = new SpyView();
+    const layer = new EntityLayer(
+      new ViewRegistry(spy),
+      new StatusCueRegistry(),
+      () => false,
+      () => null,
+    );
+
+    layer.show(snapshot(7, [unit('a', 0, 0)]), snapshot(8, [unit('a', 0, 0)]), 0.5, null);
+    layer.draw(new RecordingRenderer());
+
+    expect(spy.drawn.map((state) => state.tick)).toEqual([8]);
+  });
+
   it('marks Legends and mobs on the minimap at the snapshot position, Legends last', () => {
     // DEC-187 (C): "a dot sits at the snapshot position", not the interpolated one.
     const layer = new EntityLayer(
       createDefaultViewRegistry(),
+      new StatusCueRegistry(),
       () => false,
       () => null,
     );
@@ -308,6 +363,7 @@ describe('EntityLayer', () => {
     // The injected rule, not one of the layer's own: here 7 health counts as dead.
     const layer = new EntityLayer(
       createDefaultViewRegistry(),
+      new StatusCueRegistry(),
       (health) => health?.current === 7,
       () => null,
     );
@@ -332,6 +388,7 @@ describe('EntityLayer', () => {
     const sides: Readonly<Record<string, HealthBarSide>> = { foe: 'enemy', pal: 'ally' };
     const layer = new EntityLayer(
       createDefaultViewRegistry(),
+      new StatusCueRegistry(),
       () => false,
       (entity) => sides[entity.id] ?? null,
     );
@@ -365,9 +422,74 @@ describe('EntityLayer', () => {
     expect(calls.findIndex((call) => call.op === 'fillPolygon')).toBe(calls.length - 4);
   });
 
+  it('draws the wind-up rings of a winding-up unit after every unit and before the bars (DEC-283)', () => {
+    // 'vanguard' winds up (WindupRingsView.test checks the rings), 'foe' shows a bar.
+    const layer = new EntityLayer(
+      createDefaultViewRegistry(),
+      createDefaultStatusCueRegistry(),
+      () => false,
+      (entity) => (entity.id === 'foe' ? 'enemy' : null),
+    );
+    const vanguard = {
+      ...member('vanguard', 'mob', 10),
+      statuses: [{ id: 'fury-windup', ticksActive: 2, ticksLeft: 7 }],
+      projectile: null,
+      swing: null,
+    };
+    layer.show(null, snapshot(1, [vanguard, member('foe', 'mob', 30)]), 0, null);
+    const renderer = new RecordingRenderer();
+    layer.draw(renderer);
+    const { calls } = renderer;
+
+    const ringAt = calls.flatMap((call, index) =>
+      call.op === 'drawWorldGlyph' && call.args[2] === WINDUP_RING_COLOR ? [index] : [],
+    );
+    const lastUnitCall = calls.findLastIndex(
+      (call) => call.op === 'drawWorldGlyph' && call.args[2] !== WINDUP_RING_COLOR,
+    );
+    const firstBarCall = calls.findIndex((call) => call.op === 'fillPolygon');
+
+    expect(ringAt).toHaveLength(WINDUP_RING_COUNT);
+    expect(ringAt.every((index) => index > lastUnitCall && index < firstBarCall)).toBe(true);
+  });
+
+  it('draws each status cue the registry has, with its status, and nothing for a status without one', () => {
+    const cued: [string, StatusSnapshot][] = [];
+    const cue: StatusCueView = {
+      draw: (state, status) => {
+        cued.push([state.entity.id, status]);
+      },
+    };
+    const cues = new StatusCueRegistry();
+    cues.register('stun', cue);
+    const layer = new EntityLayer(
+      new ViewRegistry(new SpyView()),
+      cues,
+      () => false,
+      () => null,
+    );
+    const stun = { id: 'stun', ticksActive: 1, ticksLeft: 4 };
+    const slow = { id: 'slow', ticksActive: 2, ticksLeft: null };
+
+    layer.show(
+      null,
+      snapshot(1, [
+        { ...unit('a', 0, 0), statuses: [slow, stun] },
+        { ...unit('b', 0, 5), statuses: [slow] },
+        { ...unit('c', 0, 9), statuses: null },
+      ]),
+      0,
+      null,
+    );
+    layer.draw(new RecordingRenderer());
+
+    expect(cued).toEqual([['a', stun]]);
+  });
+
   it('lifts a bar above the radius its view reports, not the footprint (a drawn sprite)', () => {
     const layer = new EntityLayer(
       new ViewRegistry(new TallView(3)),
+      new StatusCueRegistry(),
       () => false,
       () => 'enemy',
     );
@@ -393,6 +515,7 @@ describe('EntityLayer', () => {
     };
     const layer = new EntityLayer(
       createDefaultViewRegistry(undefined, new LegendSpriteView(sprites)),
+      new StatusCueRegistry(),
       () => false,
       () => 'enemy',
     );
@@ -417,6 +540,7 @@ describe('EntityLayer', () => {
     };
     const layer = new EntityLayer(
       createDefaultViewRegistry(undefined, new LegendSpriteView(sprites)),
+      new StatusCueRegistry(),
       () => false,
       () => 'enemy',
     );
@@ -434,5 +558,51 @@ describe('EntityLayer', () => {
     );
 
     expect(track?.[2]?.y).toBeCloseTo(20 - LEGEND_VISUAL_DIAMETER * 0.9 - 1.5 - HEALTH_BAR_GAP);
+  });
+
+  it('draws the status cues after every unit and before the bars, each bar above its view top', () => {
+    // The phase/3 merge joins the status cues (DEC-283) and the bar heights in one draw; the
+    // train merge (DEC-390) moved the bar height from `draw`'s result to `visualTopOf`.
+    const visibleHeight = 3;
+    const spy = new (class extends SpyView {
+      public visualTopOf(): number {
+        return visibleHeight;
+      }
+    })();
+    const renderer = new RecordingRenderer();
+    const barCalls = (): number =>
+      renderer.calls.filter((call) => call.op === 'fillPolygon').length;
+    const seen: [number, number][] = [];
+    const cues = new StatusCueRegistry();
+    cues.register('stun', {
+      draw: () => {
+        seen.push([spy.drawn.length, barCalls()]);
+      },
+    });
+    const layer = new EntityLayer(
+      new ViewRegistry(spy),
+      cues,
+      () => false,
+      () => 'enemy',
+    );
+    const stun = { id: 'stun', ticksActive: 1, ticksLeft: 4 };
+    layer.show(
+      null,
+      snapshot(1, [{ ...member('foe', 'mob', 10), statuses: [stun] }, member('pal', 'mob', 30)]),
+      0,
+      null,
+    );
+
+    layer.draw(renderer);
+
+    // The cue saw both units drawn and no bar yet.
+    expect(seen).toEqual([[2, 0]]);
+    const tracks = renderer.calls.flatMap((call) =>
+      call.op === 'fillPolygon' && call.args[1] === HEALTH_BAR_TRACK_COLOR ? [call.args[0]] : [],
+    );
+    expect(tracks).toHaveLength(2);
+    for (const track of tracks) {
+      expect(track[2]?.y).toBeCloseTo(-visibleHeight - HEALTH_BAR_GAP);
+    }
   });
 });

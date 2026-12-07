@@ -4,10 +4,11 @@ import type { MutableVec2 } from '../utils/vec2.types';
 import { nearestPointOnPolygons } from '../utils/geometry';
 
 /**
- * The fort wall of a structure's `body` that a hit from `from` lands on, or `undefined` when a part
- * of the body that is no wall (the keep) is nearer. `DamageSource` carries no hit point, so the
- * wall is the one nearest `from` (attack reach is measured to that nearest point,
- * `EntityStore.aimPointOf`); the lower index wins a tie. `aim` is scratch space the call writes
+ * The piece of a structure's `body` that a hit from `from` lands on (a lane tower's fort wall; for
+ * the Stronghold an outer wall or the throne, DEC-408), or `undefined` when one of the structure's
+ * own objects (no `partOf`: a tower's keep) is nearer. `DamageSource` carries no hit point, so the
+ * piece is the one nearest `from` (attack reach is measured to that nearest point,
+ * `ReachQuery.aimPointOf`); the lower index wins a tie. `aim` is scratch space the call writes
  * into, so a caller can reuse one object.
  */
 export const wallHitFrom = (

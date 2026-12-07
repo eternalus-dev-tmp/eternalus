@@ -1,14 +1,16 @@
-import { Health } from '../components/Health';
 import type { DamagePipeline } from '../combat/DamagePipeline';
 import { StructureRuins } from '../state/StructureRuins';
 import type { System, SystemContext } from './System.types';
 import type { BuildingCollapse, MapDestructionOptions } from './MapDestructionSystem.types';
 
 /**
- * Owns what a destroyed map object does (07 §8): a destroyed building collapses its contents
- * through ordinary damage events before DeathSystem retires them; a retired object reopens its
- * grid cells and marks the lane flow fields over them dirty; a fallen lane tower's fort becomes
- * ruins (`StructureRuins`, DEC-217 (12)). Each effect is a listener on the typed events.
+ * Owns what a destroyed map object does (07 §8): a destroyed map object collapses what falls with it
+ * (a building's contents; the wall turret on a pylon, DEC-388) through ordinary damage events
+ * before DeathSystem retires them, each at once (`DamagePipeline.collapse`) with the object's
+ * killer as its killer; a retired object reopens its grid cells and marks the lane flow fields over
+ * them dirty; a fallen structure's body becomes ruins by the fort rule (`StructureRuins`, DEC-217
+ * (12); the Stronghold's outer walls and throne too, DEC-408). Each effect is a listener on the
+ * typed events.
  */
 export class MapDestructionSystem implements System {
   public readonly name = 'map-destruction';
@@ -42,10 +44,7 @@ export class MapDestructionSystem implements System {
   /** Destruction never changes Health directly or silently removes a child entity. */
   public update({ state }: SystemContext): void {
     for (const collapse of this.pending.splice(0))
-      for (const entityId of state.worldObjects?.contentsOf(collapse.buildingId) ?? []) {
-        const health = state.entities.get(entityId)?.findComponent(Health);
-        if (health !== undefined && !health.isDead)
-          this.damage.apply(state, entityId, health.total, collapse.source);
-      }
+      for (const entityId of state.worldObjects?.contentsOf(collapse.buildingId) ?? [])
+        this.damage.collapse(state, entityId, collapse.source);
   }
 }

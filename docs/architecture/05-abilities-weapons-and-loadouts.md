@@ -4,7 +4,7 @@ description: How abilities, ultimates, artifacts, weapons, status effects, loado
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-12-06
 tags: [architecture, abilities, weapons, artifacts, loadout, progression, status-effects, combat]
 paths:
   [
@@ -24,6 +24,7 @@ related:
     'docs/architecture/04-entity-architecture.md',
     'docs/architecture/13-game-interface.md',
     'docs/architecture/17-extension-recipes.md',
+    'docs/decisions/0026-ability-framework.md',
     'docs/reference/game-design/06-abilities-and-progression.md',
     'docs/reference/game-design/07-weapons-and-artifacts.md',
     'docs/reference/game-design/08-loadout.md',
@@ -40,8 +41,8 @@ the `Ability` contract, the `AbilityDefinition` content shape, the `AbilityEffec
 charge), the status-effect and damage pipelines in `combat/`, weapons and artifacts as
 definitions, the `Loadout` model with its validator, and `Progression`. The requirements doc's
 own acceptance test governs every choice: "adding abilities, changing abilities, adding
-restrictions to abilities should all be extremely simple". Everything below is a **sketch**; the
-repo has no ability code yet.
+restrictions to abilities should all be extremely simple". Everything below is a **sketch**; §18
+says what is built and where the code differs (ADR 0026).
 
 ## 1. Composition, not subclassing
 
@@ -60,7 +61,7 @@ effect class has one reason to change, a definition another).
 flowchart LR
   DEF[AbilityDefinition in content/abilities] --> REG[AbilityRegistry.resolve]
   REG --> AB[Ability: cast steps bound to AbilityEffect instances]
-  CMD[cast-ability command] --> APPLY[applyCommand: AbilityRuntime.canCast]
+  CMD[cast-ability command] --> APPLY[applyCommand: CastValidator]
   APPLY --> SYS[AbilitySystem: pay aether, start cooldown, run steps]
   AB --> SYS
   SYS --> EFF[AbilityEffect.apply]
@@ -118,9 +119,11 @@ Content files follow [02-code-structure.md §4](02-code-structure.md#4-naming):
 and converting seconds to ticks) and runs `ContentValidator` once with the rule classes listed in
 `content/defaultContentRules.ts` (04 §5, DEC-22). Each rule's `check(definition, content)` sees the
 whole catalogue, so the rules cover: every `effects[].kind` and `restrictions[].kind` is registered, every
-`statusId`, `definitionId` and `projectileId` resolves, every variety patch path exists, each
-`LegendDefinition.abilityIds` entry has `slot: 'ability'`, its `ultimateId` has `slot: 'ultimate'`
-and its `allowedArtifactIds` have `slot: 'gadget'`. A typo fails at boot, never mid-match.
+`statusId`, `definitionId` and `projectileId` resolves, every variety patch path exists, every
+id in a class's `abilityPool` is an ability of that class, each kit (the class's `defaultKit`
+and a Legend spec's own `kit`) takes its ids from that pool with its first three of
+`slot: 'ability'` and its last of `slot: 'ultimate'` (DEC-198; ADR 0026 decision 1), and each
+class's `allowedArtifactIds` have `slot: 'gadget'`. A typo fails at boot, never mid-match.
 
 ## 3. `AbilityEffect` strategies
 
@@ -150,8 +153,8 @@ export type CastContext = {
 ```
 
 Effects are stateless Flyweights (one instance per kind, like controllers). They call component
-methods (`Health.applyDamage`, `Movement.applyImpulse`), the `StatusEffectApplier` and the
-`DamagePipeline`, never each other and never a system (rule 12). The catalogue, aligned with
+methods (`Health.applyDamage`, `Movement.push`; ADR 0026 decision 4), the `StatusEffectApplier`
+and the `DamagePipeline`, never each other and never a system (rule 12). The catalogue, aligned with
 [more-abilities.md §1](../reference/suggestions/more-abilities.md#1-the-abilityeffect-catalogue-these-proposals-compose):
 
 | `kind`       | Class (`abilities/effects/`) | Does                                                                                                    | Key spec fields                                                     | Status                                       |
@@ -161,9 +164,9 @@ methods (`Health.applyDamage`, `Movement.applyImpulse`), the `StatusEffectApplie
 | `buff`       | `BuffEffect`                 | Applies a positive `StatusEffectDefinition` to self or allies                                           | `statusId`, `durationSeconds?`, `stacks?`, `shape`                  | MVP (Veil, Imbue, Berserk, passives)         |
 | `debuff`     | `DebuffEffect`               | Applies a negative status to enemies                                                                    | `statusId`, `durationSeconds?`, `stacks?`, `shape`, `filter?`       | MVP (Shockwave, Rip & Tear)                  |
 | `dash`       | `DashEffect`                 | Moves the caster along `aim` with swept collision; collects units on the path                           | `distance`, `durationTicks`, `teleport?`, `onPath`, `onEnd`         | MVP (Blade Runner, Fury dash, Meteor Fall)   |
-| `knockback`  | `KnockbackEffect`            | Impulse away from `origin` via `Movement.applyImpulse`, scaled by mass; `knockup` adds `airborne`       | `impulse`, `knockup?`, `shape`                                      | MVP (Slam, Shockwave, Nova)                  |
+| `knockback`  | `KnockbackEffect`            | `Movement.push` from the centre, less for heavier targets, summed per tick; `knockup` adds `knockup`    | `distance`, `knockup?`, `shape` (DEC-208; ADR 0026 decision 4)      | MVP (Slam, Shockwave, Nova)                  |
 | `zone`       | `ZoneEffect`                 | Spawns an `EffectZone` (`Zone` family, kind `effect-zone`) with a lifetime; children `onEnter`/`onTick` | `shape`, `lifetimeSeconds`, `everyTicks`, `follow?`, `grow?`        | MVP (Death Ray, Nova, flame trail)           |
-| `projectile` | `ProjectileEffect`           | Spawns a pooled `Projectile`; children `onHit`; `pierce` or burst                                       | `speed`, `radius`, `range`, `pierce?`, `onHit`                      | MVP (weapons; Hamstring proposed)            |
+| `projectile` | `ProjectileEffect`           | Spawns a `Projectile` (not pooled, DEC-309); children `onHit`; `pierce` or burst                        | `speed`, `radius`, `range`, `pierce?`, `onHit`                      | MVP (weapons; Hamstring proposed)            |
 | `summon`     | `SummonEffect`               | Spawns entities from a definition, owned by the caster, with an expiry (`RemovalCause` `'despawned'`)   | `definitionId`, `count`, `lifetimeSeconds`, `controllerId?`         | MVP-if-time (Soul Orb; Shield Wall proposed) |
 | `reveal`     | `RevealEffect`               | Grants allied `Vision` over an area or marks targets                                                    | `shape`, `durationSeconds`, `markStatusId?`                         | post-MVP (Eagle Eye; `Vision` beyond MVP)    |
 | `revive`     | `ReviveEffect`               | Returns an intact allied corpse to play at a health fraction                                            | `healthFraction`, `corpseMaxAgeSeconds`, `reviveLockoutSeconds`     | MVP (Magus default action)                   |
@@ -176,7 +179,8 @@ browsers. Every spec may carry `delaySeconds` (converted to `delayTicks`), which
 list of effects into a timeline. `EffectZone` is a new concrete `Zone` kind (depth 2) carrying an
 `AreaEffect` component (`casterId`, `abilityId`, `varietyId`, step path, `expiresTick`,
 `nextTick`; `Recommendation:`) so its state is ids only; a `Projectile` likewise carries a
-`payload` naming the weapon attack or the ability step whose `onHit` list runs on impact.
+`payload` naming the weapon attack or the ability step whose `onHit` list runs on impact (an
+impact kind with its data, landed by the `ProjectileImpact` of that kind, §10).
 
 ## 4. Composing an ability: two worked examples
 
@@ -351,7 +355,8 @@ the Stronghold" (the upgrade and loadout-change rule, reference 08) is
 `{ kind: 'near-structure', kinds: ['buff-tower', 'stronghold'], radius: 8, team: 'allied' }`. A
 new **rule** is a class plus a registry line; a new **use** of a rule is a line in a content file.
 Class ownership is deliberately not a runtime restriction: `classId` on the definition is checked
-once by `LoadoutValidator` (§12), so `AbilityRuntime.canCast` never asks "which class am I?".
+once by `LoadoutValidator` (§12), so `CastValidator` never asks "which class am I?" (ADR 0026
+decision 2).
 
 ## 6. `Abilities`, `AbilityRuntime`, aether and the ultimate meter
 
@@ -375,7 +380,8 @@ export type AbilityRejectReason =
   | 'casting'
   | 'cannot-cast'
   | 'no-target'
-  | 'restricted';
+  | 'restricted'
+  | 'unavailable'; // the ability has no effects yet (ADR 0026 decision 3)
 
 export class AbilityRuntime {
   public readonly slot: AbilitySlot;
@@ -384,11 +390,7 @@ export class AbilityRuntime {
   public cooldownUntilTick: number; // stamped at cast, never decremented per tick
   public charge: number; // 0..1, ULTIMATE_SLOT only; written by ProgressionSystem only
   public pendingCast: Aim | null; // set by applyCommand, consumed by AbilitySystem the same tick
-  public canCast(
-    ability: Ability,
-    caster: Entity,
-    state: GameState,
-  ): { ok: true } | { ok: false; reason: AbilityRejectReason };
+  // No cast rule here: abilities/CastValidator decides (§7; ADR 0026 decision 2).
   public reset(tick: number, ability: Ability): void; // loadout change: full cooldown, charge = 0 (game doc)
 }
 
@@ -405,30 +407,37 @@ export class Abilities {
 ```
 
 Aether is the game doc's mana: a cast needs the cooldown elapsed **and** `aether >= aetherCost`;
-`AbilitySystem` adds `aetherRegenPerTick` each tick (`Recommendation:`
-[balancing.md](../reference/suggestions/balancing.md#aether-costs-and-cooldowns-for-the-3--1-abilities--mvp):
-2/s, +50% inside an allied BuffTower or Stronghold aura). The ultimate uses `charge` instead: it
-fills from kills, assists and objective damage, never passively, and loses a small `N%` on death
-(`TUNE`, game doc). The rules are data in `content/progression/ultimateCharge.ts`, evaluated by
-`ProgressionSystem`, the only writer of `charge`:
+`AetherRegenSystem` refills it every tick (DEC-201; ADR 0026 decisions 5 and 6). The rate is set
+for the class's base capacity and grows in the same ratio as the maximum aether, so a full refill
+takes the same time at every level. An allied BuffTower or Stronghold aura raises it; the
+Stronghold's bonus shrinks with the share of its team's BuffTowers that have fallen. The rate,
+the bonus and the aura radius live in `content/abilities/aetherRegen.ts`. The ultimate uses
+`charge` instead: it fills from kills, assists and objective damage, never passively, and loses
+a small `N%` on death
+(`TUNE`, game doc). A match mode can also give each Legend a start share of the meter as it spawns
+(a Duel's half meter, DEC-380 (1); FR-059's list of sources is under revision for it). The numbers are one typed record in `content/progression/ultimateCharge.ts`
+(its type in `content/progression/progression.types.ts`), priced by the `UltimateCharge` helper
+that `ProgressionSystem` owns, the only writer of `charge` (DEC-283 (3), HC-B7):
 
 ```ts
-export type UltimateChargeRule =
-  | {
-      readonly on: 'legend-kill' | 'assist' | 'minion-kill' | 'checkpoint-cleared';
-      readonly gain: number;
-    }
-  | {
-      readonly on: 'structure-damage' | 'boss-damage';
-      readonly gainPerPercentOfTargetHealth: number;
-    }
-  | { readonly on: 'death'; readonly loss: number } // TUNE: "a small N%" (game doc); Recommendation 15
-  | { readonly on: 'class-switch'; readonly cooldownFraction: readonly [number, number] }; // post-MVP: TUNE 50–100%, never reduces
+// Sketch: packages/core/src/content/progression/progression.types.ts
+export type UltimateChargeDefinition = {
+  readonly fullMeter: number;
+  readonly legendKill: number;
+  readonly assist: number; // paid on `assist-earned`, scoring's own window (DEC-79)
+  readonly mobKill: Readonly<Record<MobKind, number>>; // by weight class
+  readonly structureDamagePerPercent: number;
+  readonly bossDamagePerPercent: Readonly<Record<string, number>>; // by mob definition id
+  readonly bossKill: Readonly<Record<string, number>>; // by mob definition id, in place of mobKill
+  readonly checkpointReached: number; // each Legend present
+  readonly deathLoss: number; // TUNE: "a small N%" (game doc)
+};
 ```
 
-`class-switch` exists so the rule object is ready when mid-match class switching arrives
-(**post-MVP**, "needs work" in the game doc); the MVP class is fixed for the match, so nothing
-evaluates it yet. Ultimate Plus (**MVP-if-time**) is a variety with `unlockLevel`, not a second
+A new source of charge is one field here and one listener in `UltimateCharge`. Mid-match class
+switching (**post-MVP**; its ultimate setback on a switch is in
+[06-abilities-and-progression.md](../reference/game-design/06-abilities-and-progression.md)
+"Ultimates", marked "needs work") adds its own field when it arrives; the MVP class is fixed for the match. Ultimate Plus (**MVP-if-time**) is a variety with `unlockLevel`, not a second
 ability.
 
 ## 7. Cast lifecycle: `applyCommand` and `AbilitySystem`
@@ -436,22 +445,50 @@ ability.
 1. `InputMapper` (human) or a controller (bot) enqueues `cast-ability { actorId, slot, aim }`
    ([03 §3](03-game-model.md#3-commands)); gadgets are the same command with `slot: 'gadget-1' |
 'gadget-2'`, so artifacts need no second path.
-2. `CommandApplySystem` → `applyCommand`: the actor is alive and owns the slot;
-   `runtime.canCast()` checks cooldown, aether or charge, `casting`, the `cannot-cast` flag on
-   `StatusEffects`, targeting range and every restriction in order. Failure emits
-   `command-rejected { command, reason }` (the HUD greys the slot with the reason); success sets
-   `pendingCast`.
+2. `CommandApplySystem` → `applyCommand`: the actor is alive and owns the slot; the
+   `CastValidator` that `Simulation` injects into the handler (ADR 0026 decision 2) checks that the
+   ability is built, then `casting`, the `cannot-cast` flag on `StatusEffects`, the countdown hold
+   (DEC-88) and the caster not in the air (DEC-420 (4); a basic attack does not pass here), then
+   cooldown, charge (an ultimate) and aether, targeting range and every restriction in order. Two
+   kinds of ability may cast in the air: a gadget (DEC-474) and an ability with a step of its own
+   that moves its caster, a dash or its teleport variant (DEC-466). The effect strategy states that
+   it moves its caster (`AbilityEffect.isCasterMotion`), so a new kind of motion joins the rule
+   without a change to `CastValidator`. Failure emits `command-rejected { command, reason }` (the
+   HUD greys the slot with the reason); success sets `pendingCast`.
 3. `AbilitySystem` (after `AiSystem`, before `MovementSystem`) walks Legends in id order: for each
-   `pendingCast` it spends aether or zeroes `charge`, stamps `cooldownUntilTick = tick +
+   `pendingCast` it checks the cast again with the same `CastValidator` (a cast that now fails
+   emits `command-rejected` and spends nothing; ADR 0026 decision 2), spends aether or zeroes
+   `charge`, stamps `cooldownUntilTick = tick +
 cooldownTicks` (cooldowns start at cast), builds the `CastInstance` and emits `ability-cast {
 casterId, abilityId, slot }`; then it advances every live `CastInstance` (wind-up, due steps,
    channel interruption when an `interruptedBy` status is present) and ticks every `EffectZone`
-   (its `onTick` children) through the same effects.
+   (its `onTick` children) through the same effects. `AetherRegenSystem` runs right after it, so
+   a cast pays before the tick's refill (ADR 0026 decision 6). While a cast is in progress (steps
+   still wait, DEC-465) or a push still moves the caster (a dash or a knock-back, DEC-481), the
+   caster does not take off: `JumpSystem`, after `AbilitySystem`, reads both, so a held jump key
+   jumps on the first tick free of both. An ability whose result lasts (a placed wall) ends its
+   cast when it places the object.
 4. Effects mutate components and the pipeline; deaths resolve in `DeathSystem`; nothing here calls
    another system.
 
-Passives (`slot: 'passive'`: Wrecking Run, Studious (name pending), Necromancy) are applied once
-by `Legend.onSpawn` as permanent `buff` effects, so they are ordinary statuses with modifiers.
+Each targeting strategy in `abilities/targeting/` states `usesAim`: whether the cast reads the
+aim the player gives it (false for a cast that aims itself, such as Fury's dash). The registry
+binds it to each ability and `loadDisplayContent` publishes it as `AbilityDisplay.usesAim`
+(§15), so the client decides "cast at once, no pointer needed" from the ability in the slot,
+never from the slot or the targeting kind (DEC-283 (8), `INBOX.md` HC-Q62 (1)).
+
+Passives (`slot: 'passive'`: Wrecking Run, Erudition, Necromancy) are permanent `buff` effects,
+so they are ordinary statuses with modifiers. A Legend's passive is its spec's, else its class's
+default (`passiveOf`). `Abilities` holds it and marks it due at spawn. `AbilitySystem` puts on each
+due passive first in its pass, casters in id order, before the queued casts: no price, no cooldown
+and no `ability-cast`. `Legend.onSpawn` cannot do it, because an entity cannot reach the match's
+`StatusEffectApplier`. So a Legend that spawns later in a tick gets its passive on the next tick. A
+reset of the Legend (`LegendReset`: a respawn or a Duel round reset) removes every status and makes
+the passive due again, and it is back on the next tick, before combat. At boot, `checkStatusLinks`
+rejects a passive step that is not a `buff` of a status that lasts until removed (DEC-338, DEC-361).
+A passive can also be a block of movement numbers that the movement code reads every tick: Wrecking
+Run's build-up and slide are the Sentinel's `movementProfile.momentum` (10 §2; DEC-330, `INBOX.md`
+HC-B29 (2)).
 The Magus default action (Revive, **MVP**) sits in `default-action` with the `revive` effect and
 a `requires-target` restriction on intact corpses (`corpseMaxAgeSeconds`, `TUNE`).
 
@@ -530,8 +567,7 @@ MS-16, `balancing.md`), applied by `VeterancySystem`.
 strategies (`combat/defaultStatusTickEffects.ts`, `DamageStatusTick`) until the `AbilityRegistry`
 lands; their damage goes through the match's one `DamagePipeline` with `kind: 'status'`, crediting
 the applier. Readers: `MovementSystem` (`moveSpeed`, `cannot-move`), `CombatSystem`
-(`cannot-attack`; `attackSpeed`, fixed when a hit lands), `StatusModifierStep` (`damageDealt`, `damageTaken`); `cannot-cast` waits for
-`AbilitySystem`. Whether the applier's `remove` / `expire` (and so `status-expired`) are covered by
+(`cannot-attack`; `attackSpeed`, fixed when a hit lands), `StatusModifierStep` (`damageDealt`, `damageTaken`); `CastValidator` (`cannot-cast` and the `aetherCost` stat, §18). Whether the applier's `remove` / `expire` (and so `status-expired`) are covered by
 DEC-41 is still open. `blind` has no hard miss (DEC-42): its aim wobble and the client vignette are
 follow-ups. `StatusStacksWithinMaxInvariant` runs every tick. `polarity`, `controlClass` and
 `onExpire` (`apply-status` specs, run by the applier's `expire` on time-out only, credited to the
@@ -542,7 +578,7 @@ timer by owner ruling (DEC-99), so `control-immune` follows only when it runs ou
 that re-applies a stun before it ends can hold a target until it stops.
 Not built yet: `controlResistance` (bosses, Eternal), `appliesTo` (the component is the gate), the `duration`,
 `independent` and `permanent` modes, and a max-health stat (the FR-029 aura). `StatusEffectSystem`
-runs before movement.
+runs before movement. Fury adds two optional status fields, `onHit` and `grants` (§18, "Fury").
 
 ## 9. Combat pipeline (`combat/`)
 
@@ -584,10 +620,12 @@ That is why every ability, weapon, status tick and gate fire names a `DamageSour
 effective against Sentinels" and "reduces protections (stacks)" are modifiers, never branches in `CombatSystem`.
 
 **Implementation status (sprint 2.2, PR #34).** `DamagePipeline.apply(state, targetId, amount,
-source, path?)` is built and, with `kill(state, targetId, source)`, is the only caller of
-`Health.applyDamage`. `kill` deals the target's whole health, shields included, past every step,
-with the same events and kill credit as a lethal `apply`; the gem eruption's blast uses it, so no
-modifier lets a unit in the zone live (DEC-371 "BOSS guards" C). Each modifier above is a
+source, path?)` is built. `DamagePipeline` is the only caller of `Health.applyDamage`:
+through `apply`, through `kill(state, targetId, source)` and through `collapse`, a fall that no step
+changes (a building's contents, a wall turret on its fallen pylon, DEC-388). `kill` deals the target's
+whole health, shields included, past every step, with the same events and kill credit as a lethal
+`apply`; the gem eruption's blast uses it, so no modifier lets a unit in the zone live (DEC-371 "BOSS
+guards" C). Each modifier above is a
 `DamageStep` (`adjust(hit, state) → amount`, 0 blocks) and **the order is the list in
 `combat/defaultDamageSteps.ts`**; shields-then-base stays inside `Health`. The steps today are
 `BreakabilityStep` (first: an unbreakable wall or gate rejects the hit before any multiplier,
@@ -635,22 +673,23 @@ units with no attack (`cannot-attack`).
 
 ```ts
 // Sketch: packages/core/src/content/weapons/WeaponDefinition.types.ts
-export type WeaponClass = 'glove' | 'bow' | 'sword' | 'spear' | 'battle-axe' | 'staff';
-export type AttackStrategyId = 'melee' | 'ranged-projectile' | 'beam'; // 'beam' reserved (04 §4)
+export type WeaponClass = 'glove' | 'bow' | 'sword' | 'spear' | 'battle-axe' | 'staff' | 'shield';
+export type AttackStrategyId = 'melee' | 'melee-sweep' | 'ranged-projectile' | 'beam'; // 'beam' reserved (04 §4)
 export type WeaponAttack = {
   readonly strategy: AttackStrategyId;
-  readonly reach: number;
+  readonly reach: number; // metres from the body edge; a melee attack adds the class's part, LegendDefinition.meleeReach (DEC-305)
+  readonly arcDegrees?: number; // 'melee-sweep' only: above 0, at most 180 (DEC-304)
   readonly damage: number;
   readonly damageType: DamageType;
   readonly intervalTicks: number;
-  readonly projectile?: ProjectileSpec;
+  readonly projectile?: ProjectileLaunch; // ranged only: { projectileId, falloff }; the flight (speed, radius, range) is the ProjectileDefinition by id (DEC-314)
   readonly onHit: readonly AbilityEffectSpec[];
 };
 export type WeaponDefinition = {
   readonly id: WeaponId;
   readonly displayName: string;
   readonly weaponClass: WeaponClass;
-  readonly attacks: readonly WeaponAttack[]; // first attack whose reach covers the target wins: melee-with-ranged-flex is data
+  readonly attacks: readonly WeaponAttack[]; // attacks[0] is the basic attack; an attack mode picks another (melee: the first melee attack, DEC-308)
   readonly heavyAttack: (WeaponAttack & { readonly cooldownTicks: number }) | null; // Wuuthrad, Lightbringer
   readonly parry: {
     readonly windowTicks: number;
@@ -668,25 +707,88 @@ export type WeaponDefinition = {
 Until weapons land, a unit's basic attack is `UnitDefinition.attack` (same shape as `WeaponAttack`
 minus `onHit` and `projectile`; `interval` authored in seconds, converted to ticks at load like
 movement speeds). `Combat.weaponId` names the equipped weapon; `CombatSystem` calls the weapon's `AttackStrategy`
-(`attack(self, target, weapon, ctx)`,
+(`attack(self, aim, attack, ctx)`, with `AttackAim { targetId, direction, point }`,
 [04 §4](04-entity-architecture.md#4-strategies-behaviour-that-varies-by-kind)):
-`MeleeAttackStrategy` applies `damage` and `onHit` in the tick; `RangedProjectileAttackStrategy`
-spawns a pooled `Projectile` whose `payload` names the weapon attack, so `CombatSystem` runs
-`onHit` on `projectile-hit`. A heavy attack arrives as `attack-target` with `mode: 'heavy'`
+`MeleeAttackStrategy` applies `damage` and `onHit` to one target in the tick;
+`MeleeSweepAttackStrategy` does the same to every live enemy body in the wedge in front of the
+attacker (its radius is the body radius plus `reach`, its angle is `arcDegrees`); `RangedProjectileAttackStrategy`
+spawns a `Projectile` (not pooled, DEC-309) whose `payload` carries its impact as plain data by
+impact kind (a weapon's: the attack). `ProjectileSystem` flies every shot, straight or in an arc
+(below), and hands the hit to the `ProjectileImpact` of its kind (`WeaponImpact`: the damage with
+its fall-off, or a blast, then the on-hit steps); an ability's shot is one more kind and one more impact class, and no
+`projectile-hit` event is needed (DEC-314). `Combat` holds a unit's attacks by mode, resolved once
+at spawn by one selector per mode, so `'heavy'` is one more selector (DEC-314). A heavy attack arrives as `attack-target` with `mode: 'heavy'`
 (`Recommendation:` one optional field on the existing command; **MVP-if-time**) and uses its own
 cooldown on `Combat`; a parry is a `parrying` status with a window. Non-unique weapons are usable
 by any class (reference 07: the class table's bias is a bias); `uniqueTo` locks the class weapons.
 
-| Weapon (`id`)                               | Class      | Attacks (`TUNE`, reference 07)                                                          | Unique to | Status                  |
-| ------------------------------------------- | ---------- | --------------------------------------------------------------------------------------- | --------- | ----------------------- |
-| Raptor Talons (`raptor-talons`)             | glove      | melee physical; `onHit: bleed`                                                          | —         | MVP                     |
-| Obsidian bow (`obsidian-bow`, name pending) | bow        | ranged magical projectile; `onHit: sundered` (stacks)                                   | —         | MVP                     |
-| A Fine Line (`a-fine-line`)                 | staff      | melee physical + ranged magical, both `pierce`                                          | —         | MVP                     |
-| Staff (`magus-staff`)                       | staff      | melee physical, ranged magical; `grants: ['spell-potency']`                             | magus     | MVP                     |
-| Wuuthrad (`wuuthrad`)                       | battle-axe | melee physical, long reach; heavy: `concussion`; `damageMultipliers.sentinel`           | —         | MVP-if-time             |
-| Lightbringer (`lightbringer`)               | sword      | melee magical + physical; heavy (cooldown): stun, concussion, blind; parry: blind, stun | —         | MVP-if-time             |
-| Short blades (`short-blades`)               | glove      | fast melee; throwable (a persistent projectile, retrieve or regenerate)                 | warrior   | MVP-if-time             |
-| Barricades (`barricades`)                   | —          | movement lock, `mass` change, moving collider, knockback absorption                     | sentinel  | post-MVP ("needs work") |
+A straight shot flies from the attacker's centre until it hits an enemy body or a wall, or reaches
+its `ProjectileDefinition.range` (metres from the origin). It passes through allies, as the
+Hamstring blade does (DEC-269). A walk-on polygon of an outline (a palace floor, a gate's passage)
+is ground units stand on, so a shot flies over it unless the shot aims at that entity: its locked
+target, or an aim point on its walk-on polygons from outside them (DEC-314, DEC-322 (1)). A solid
+polygon (a fort, the Stronghold's outer walls and throne) stops every shot (DEC-386 (1)), except a
+solid polygon that shots cross (a camp fire's body, DEC-386 (2), HC-Q105, `Outline.shotsCross`):
+only a shot aimed at its entity stops on it. A body
+that takes no damage now (its collider is unbreakable, for example a forest camp) stops every shot
+and takes no damage (DEC-317 addendum). `CombatSystem` fires an attack without a line-of-fire check,
+for every unit, so a shot
+into a wall ends there (DEC-317 addendum). A bot holds its ranged attack only with a clear line
+(`LineOfFire`: the shot touches the target within its `range` and before a wall or a body that
+stops a shot); else it drops its lock and moves for a clear shot (11, DEC-193). A shot that touches its target and another body at the same point hits its target:
+a palace wall whose face is the palace floor's edge does not take a shot fired at the floor
+(DEC-317 (8)). At its range it stops.
+The move that ends there is swept like every other move, so a body under the end point takes the
+hit: an arrow damages what it lands on (DEC-322 (2)). A walk-on floor that the shot does not aim at
+takes nothing there either (the owner's HC-Q78 note: "walk-on floors shouldnt take damage"). With
+no hit, the shot ends: it hits nothing more and stays for its `endDuration` (a bolt's mist fading,
+an arrow lying on the ground), then it is removed. `slowFrom` (at most `range`) is where the shot starts to ease to
+that stop; equal to `range`, the shot flies at full speed to the end. Its damage drops in a straight
+line from the attack's `falloff.fullTo` to `falloff.floor` at `falloff.floorAt`, and stays at the
+floor after that (DEC-306). A weapon with a melee attack beside its default attack also takes
+`attack-target` with `mode: 'melee'`: the unit attacks with that melee attack (the Magus staff's
+melee, on its own rebindable action, DEC-308). `mode` is the same optional field as the heavy
+attack's. The basic and melee attacks share the unit's one cooldown (a reading of DEC-308).
+
+An arc shot (`ProjectileDefinition.isArc`; DEC-341 (4), DEC-342) comes from above. Nothing stops
+it in the air: no wall, body or map edge. It flies to its aim point and no further (its
+definition's `range` is the cap), lands on the body under it that a straight shot would stop on
+and that can take damage, or on bare ground, and then ends as a straight shot does. It needs no
+clear line of fire, only its range. An attack with a `splash` bursts where its shot lands: every
+live enemy unit whose circle meets the blast circle takes the damage, which falls from full at
+the centre to the splash's edge multiplier at its radius. Structures and allies take nothing.
+The blast finds its units through `AreaHitQuery`, the one area-hit rule (DEC-322 (3)). Which
+shots arc and the splash numbers live in `content/projectiles/` and the attack's `projectile`
+data.
+
+**Lit shots (HC-Q89, DEC-345).** A shot flies over a map shape flagged `canShotsCross` (a map
+builder sets the flags, 10 §7). A shot whose definition has `litOnHit` steps catches fire when it
+flies over a shape flagged `canLightShots` (`CollisionQuery.lightsShot`, 10 §7) before it reaches
+the body it lands on. It stays lit
+until it lands or ends. Where a lit shot lands damage, `ProjectileSystem` runs its `litOnHit` steps
+on the body through the `StepRunner` port (`HitEffects.runSteps`), as the attack's `onHit` runs:
+one cast named after the weapon that fired it, credited to the owner (or to the payload as the
+`Shooter` when the owner is gone). Content decides which shots can catch fire and what a lit shot
+does: each projectile's `litOnHit` in `content/projectiles/` (authored in seconds, loaded in ticks
+by `loadProjectiles`, checked against the ability registry at boot by `checkAttackLinks`), and the
+statuses those steps apply in `content/status-effects/`. A shot with no `litOnHit` flies over such
+a shape and does not catch fire. A body with no `StatusEffects` takes the shot's damage and no
+status.
+`ProjectileFlight` holds whether a shot is lit; the hash, `EntitySnapshot.projectile` and the
+client's look of the shot follow it.
+
+| Weapon (`id`)                                    | Class      | Attacks (`TUNE`, reference 07)                                                          | Unique to | Status                 |
+| ------------------------------------------------ | ---------- | --------------------------------------------------------------------------------------- | --------- | ---------------------- |
+| Raptor Talons (`raptor-talons`)                  | glove      | melee physical; `onHit: bleed`                                                          | —         | MVP                    |
+| Obsidian bow (`obsidian-bow`, name pending)      | bow        | ranged magical projectile; `onHit: sundered` (stacks)                                   | —         | MVP                    |
+| A Fine Line (`a-fine-line`)                      | staff      | melee physical + ranged magical, both `pierce`                                          | —         | MVP                    |
+| Staff (`magus-staff`)                            | staff      | melee physical, ranged magical; `grants: ['spell-potency']`                             | magus     | MVP                    |
+| Long sword (`long-sword`)                        | sword      | melee physical (DEC-387 W1)                                                             | —         | MVP (DEC-387)          |
+| Great sword (`great-sword`)                      | sword      | melee physical; heavier, harder and wider than the long sword (DEC-387 W4)              | —         | MVP (DEC-387)          |
+| Wuuthrad (`wuuthrad`)                            | battle-axe | melee physical, long reach; heavy: `concussion`; `damageMultipliers.sentinel`           | —         | MVP-if-time            |
+| Lightbringer (`lightbringer`)                    | sword      | melee magical + physical; heavy (cooldown): stun, concussion, blind; parry: blind, stun | —         | MVP-if-time            |
+| Dual blades (`dual-blades`)                      | sword      | fast melee (DEC-387 W2); throwable (a persistent projectile, retrieve or regenerate)    | warrior   | MVP; throw MVP-if-time |
+| Bastions (`bastions`; reference 07's Barricades) | shield     | heavy, slow melee, dual-wielded; post-MVP: lock, `mass`, moving collider, knockback     | sentinel  | MVP (DEC-407)          |
 
 **Implementation status (SCRUM-183 / SCRUM-287, first slice).** `content/weapons/` holds
 `WeaponDefinition` (`id`, `displayName`, `weaponClass`, `attacks`, `allowedClasses`, `uniqueTo`;
@@ -705,6 +807,158 @@ their own `attack` and name their own definition (04 §5). Not built yet: ranged
 `damageType`, `damageClass`, `damageMultipliers`, `sprite`, the `AttackStrategy` contract's
 `weapon` argument, and `allowedClasses` / `uniqueTo` enforcement in a loadout (`WeaponAllowedRule`,
 SCRUM-290).
+
+**Implementation status, 2026-11-20 (branch `feat/ranged-attacks`, PR 1; DEC-300, DEC-314).** Ranged attacks
+are built. `AttackStrategyId` is `'melee' | 'ranged-projectile'` (`'beam'` is not built).
+`UnitAttack` is a union: `MeleeAttack` or `RangedAttack`, and a `RangedAttack` carries
+`projectile: { projectileId, falloff }` (`content/units/units.types.ts`). The Magus staff's basic
+attack is ranged, and `obsidian-bow` exists. Projectile content is in `content/projectiles/`
+(`magusBolt.ts`, `arrow.ts`, `projectileCatalogue.ts`, `loadProjectiles`). All numbers are `TUNE`
+(DEC-306, DEC-310). Content validation checks that every weapon's projectile id exists
+(`KnownProjectileRule`, which `loadWeapons` also runs). `RangedProjectileAttackStrategy` spawns the
+`Projectile` at the attacker's centre through `AttackContext.factory` (required: a missing factory
+does not compile). Its `ProjectilePayload` holds the owner, team, source, the entity it was fired
+at (`targetId`, `null` for none), its impact (`{ kind: 'weapon', attack }`), the origin and the
+owner's level at firing (`ownerLevel`, 1 without `Progression`; PR 4). The
+shot flies straight at the target's facing point, with no lead. Stand-in until PR 2 (melee sweeps,
+phase 4 sprint 4.4): the player fires only at a target under the cursor (`attack-target`), not
+along the aim DEC-184 sets. A bot holds its ranged attack only with a clear line of fire
+(`state/LineOfFire`, with the shot's radius from its `ProjectileDefinition`); PR 2 removed the
+same check from `CombatSystem` (DEC-317 addendum). The projectile is not pooled (04 §11, DEC-309). Shot endings (DEC-306) are built: `ProjectileFlight` holds `range`,
+`slowFrom` and the ending countdown; `physics/flightSpeed` caps the shot's speed each tick through
+`Movement.limitSpeed`, so it stops exactly at `range`, ends, and is removed as `consumed` after
+`endDuration`. `EntitySnapshot.projectile` (`flownShare`, `ending`) lets the client draw the
+slowing and the ending. The staff's melee attack is on its own action (DEC-308): `attack-target`
+has an optional `mode` (`AttackMode`, `'basic' | 'melee'`, in `content/units/units.types.ts`);
+`Combat` holds the attacks by mode (`UnitAttacks`, resolved at spawn by
+`content/units/attacksByMode`), with one shared cooldown; `EntityStore.setAttackTarget` refuses a
+mode the unit has no attack for (`Combat.hasMode`, `cannot-attack`); the client's `melee-attack`
+action (default F) sends it, and a Duel seat's `isMeleeAttacking` intent does the same.
+`ProjectileSystem` (in the pipeline directly before `CombatSystem`) sweeps each shot and hands a
+hit to the impact of its payload's kind (its `impacts`, composed in `DefaultSystemPipeline`). The
+`ProjectileImpact` interface is in `combat/ProjectileImpact.types.ts`, so both `combat/` and
+`abilities/` can implement it; it is not in `StrategyRegistry`, because `entities/` may import
+neither and an ability's impact needs the match's services. `WeaponImpact` applies damage times
+`falloffMultiplier` through `DamagePipeline`, then the shot's attack's own `onHit` steps and the
+owner's statuses' `onHit` steps (PR 4) through
+the `HitRunner` port (`state/HitRunner.types.ts`, which `HitEffects` satisfies); the shot is then
+removed with cause `consumed`. No `projectile-hit` event exists (DEC-314). Still not built: `heavyAttack`, `parry`, `grants`, the flex attack,
+`a-fine-line` and turret lead.
+
+**Implementation status, 2026-11-22 (branch `feat/melee-sweeps`, PR 2; DEC-184, DEC-304, DEC-305,
+DEC-319).** Melee sweeps, class reach and aimed attacks are built. The talons, Wuuthrad and the Magus
+staff's melee attack are sweeps; mobs keep the one-target `melee` attack. The wedge geometry is
+`utils/sector.ts`. One hit rule serves weapon sweeps and ability areas (`state/AreaHitQuery`,
+DEC-322 (3); `abilities/TargetQuery` is a thin adapter over it): a walk-on outline is hit only when
+the hit aims at it (DEC-322 (1)), and a body that takes no damage now is never hit. Shots and
+`LineOfFire` use the same module's `stopsShot`, and a shot fired along an aim names the walk-on
+body under the aim point (`aimedBodyOf`; a structure before a map object). Every contact reports
+its bodies once through `EntityStore.recordHits`, so the AI sees every body a unit attacks, not
+only its lock (`Combat.recordHits`, `EntityStore.victimsOf`, DEC-322 (2), DEC-333 (1)). The client draws the arrow's arc from
+`EntitySnapshot.projectile.flownShare` (`views/ProjectileView`). A new command,
+`attack-aim { actorId, aim: Vec2 | null, mode? }`, sets an aim point on `Combat` (a target or an aim
+point, never both; `stop` clears both). With an aim point, `CombatSystem` turns the unit to the point
+each tick and attacks along the line when off cooldown, with no reach check and no line-of-fire
+check. The player's held attack button and melee key send `attack-aim` (client `PlayerCommands`,
+Duel server `SeatCommands`); the developer explorer's clicks stay `attack-target`. This ends the PR 1
+stand-in above: the player now fires along the aim, not only at a target under the cursor.
+`StateHasher` hashes the aim point only when one is set. `Combat.recordSwing` keeps the last sweep
+(not hashed), `EntitySnapshot.swing` sends it, and the client draws a fading wedge
+(`views/swingWedge.ts`). Still not built: the PR 3 weapons and their arcs (dual blades, great sword,
+Bastions), two arcs for a dual-wield weapon (DEC-304, an idea), `heavyAttack`, `parry`, `grants`,
+the flex attack and `a-fine-line`.
+
+**Implementation status, 2026-11-27 (player-stack fold U5, `chore/ranged-attacks-fold`; DEC-292).**
+One change to the note above: a body that takes no damage now is never hit, except the Cathedral
+gem (`EntityStore.ignoresHits`). A weapon sweep, a straight shot or a damaging ability area that
+touches the gem lands on it. The damage pipeline blocks the damage, and the gem strikes the hitter
+(07, "Implementation status", Cathedral gem).
+
+**Implementation status, 2026-11-22 (branch `feat/wall-turrets`, part 2).** An attack's own `onHit`
+steps run (§10 `WeaponAttack.onHit`). `AttackBase` has an optional `onHit`, authored in seconds
+(`AuthoredUnitAttack`) and loaded in ticks (`UnitAttack`, `attackInTicks`, DEC-241), as a status's
+`onHit` is. `loadWeapons` and `loadTurrets` load it. `HitRunner.afterHit` takes the attack that
+struck: `HitEffects` runs that attack's `onHit` first, then the `onHit` of the attacker's statuses.
+A shot keeps the attack it was fired with (`WeaponImpact` passes the payload's attack), and the two
+melee strategies pass the attack they used. `abilities/checkAttackLinks` checks the steps of every
+weapon attack and turret ammo against the ability registry at boot, as `checkStatusLinks` checks a
+status's `onHit`. The first content that uses it is the heavy turret bolt's `concussion` (07 §5).
+Bleed and sundered (lane A PR 3) are still to come as content. A shot that lands after its owner
+left the store (a destroyed turret, a Legend that died while its arrow flew) still runs its attack's
+own `onHit` steps (PR 4 critic round 2, S4; built in PR 4, since the lane A owner did not take it
+into lane A PR 3). The shot carries its owner as it fired: `ProjectilePayload` holds the owner's
+team, its level at firing (`ownerLevel`) and the origin, and `WeaponImpact` passes them to
+`HitRunner.afterHit` as the `Shooter`. `HitEffects` then casts the attack's steps from the shot's
+origin, at that level, named after the payload's source (the name `weaponSourceOf` gives a live
+owner). The statuses' `onHit` steps need the live owner, so they do not run. The cast facts carry
+the caster's team and position (`CastFacts.caster`), and `AreaHitQuery.find` uses them, so an
+`enemies` area of a gone caster still spares that caster's allies; without them it reads the store,
+as before. A dash step of a gone caster does nothing (`DashEffect`), and `EntityStore.recordHits`
+ignores an unknown attacker. A live attacker's hit does not change. `attackInTicks` and
+`timeProblems` now live in `content/timesInTicks.ts` with `stepInTicks`, shared by the loaders of
+abilities, statuses, weapons and turret ammo.
+
+**Implementation status, 2026-11-23 (branch `refactor/query-injection`, DEC-344 (3), DEC-359).**
+The match builds one `AreaHitQuery`, one `ReachQuery` and one `TargetQuery` (`Simulation` and
+`DefaultSystemPipeline`) and injects them. No class builds its own. The pipeline builds new ones
+only when a caller (a test) leaves them out. Each user takes a narrow `Pick` of the methods it
+calls.
+
+**Implementation status, 2026-11-23 (branch `feat/tower-orbs`, DEC-342; arc shot and splash).**
+How the design text above is built:
+
+- **The arc shot.** `RangedProjectileAttackStrategy` cuts the shot's range (`ProjectileFlight`) to
+  the distance to its aim: `AttackAim.point`, else the target's place. `systems/ArcLanding` picks
+  the body under the landing point with `AreaHitQuery.stopsShot`: the shot's target if it is
+  under it, else the first in store order. The shot then lodges for its `endDuration`, and the
+  owner's hit record gets the bodies it landed on (`EntityStore.recordHits`). `LineOfFire` treats
+  an arc shot as always clear. The turret bolts and the tower orb are arc shots; arrows and the
+  Magus bolt stay straight. The client draws the arc and the shadow (`views/ProjectileView`) from
+  `EntitySnapshot.projectile` (`isArc`, `range`).
+- **The splash** (`ProjectileLaunch.splash`: `radius` and `edgeMultiplier`, validated by
+  `KnownProjectileRule`). A neutral unit counts as an enemy. The edge fall-off is on top of the
+  shot's own fall-off, and the on-hit steps run on each unit. `ProjectileImpact.land` returns the
+  ids it landed on, and `ProjectileHit.bodyId` can be `null`. A straight shot with a splash bursts
+  at its contact point. The client draws the blast from `EntitySnapshot.projectile.blastRadius`.
+- The tower-orb values (`content/projectiles/towerOrb.ts`, `content/structures/turretAmmo.ts`)
+  are the owner's answers (DEC-366); the footprint, the lead margin and the burst time stay `TUNE`.
+
+**Implementation status, 2026-11-26 (branch `feat/shots-over-lava`; HC-Q105, DEC-386 correction,
+HC-Q115).** The shot rule above names walk-on outlines. In the code, `AreaHitQuery.stopsShot` lets
+a shot not aimed at a body fly over more bodies than that: the rule is in the 2026-11-26
+correction note in 10 §7. So a forest camp no longer stops every shot, and the text above that
+names it as a body that takes no damage does not hold for it. The owner is asked to confirm the
+reading (`INBOX.md` HC-Q115). `LineOfFire` uses the same rule. 2026-11-27: he confirmed it
+(DEC-409 (1)).
+
+**Implementation status, 2026-11-26 (branch `feat/start-weapons`, lane A PR 3; DEC-387).** A Legend
+spawns with the weapon of its spec. `LegendSpecDefinition.primaryWeaponId` (`string | null`) is the
+start weapon; `null` falls back to the class's `defaultLoadout.primaryWeaponId`, as `kit: null`
+falls back to `defaultKit`. `content/legends/specs/primaryWeaponIdOf.ts` holds the rule (the sibling
+of `kitOf`). `Legend.installComponents` calls it for the start weapon that `Loadout` holds, and
+`basicAttack` returns `Loadout.inHand`. `KnownSpecWeaponRule` rejects a spec weapon id that
+names no weapon. `content/weapons/isWeaponAllowedFor.ts` is the one class-access rule
+(`allowedClasses`, `uniqueTo`): `SpecWeaponAllowedRule` applies it to a spec's start weapon and
+`DefaultWeaponAllowedRule` to a class's default weapon, and each skips an id that does not resolve.
+They check at content load what §12's `WeaponAllowedRule` checks in a loadout. This is the build of
+§12's `LoadoutTemplate.primaryWeaponId` at the spec, the one place that varies per Legend today; the
+class default stays as the fallback and the `defaultLoadout` of a class is unchanged. New weapons,
+each of class `sword` with a melee sweep: `long-sword` and `great-sword` (open to every class) and
+`dual-blades` (Warrior only). Raptor Talons and the Obsidian Bow have an attack `onHit` step: one
+stack of `bleed` and of the new `sundered` status (`damageTaken`, added per stack; its numbers live
+in `content/status-effects/sundered.ts`) on each hit. The Colossus' Bastions were not built here:
+reference 07 names no weapon class for them (DEC-387 (7), `INBOX.md` HC-Q118). 2026-11-27
+(DEC-407): they are built, of the new weapon class `shield`, Sentinel only, and the Colossus
+starts with them (`content/weapons/bastions.ts`). The table above
+records the dual blades (the id `dual-blades` and the class `sword`: DEC-57 "two swords", DEC-64,
+card W2), the long sword and the great sword (cards W1 and W4); the dual blades' throw is not built
+and stays MVP-if-time. One difference from the design text remains, and it is acceptable: the start
+weapon is on the spec, with the class's `defaultLoadout` as the fallback (§12 builds a loadout from
+the class, `autoBuildLoadout(classId, content)`; ADR 0026 decision 1 reads the spec only to choose
+the kit): DEC-57 sets the start weapon per Legend, recipe R2 applies the spec over the class
+definition, DEC-387 (6). Two design-text updates wait for the owner and are listed in the PR body:
+§12's `autoBuildLoadout` takes the spec (`primaryWeaponIdOf`), and ADR 0026's Status line gets an
+"extended by DEC-387" note.
 
 ## 11. Artifacts (gadgets Z and C)
 
@@ -740,7 +994,7 @@ export type Loadout = {
   readonly specId: LegendSpecId | null; // gameplay spec (ADR 0018); null until built (HC-Q17)
   readonly primaryWeaponId: WeaponId; // MVP
   readonly secondaryWeaponId: WeaponId | null; // MVP-if-time
-  readonly passiveId: AbilityId | null; // MVP-if-time (Magus: Studious or Necromancy)
+  readonly passiveId: AbilityId | null; // MVP-if-time (Magus: Erudition or Necromancy)
   readonly artifacts: readonly [AbilityChoice | null, AbilityChoice | null]; // slots MVP, items MVP-if-time; varietyId = mode
   readonly abilities: readonly [AbilityChoice, AbilityChoice, AbilityChoice]; // MVP
   readonly ultimate: AbilityChoice; // MVP; a choice where a class has two
@@ -811,15 +1065,22 @@ export type LevelScalingDefinition = {
 }; // TUNE
 ```
 
-`ProgressionSystem` listens to `entity-died`, `damage-applied` (assist window, objective damage),
-`structure-destroyed`, `camp-cleared` and `checkpoint-cleared`, defers the awards to its own pass, applies XP from
+`ProgressionSystem` listens to `entity-died`, `structure-destroyed` and `camp-cleared`, its
+`CheckpointAwards` helper to `damage-applied` and `checkpoint-cleared`, and its `UltimateCharge`
+helper to `entity-died`, `damage-applied` (objective damage), `checkpoint-reached` and
+`assist-earned` (scoring's assist window, so the meter keeps no window of its own; DEC-283 (3),
+HC-B7), and, in a mode with a start share, `entity-spawned`. It defers the awards to its own pass, applies XP from
 `content/progression/xpSources.ts` (per-source amounts, share radius, damage bias;
 `Recommendation:` balancing.md), emits `level-up { entityId, level }`, raises the `Health` base
-max and `Abilities.maxAether` by the class's `LevelScalingDefinition`, and applies the
-`UltimateChargeRule`s (§6). Ability potency is read at cast time (`CastContext.potency`), so
+max and `Abilities.maxAether` by the class's `LevelScalingDefinition`, and pays the ultimate
+meter from the `UltimateChargeDefinition` record (§6). Ability potency is read at cast time (`CastContext.potency`), so
 `AbilitySystem` needs no listener. An ability hit on a structure grows at the class's
 `basicAttackPerLevelOnStructures`, or at its own rate when that is lower, the same middle rate
-as a weapon hit (DEC-422, DEC-405). The **ability tree** (post-MVP, D12) is an extension point,
+as a weapon hit (DEC-422, DEC-405). A match mode can start every Legend at its curve's cap
+and with a share of its ultimate meter (`ProgressionContent.duel`, the Duel's one
+`DUEL_RULES.progression` slice, so a new Duel progression rule is one more field there):
+`ProgressionSystem` raises each Legend as it spawns, with the same per-level raises, and announces
+no award; `UltimateCharge` pays the share with the cause `start` (DEC-380 (1)). The **ability tree** (post-MVP, D12) is an extension point,
 not a design: an `AbilityUpgradeDefinition` (`{ id, abilityId, tier, unlockLevel, patches }`) is
 applied by `AbilityRegistry.resolve` exactly like a variety, `Progression.upgradeIds` records the
 choice, and an `upgrade-ability` command carries the `near-structure` restriction from §5; "only
@@ -890,7 +1151,7 @@ export type AbilitySlotSnapshot = {
 };
 export type PlayerSnapshot = {
   readonly entityId: EntityId; // the Legend's EntitySnapshot, which holds everything else (DEC-232)
-  readonly slots: readonly AbilitySlotSnapshot[]; // ability-1..4, gadget-1, gadget-2, default-action, in that order
+  readonly slots: readonly AbilitySlotSnapshot[]; // ability-1..4, gadget-1, gadget-2, default-action, granted, in that order
 };
 ```
 
@@ -904,6 +1165,13 @@ glyph needs no mapping table and a rebinding updates every prompt with no code c
 Display names and icons come from the display catalogue the client builds at boot (core's
 `loadDisplayContent()` and the client's own presentation data), joined with the player's selection
 by a selector (`selectHudKit`), never from entities; there is no `hud-kit` event.
+`AbilityDisplay` also carries `usesAim`, taken from the targeting strategy the registry binds to
+the ability (§7): `false` for a cast that aims itself (Fury's dash). The client's `AbilityCasts`
+casts such an ability at once in both cast modes, needing no pointer point, and sends the
+Legend's own position when the pointer has had none (core ignores the aim). `PlayerHudSnapshot`
+carries `grantedAbilityId` (the ability in the `granted` slot, `null` while none), and the
+`GrantedPrompt` HUD element shows the key bound to `granted` beside that ability's display name
+while it is set (DEC-283 (7), HC-Q61 (3)).
 `AetherBar` and `HealthBar` read the same record; `LoadoutScreen` edits a `Loadout` value and calls
 `validateLoadout` through the public API.
 
@@ -919,7 +1187,8 @@ by a selector (`selectHudKit`), never from entities; there is no `hud-kit` event
   (`loadout/__fixtures__/badLoadouts.ts`) must report every violation.
 - **Scenario per ability and variety** (`abilities/scenarios/<abilityId>.test.ts`): drive a real
   `Simulation`, enqueue `cast-ability`, `step()` N ticks, assert the documented effect (Blade
-  Runner Physical: the caster moved `distance`, units on the path took damage and an impulse, the
+  Runner Physical: the caster moved `distance`, units on the path took damage and a knock-back
+  (ADR 0026 decision 4), the
   unit at the end is stunned; Magical: a flame `EffectZone` exists for 3 s and applies `burn`),
   the cooldown and aether accounting, and that `command-rejected` carries the right reason when
   cast early or broke.
@@ -946,13 +1215,13 @@ by a selector (`selectHudKit`), never from entities; there is no `hud-kit` event
 - **Add a loadout slot**: one field on `Loadout`, one `LoadoutRule`, one DTO migration
   ([14](14-persistence-and-resources.md)), one `LoadoutScreen` row.
 
-| Item                                                                                                                                                                       | Status                                                                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| The framework (§2–§9), 3 abilities + ultimate per class, aether, charge rules, XP scaling, `Loadout` + validator + auto-build, `AbilityBar` glyphs                         | **MVP**                                                                             |
-| Veil, Blade Runner (both varieties), Rip & Tear, Slam, Imbue (both varieties), Shockwave; one ultimate per class (Fury; Berserk or Meteor Fall; Death Ray or Nova); Revive | **MVP** (third abilities and ultimate picks: INBOX; proposals in more-abilities.md) |
-| Raptor Talons, obsidian bow, A Fine Line, Magus staff; gadget slots Z/C                                                                                                    | **MVP**                                                                             |
-| Wuuthrad, Lightbringer, Short blades, Mortar, Soul Orb, secondary weapon, passive slot, in-match loadout changes, Ultimate Plus, combos, `summon`                          | **MVP-if-time**                                                                     |
-| Ability tree, class-switch penalty, Barricades, Eagle Eye, Firestorm, `reveal`, armour set, skins, weapon abilities (`WeaponDefinition.abilityIds` reuses `Ability`)       | **post-MVP**                                                                        |
+| Item                                                                                                                                                                                                                                            | Status                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The framework (§2–§9), 3 abilities + ultimate per class, aether, charge rules, XP scaling, `Loadout` + validator + auto-build, `AbilityBar` glyphs                                                                                              | **MVP**                                                                             |
+| Veil, Blade Runner (both varieties), Rip & Tear, Slam, Imbue (both varieties), Shockwave; one ultimate per class (Fury; Berserk or Meteor Fall; Death Ray or Nova); Revive                                                                      | **MVP** (third abilities and ultimate picks: INBOX; proposals in more-abilities.md) |
+| Raptor Talons, obsidian bow, A Fine Line, Magus staff, dual blades, long sword, great sword (DEC-387), Bastions (DEC-407); gadget slots Z/C                                                                                                     | **MVP**                                                                             |
+| Wuuthrad, Lightbringer, Dual blades (throw), Mortar, Soul Orb, secondary weapon, passive slot, in-match loadout changes, Ultimate Plus, combos, `summon`                                                                                        | **MVP-if-time**                                                                     |
+| Ability tree, class-switch penalty, the Bastions' movement lock, `mass` change, moving collider and knock-back absorption, Eagle Eye, Firestorm, `reveal`, armour set, skins, weapon abilities (`WeaponDefinition.abilityIds` reuses `Ability`) | **post-MVP**                                                                        |
 
 ## 18. Implementation status
 
@@ -980,7 +1249,10 @@ by a selector (`selectHudKit`), never from entities; there is no `hud-kit` event
   last hitter in all: the killing Legend, or its team's Legend whose hit landed last
   (`LastLegendHits`, kept by `KillCredit`, DEC-416) (the Greater Boss: 2.5 and 5, DEC-371 E8b);
   `level-matches-xp` checks that the killer is on
-  the recipient's team (`cause: 'team-kill'`). It listens to `entity-died` itself, not 12's
+  the recipient's team (`cause: 'team-kill'`). Destroyer-only structure XP is built for the wall
+  turret (DEC-341): a structure in `XP_SOURCES.destroyerOnly` pays its XP only to the Legend that
+  lands the killing hit, and its `structure-destroyed` pays no team-wide structure XP. A
+  non-Legend killer pays no one. It listens to `entity-died` itself, not 12's
   `xp-granted` reward path. Camp XP is built: `camp-cleared` pays the camp's entry in
   `XP_SOURCES.campCleared`, keyed by camp definition id (the forest camps and the corner camp; a
   corner camp's boss also pays `teamKills`, DEC-393) (`cause: 'camp-cleared'`), one tick after the last mob's kill XP, and
@@ -998,20 +1270,27 @@ by a selector (`selectHudKit`), never from entities; there is no `hud-kit` event
   `STRUCTURE_MAP_OBJECT_KINDS` (`content/maps/`) as a structure. A match mode can turn match XP
   off (`ProgressionContent.hasMatchXp: false`, a Duel's rule, DEC-380 (1)): `ProgressionSystem`
   then listens for no award (a cleared camp's and a checkpoint set's included), and the max-level
-  start still applies. Not built yet: the minion-kill share radius (balancing.md "XP sources") and
-  assists (their systems do not exist), ability potency per level,
-  the structure rate for ability hits (DEC-422: a follow-up PR after `feat/ability-framework`
-  and this rate are both on phase/3), `upgradeIds` and the ultimate charge rules. Numbers are
+  start still applies. Not built yet: the minion-kill share radius (balancing.md "XP sources"),
+  assists (their systems do not exist) and `upgradeIds`. Ability potency per level
+  is built at cast (`CastContext.potency`) and the structure rate for ability hits by DEC-422; the
+  ultimate charge rules are built (§6). Numbers are
   `TUNE`; the curve and the Legend kill and structure XP follow DEC-190 (not final; the
   soak metric can change them) and live in `content/progression/`.
+- **Ranged attacks and projectiles (`feat/ranged-attacks`, 2026-11-20; DEC-300).** See the
+  2026-11-20 note under §10: the `ranged-projectile` strategy, the projectile content,
+  `ProjectileSystem` and `WeaponImpact` are built. The shot is not pooled (DEC-309). The client
+  draws a shot with `ProjectileView` (`apps/client/src/game/views/`), registered in
+  `defaultViewRegistry`.
 - **Legend respawn (`fix/legend-respawn`, GL-12, DEC-295).** FR-051 and DEC-80, with the
   owner's middle way (DEC-295). `RespawnSystem` runs just before `DeathSystem` in every match,
   after the Duel round: it queues every dead Legend of a playable team in `state.respawns`
   (`RespawnQueue`, hashed with the waiting Legend's own fields), and `DeathSystem` then withdraws
   it (`EntityStore.withdraw`), not retires it. After the fixed delay in
   `content/progression/legendRespawn.ts` the same Legend object returns at its team's Stronghold,
-  facing the enemy Stronghold, with full health and aether and no status effects, movement or
-  target; its id, level, XP, caps and loadout are its own. Only the ultimate's charge and cooldown
+  facing the enemy Stronghold, with full health and aether and no status effects (so no ability
+  a status granted, such as Fury's dash; its passive is due again and back on the next tick, §7),
+  movement, cast step still to come or target; its id,
+  level, XP, caps and loadout are its own. Only the ultimate's charge and cooldown
   survive death (kept apart from aether, DEC-295 (1)); every other ability comes back fully cooled
   down (FR-117). A bot laner picks its lane again by the current threat
   (DEC-295 (2)); a return ignores every cap (DEC-295 (4)). XP the Legend earns while it waits (its
@@ -1030,11 +1309,10 @@ by a selector (`selectHudKit`), never from entities; there is no `hud-kit` event
   The raise is made in the listener, which is an exception to 03 §4 (a listener defers a state
   change to its system's pass): the roster spawns in the `Simulation` constructor, before any
   pass, so a deferred raise would show level-1 Legends for the first tick. The owner signed off
-  the exception (DEC-406), and 03 §4 names it.
-- **HUD (`feat/hud-and-character-select`, 2026-10-24).** §15's `PlayerSnapshot` does not exist
-  in core yet. The client's `MatchBridge` joins the player's `EntitySnapshot` groups into
-  `PlayerHudSnapshot` (`bridge/hud.types.ts`), as §15 sets (DEC-232); until `SnapshotSystem` fills
-  `Snapshot.player` (Phase 4, sprints 4.5 and 4.7) the slot list is empty. Every value is nullable
+- **HUD (`feat/hud-and-character-select`, 2026-10-24).** The client's `MatchBridge` joins the
+  player's `EntitySnapshot` groups and the slots of core's `Snapshot.player` (since
+  `feat/ability-framework`, the bullet below) into `PlayerHudSnapshot` (`bridge/hud.types.ts`), as
+  §15 sets (DEC-232); the `default-action` slot is not drawn. Every value is nullable
   except the two ids and is `null` while core has no group for it (DEC-17); there is no
   `varietyId` or `statusIds` until a reader needs them, and two presentational slots,
   `weaponProgress` and `ultimatePips`, stay `null` until OQ-63 and OQ-64 give them a rule; its
@@ -1044,18 +1322,333 @@ by a selector (`selectHudKit`), never from entities; there is no `hud-kit` event
   the HUD's level and XP are live (INBOX HC-F6). Since `feat/hud-aether-bar` (2026-11-09),
   `EntitySnapshot` also carries `aether` (`current`, `max`) for every entity with `Aether`, and
   the HUD's aether bar is live (DEC-230).
-  Aether regeneration is not built: no ability spends aether yet, and the rate and whether
-  structures refill it stay open (OQ-56, DEC-230 (2)). The record lands in
+  Casts spend aether and `AetherRegenSystem` refills it (the bullet below; DEC-201 answers OQ-56
+  and replaces DEC-230 (2)). The record lands in
   `hudSlice`, not `matchSlice`; each slot is drawn by `AbilitySlot` through `selectHudSlotView`.
   The kit's display names and icons come from the display catalogue the client builds at boot
   (core's `loadDisplayContent()` plus its own presentation data, `game/content/hudPresentation.ts`,
   published as `content-catalogue`), joined with the player's selection by `selectHudKit`; there
-  is no `hud-kit` event. The slot display names are `null` and the icons are client-side asset ids
-  until ability content exists (INBOX HC-Q3); a live match shows only the art that fits the picked
+  is no `hud-kit` event. The slot display names come from the picked Legend's kit (DEC-199); the
+  icons are still client-side asset ids (INBOX HC-Q3), with no icon of each kit ability yet
+  (`INBOX.md` HC-S12); a live match shows only the art that fits the picked
   Legend (its class's emblem and gadget, its start weapon) and leaves every other frame empty
   (DEC-101, DEC-114). The `xp` and `xpToNext` comments of the `progression` group in
   [03 §5](03-game-model.md#5-snapshot) (in §15's `PlayerSnapshot` until DEC-232) record the
   owner's reading of the XP ring (2026-10-18).
+- **Ability framework (`feat/ability-framework`, 2026-11-13; DEC-196 to DEC-209, ADR 0026).**
+  The framework and one ability for each class are built (DEC-196); the per-class PRs build the
+  rest. Fury (the last bullet) adds a slot, a slot kind, a targeting kind, the `buff` effect and
+  the `hit` shape to what this bullet lists. Where the code differs from the sketches above:
+  - **Content.** `content/abilities/` holds the types (`AuthoredAbility` in seconds,
+    `AbilityDefinition` in ticks, `AbilityKit`, `AbilitySlot`, `AbilityRejectReason`), one file
+    per ability, `abilityCatalogue.ts` and `loadAbilities`, which knows no effect or shape kind:
+    it checks the ability's own fields and that every time is 0 or more, and turns every
+    `<name>Seconds` field of a step into `<name>Ticks`. §3's `validate` is built as
+    `validate(spec)` on each effect and shape strategy (a strategy that reads content gets it in
+    its constructor, as `DebuffEffect` gets the statuses); `AbilityRegistry.resolveAll` runs it
+    for every step at boot. A definition also has a `description` for
+    the kit rows. It has no `castTicks`, `channelTicks`, `interruptedBy`, `varieties` or `icon`
+    yet; `targeting` is `self` or `directional` (`null` while the ability has no effects); the
+    slot kinds are `ability` and `ultimate`; the one restriction kind is `min-level`. Every kit
+    ability is content (DEC-199, DEC-209 (2)). Blade Runner (its Physical variety only), Slam and
+    Shockwave have effects; the other nine have `effects: []` and are `unavailable` (ADR 0026
+    decision 3). Each Legend class has `abilityPool` and `defaultKit`, each spec a `kit`, `null`
+    in every shipped spec (ADR 0026 decision 1); `content/legends/specs/kitOf.ts` picks the kit
+    for the simulation and the client's kit rows. The numbers are `TUNE` from `balancing.md`
+    (DEC-197) and DEC-209 (1).
+  - **Effects and shapes.** `damage`, `debuff`, `knockback` and `dash` (`abilities/effects/`);
+    the other kinds of §3 are not built. A knock-back's spec field is `distance` in metres; the
+    §4 sketches' `impulse` values predate ADR 0026 decision 4. A debuff's `durationSeconds`
+    overrides the status's own duration. `structureMultiplier` applies to every target that is
+    not a unit (structures, obstacles, map objects; DEC-209 (1)). The shapes are `circle` (on the
+    caster, or on a dash's end for its `onEnd` steps) and `path` (with a `width`), one
+    `AreaShape` class each in `abilities/shapes/` (ADR 0026 decision 7); `self`, `cone` and
+    `line` are not built (the cone comes with Rip & Tear, DEC-206). A map object
+    (`MapObjectBody`) is hit by its footprints, as a basic attack reaches it; any other body by
+    its circle. A structure is to be reached by its outline too, and one cast may then damage the
+    map object and the structure (DEC-284 (2), a follow-up PR after the freeze). `TargetFilter` has `team` and `includeSelf` only. `CastContext` has `placement`, `direction`, `scaled(field, value)`
+    (the level growth that §13 calls `potency`), `targets`, `centreFor` and `run` (a dash's
+    nested steps) in place of `origin`, `facing`, `rng` and `factory`; its `potency` holds the
+    status part only ("Magus passives" below). The pipeline
+    still takes no `DamageType` (§9).
+  - **Registry and cast.** `AbilityRegistry.resolve(abilityId)` takes no variety or upgrade yet;
+    `createDefaultAbilityRegistry` also registers the shapes and checks and resolves every ability
+    at boot. A new effect kind also needs its spec type in the `AuthoredEffectSpec` union, beyond
+    §14's one class and one line; the aim overlay's rows come from its `describe`
+    (`AbilityRegistry.describe`, bound into core's `loadDisplayContent`). `CastAbilityHandler` checks
+    with `CastValidator`, and `AbilitySystem` checks again (ADR 0026 decision 2). A cast is refused
+    with `cannot-cast` while the match holds units idle (the countdown, DEC-88) and while the caster
+    is in the air (a Legend attacks in the air but casts no ability there, DEC-420 (4); a passive is
+    not a cast), but for a gadget (DEC-474) and a dash (DEC-466, `CastValidator.canCastInAir`; only
+    `DashEffect` sets `isCasterMotion`, no teleport is built). `JumpSystem` lifts no Legend whose
+    cast still has steps to fire (`Abilities.castsInProgress`, DEC-465) or that forced motion still
+    moves (`Movement.isForced`: a dash's slide or a knock-back, DEC-481). `casting` means another
+    cast of the same Legend waits this tick; a directional cast aimed at the caster is `no-target`.
+    Due ticks are built (the delayed steps bullet below); `castTicks`, channels and `EffectZone`s
+    are not. A dash's path and its hits are resolved when its step fires, and its `onEnd` steps run
+    then at the path's end while the caster is still on the way (ADR 0026 decision 4).
+  - **Slots, aether and the ultimate.** `components/Abilities` holds seven
+    `AbilitySlotRuntime`s in bar order (`slot(slot)`, `slots`, `hasPendingCast`); a runtime has
+    no `varietyId`, no `reset` and no cast rule. `Aether` stays its own component and keeps its
+    `base` (the class's starting capacity). `AetherRegenSystem` refills it (DEC-201; ADR 0026
+    decisions 5 and 6). Ultimates are content only. Since `feat/vanguard-kit` the meter is built
+    (the ultimate meter bullet below): the ultimate slot reports its `charge` and stays
+    `not-charged` until the meter is full.
+  - **Motion and statuses.** Dashes and knock-backs are forced motion (`Movement.push`; ADR 0026
+    decision 4); a knock-back's base mass and travel time are in
+    `content/abilities/knockback.ts`, and `loadKnockback` converts the travel time to ticks at load
+    (03 §8, DEC-241). Every knock-back target gets `staggered` (cannot cast);
+    `knockup` (shown as "Airborne") stops moving, attacking and casting. An airborne target can
+    still be pushed: DEC-208's stacking is kept over `more-abilities.md` §7's "cannot be pushed
+    further" (`INBOX.md` HC-Q53). The 0.2 s landing stagger and `control-immune` wait for status
+    `onExpire` (§8). A status applied again keeps the longer of its remaining time and the new
+    duration. Concussion's `aetherCost` modifier is read by `CastValidator.priceOf`.
+  - **Snapshot, bots and checks.** `state/PlayerSnapshotter` fills `Snapshot.player` (§15) with
+    all seven slots through the `SlotReadiness` port; a slot has `aetherCost` (after status
+    modifiers) and no `varietyId`, and is judged without an aim (`slotBlockedBy`: every check
+    but `no-target`). `CastValidator` implements the port; `Simulation` builds one per match.
+    Bots cast any ready slot (`ai/pickReadySlot.ts`, DEC-205). `StateHasher` adds a slot only
+    once it leaves its first state. Built: the scenario tests of the three abilities, every
+    reject reason, the litmus `FakeBolt`, the determinism test and the golden replay
+    `abilities/__fixtures__/abilityCastsSeed11.replay.ts`, and the invariants
+    `cooldown-and-aether-bounds` and `no-cast-while-not-ready`.
+  - **Client.** Kit rows from content on the Legend panels, the HUD slots, the two cast modes
+    and the range overlay: [13](13-game-interface.md) §10.
+- **Delayed steps (`feat/pr2a-windup`, 2026-11-20; DEC-283 (5)).** §4's due ticks are built: a step
+  of an ability's own list may carry `delaySeconds`, which `loadAbilities` checks (0 or more,
+  finite) and loads as `delayTicks` like every other time (DEC-241). Where the code differs from
+  §3 and §4:
+  - **Which steps wait.** Only an ability's top-level steps (`Delayed<Step>` in
+    `content/abilities/AbilityDefinition.types.ts`); a dash's `onPath` and `onEnd` steps and a
+    status's `onHit` steps run where their parent places them and carry no delay (§3 says every
+    spec may). `loadAbilities` refuses delays that decrease along the list, so "on its due tick"
+    and "in list order" agree. The registry binds each step with its `delayTicks` (`CastStep`).
+  - **What the state keeps.** Not the `CastInstance`, which holds strategies and services: a cast
+    with steps left is kept as plain data, `CastInProgress` (`components/Abilities.types.ts`: the
+    ability id, slot, aim, origin, caster level, cast tick and the first step not fired), on the
+    caster's `Abilities` component, so it is hashed with the caster (`StateHasher` adds `casts`
+    only while one waits, so other matches hash as before) and leaves the match with it.
+    `AbilitySystem` fires the steps due at the cast, keeps the cast while steps are left, and each
+    tick, after that tick's new casts, looks at each kept cast (casters in id order): one with no
+    step due stays as it is, and for one with a step due it builds a `CastInstance` and fires the
+    steps now due through `CastInstance.run(placement, from)`. `CastInstance.isDue` is the one due
+    rule both ask.
+  - **Where a later step runs.** On the caster where it is at the step (§3's `origin` "at the
+    step"), while the cast's direction stays the one fixed at the cast (from where the caster stood
+    to the aim). The context's `tick` stays the cast's tick.
+  - **What drops a cast.** A caster that died drops its casts in progress (no step fires after its
+    death); one removed from the store took them along. A Duel round reset drops them
+    (`DuelRoundSystem`, with the statuses and pushes). Nothing else does: a later step needs no
+    second cast check, so a status that ends during the wait (Fury) or a stun does not stop it
+    (`interruptedBy` is not built).
+- **Ultimate meter (`feat/vanguard-kit`, 2026-11-16; DEC-272, DEC-273).** `ProgressionSystem`
+  stays the only writer of `charge`: it owns the helper `systems/UltimateCharge`, which buffers
+  each change and pays it in the system's pass, after the XP. §6 and §13 show the record and the
+  events the owner signed off (DEC-283 (3)); the details, and where the code differs from §16:
+  - **Content.** The table is one record, `content/progression/ultimateCharge.ts` (type
+    `UltimateChargeDefinition`): the points of each source,
+    the death loss and the full meter in points; `charge` stays 0 to 1 (points over the full
+    meter), rounded at each change to a grid of a millionth of the meter
+    (`systems/UltimateCharge.constants.ts`), so whole points worth a full meter make exactly 1
+    (a plain sum of 12/100 and 5/100 steps can stop at 0.9999999999999999). A mob kill pays by the mob's weight class, as scoring's `minionKill` does; camp mobs
+    pay too (DEC-273). Boss damage pays each boss's own rate per 1% of its max health, by mob
+    id (`bossDamagePerPercent`; the capture point boss, DEC-272; the corner boss, DEC-412); a boss
+    kill pays its own number to the killer, by mob id (`bossKill`; the capture point boss and the
+    corner boss fill the meter, DEC-283 (1), DEC-412), in
+    place of its weight class, and is announced with the cause `boss-kill`. There is no `class-switch` (post-MVP). `ProgressionContent`
+    injects it.
+  - **Sources.** `entity-died`: a killer on another team than the victim gains the Legend or mob
+    kill; the victim loses the death loss whoever killed it, never below 0. `damage-applied` on a
+    structure or a listed boss by an attacker of another team pays per 1% of the target's max
+    health, absorbed damage included (as scoring counts it, DEC-123). `checkpoint-reached` pays each
+    Legend in `presentLegendIds` (DEC-273). `entity-spawned`: in a mode with a start share, each
+    Legend gains that share as it spawns, with the cause `start` (DEC-380 (1)). Assists are
+    scoring's
+    alone: `LegendDeathRule` emits `assist-earned { legendId, victimId }` for each assist it
+    awards (DEC-79's window), and the meter pays that; it keeps no assist window of its own.
+    Checkpoints and assists pay on the next tick, because their emitters run after
+    `ProgressionSystem`. A dead Legend gains nothing until it respawns (a reading the owner kept
+    on 2026-11-16, recorded after DEC-275); a full meter stops at 1. Once the match has a
+    result, scoring counts nothing, so no assist pays; kills and structure damage still pay
+    while the world runs on (DEC-92). Each change that moves the
+    meter is announced as `ultimate-charged { entityId, amount, charge, cause }`
+    ([03 §4](03-game-model.md#4-gameevents-the-typed-channel)).
+  - **Invariant.** `ultimate-never-fills-passively` (periodic) compares each meter with the
+    charge last announced for it. `state/ChargeLedger` (`GameState.charges`) keeps that from
+    `ultimate-charged` and the ultimate's `ability-cast`, because an invariant's check reads the
+    state and never listens.
+  - **Snapshot.** `Snapshot.player` reports `charge` on the ultimate slot and `null` on the
+    others, so the HUD's ultimate bar is live.
+  - Not built: the effects of every ultimate but Fury (the bullet below); each other one is
+    still `unavailable`.
+- **Fury (`feat/vanguard-kit`, 2026-11-16; DEC-270, DEC-271).** The Vanguard's ultimate is the
+  first one built. `content/abilities/fury.ts` (targeting `self`, one `buff` step) puts the status
+  `content/status-effects/fury.ts` on the caster: 8 s, `refresh`, `attackSpeed` × 3 and
+  `damageDealt` × 1.5, a 1 m knock-back on each basic hit, and the dash
+  `content/abilities/furyDash.ts` on Q while it lasts (Space always jumps, DEC-420 (7); numbers
+  `TUNE`, `balancing.md`). After a death it stays on the withdrawn Legend until `LegendReset`
+  removes it before the return
+  (FR-051; INBOX HC-B52 (3) plans to end it at death, with its event); at a Duel round reset
+  `DuelRoundSystem` ends each status through the match's `StatusEffectApplier`. Where the code differs from §3, §6, §8 and §15
+  (better-than-design items the owner signed off, DEC-283 (4)):
+  - **`buff` effect.** `BuffEffect` applies its status to the caster only, credited to the
+    caster. It has no `shape` yet (§3 lists one): every buff built so far is on self. Imbue's
+    Support variety buffs allies (`balancing.md`), so the ally shape joins with it in the Magus PR
+    (DEC-196). A step's `durationSeconds` overrides the status's own time, as a
+    debuff's does.
+  - **On-hit steps on a status.** A status has two optional fields §8 does not have: `onHit`
+    (effect steps, loaded in ticks as an ability's are) and `grants` (an ability id).
+    `abilities/HitEffects` runs the attacker's statuses' `onHit` steps where each basic attack
+    lands: the attack strategy calls it (`MeleeAttackStrategy` in the tick, after the damage, and
+    `MeleeSweepAttackStrategy` the same way for each body it hits (DEC-319), as
+    §10 plans for a weapon's `onHit`; `CombatSystem` hands it over in the attack context), as one cast through the registry's strategies: credited to
+    the attacker under the status's id, from the `default-action` slot, placed from the attacker
+    to the struck body. The shape `hit` (`abilities/shapes/HitShape`) holds the struck body only
+    and pushes away from the attacker, so Fury's knock-back is `KnockbackEffect` unchanged (mass
+    rule, `staggered`). A weapon's `onHit` (§10) can run through `HitEffects` too.
+  - **Status-granted slot.** An eighth slot, `granted` (Q, DEC-420 (7)), comes last in bar order,
+    and `granted` is a slot kind. `StatusEffectApplier` fills the slot with the status's `grants`
+    ability on `apply`. On `remove` and `expire`, when the slot holds that status's ability, it
+    gives the slot the ability of the last remaining active status that grants one, or empties it.
+    On `expire`, when an ended status's `onExpire` lands a status that grants an ability, that
+    later `apply` fills the slot and the step above is skipped, so a follow-up that grants the
+    same ability keeps the cooldown.
+    `AbilitySlotRuntime.hold` changes the ability a slot holds and ends its cooldown on a change
+    (an empty slot never cools down). Outside Fury the slot is empty and a cast is `empty-slot`,
+    so no restriction kind is needed; the 1 s between dashes is the slot's cooldown. `LastCast`
+    keeps the ability cast, so `no-cast-while-not-ready` holds for a dash in Fury's last tick,
+    which empties the slot. `StateHasher` hashes the held ability when it differs from the one
+    the slot was built with (`AbilitySlotRuntime.builtWith`), as
+    [03 §9](03-game-model.md#9-statehasher-and-replays) asks; a kit slot hashes as before. The
+    invariant `granted-slot-matches-status` (each tick, `error`;
+    `diagnostics/invariants/GrantedSlotMatchesStatusInvariant`) checks that the slot holds an
+    ability only while an active status grants that ability, and is empty while none grants one;
+    §16 does not list it. A granted ability is in no class pool or kit; `abilities/checkStatusLinks`
+    checks at boot, where `DefaultSystemPipeline` loads the statuses, that each `grants` names an
+    ability of slot kind `granted` and that each `onHit` step passes the registry's step check
+    (`AbilityRegistry.checkSteps`).
+  - **Wind-up (DEC-283 (5); readings in `INBOX.md` HC-Q66).** The press (Q) first puts `content/status-effects/furyWindup.ts`
+    (`fury-windup`, 0.3 s, `cannot-move` only, no control class) on the Vanguard with a `buff`
+    step, and the `dash` step waits `delaySeconds: 0.3`, so the Vanguard stands still 0.3 s, then
+    dashes the 3 m in 0.3 s (0.6 s from the press to the end of the dash). The way is fixed at the
+    press (the targeting's aim at the cast); the Vanguard can still attack and cast during the
+    wind-up, and a push still moves it, so the dash starts from where it then stands. Fury ending
+    during the wind-up does not cancel the dash (the delayed steps bullet above), and the 1 s
+    cooldown counts from the press. The client draws orange rings that close in on the Legend
+    over the wind-up (`game/views/WindupRingsView`, a status cue, [08](08-game-engine.md) §8) from a new
+    snapshot group, `EntitySnapshot.statuses` (each active status's `id`, `ticksActive` and
+    `ticksLeft`; `null` without `StatusEffects`; [03](03-game-model.md) §5). The rings' status id
+    is a client constant, the key of the rings in the client's `StatusCueRegistry`;
+    `loadDisplayContent()` publishes every status's id and display name
+    (`DisplayContent.statuses`), and `buildDisplayCatalogue` refuses at boot any status the
+    registry draws that core does not have (`main.tsx` passes the registry's ids; ADR 0023: a
+    missed rename fails the checks).
+  - **`heading` targeting.** `fury-dash` targets `heading`: its aim is one metre the way the
+    caster moves, or the way it faces when it stands still (DEC-270). Each targeting kind is a
+    strategy in `abilities/targeting/` (`SelfTargeting`, `DirectionalTargeting`,
+    `HeadingTargeting`; contract `CastTargeting`), registered with `registerTargeting` and bound
+    to each ability by the registry, as a restriction is. `CastValidator` asks the bound strategy
+    whether the aim blocks the cast (the check "a directional cast has a direction", ADR 0026,
+    now lives in `DirectionalTargeting`) and `AbilitySystem` asks it for the aim the cast runs
+    with, so no code branches on the targeting kind. The registry refuses at boot an ability
+    whose targeting kind has no strategy. §14's recipe and sketch do not list targeting
+    strategies yet.
+  - **Snapshot, bots and client.** `Snapshot.player` reports the eight slots; the bridge leaves
+    out `granted`, as it does `default-action`, so the HUD draws no slot for the dash
+    ([13](13-game-interface.md) §10). The client casts it at once in both cast modes (DEC-283
+    (9): no range overlay first) and never selects it for aiming. It knows this from the ability
+    now in the slot: `AbilityDisplay.usesAim` is `false` for `fury-dash`, published from the
+    `heading` strategy's `usesAim` (DEC-283 (8)), so it needs no pointer point either and the
+    client checks neither the slot nor the targeting kind. The HUD shows a prompt (key and name)
+    while the slot holds an ability (DEC-283 (7)). A bot may cast a filled `granted` slot
+    (`pickReadySlot`).
+- **Weapon Swap (`feat/zealot-weapon-swap`, PR 9, 2026-11-22; DEC-303).** The first artifact
+  (§11) and the first second weapon (§12) are built for the Zealot only.
+  - **Content.** `content/artifacts/weaponSwap.ts` (`weapon-swap`, class `warrior`, slot kind
+    `gadget`, `self` targeting, one `swap-weapon` step) is the one line of
+    `content/artifacts/artifactCatalogue.ts` (`ARTIFACTS`, 17 R10). `abilityCatalogue.ts` spreads
+    that list last into `ABILITIES`, so the ability registry resolves a gadget slot from the same
+    catalogue as every other slot. An artifact satisfies `AuthoredArtifact`
+    (`content/artifacts/artifacts.types.ts`, the authored form of §11's `ArtifactDefinition`),
+    which checks the `gadget` slot kind at compile time. Weapon Swap has no varieties. Its
+    cooldown, aether cost and name are `TUNE` in `weaponSwap.ts`.
+  - **Who carries what.** The Legend spec names its second weapon and its artifacts, as it names
+    its kit (DEC-198): `LegendSpecDefinition.secondaryWeaponId` and `artifacts` (`gadget-1`, then
+    `gadget-2`; `null` = empty). The Zealot (spec `assassin`) has `obsidian-bow` and
+    `['weapon-swap', null]` (key Z); every other spec has `null` and two empty slots. The class has
+    no `allowedArtifactIds` list yet (§2, 04 §5): no screen picks artifacts, so the spec fixes them.
+    `KnownAbilityRefsRule` checks that each artifact exists, is of the spec's class and has slot
+    kind `gadget`. `SecondaryWeaponRule` checks that `secondaryWeaponId` names a loaded weapon,
+    and that a spec has a second weapon exactly when one of its artifacts has a `swap-weapon`
+    step. These rules run in `loadDisplayContent`, not at simulation boot, as for every spec rule.
+  - **Runtime.** Every Legend installs a `Loadout` component (`components/Loadout.ts`), the weapon
+    part of §12 only: the start weapon (the spec's, DEC-387, else the class's default) and the
+    spec's second weapon (or none), each with its attacks loaded at spawn, and which one is in
+    hand. `Abilities` fills `gadget-1` and `gadget-2` from the spec's `artifacts`. The
+    `swap-weapon` effect
+    (`abilities/effects/SwapWeaponEffect.ts`, one line in `defaultAbilityRegistry.ts`) calls
+    `Loadout.swap()`, then `Combat.equip(attacks, weaponId)`: the new attack set, the same target
+    or aim point and attack timer, and the `basic` mode when the new weapon has no attack for the
+    current mode (the bow has no `melee`; a melee aim held through the swap stops, `INBOX.md`
+    HC-Q82). `StateHasher` adds a `loadout` field only while the
+    second weapon is in hand, so a run without a swap hashes as before. There is no
+    `LoadoutValidator`, no `apply(loadout)` and no `loadout/` folder yet.
+  - **Invariant.** `weapon-in-hand-matches-combat` (each tick, `error`;
+    `diagnostics/invariants/WeaponInHandMatchesCombatInvariant.ts`) flags an entity whose
+    `Combat.weaponId` is not `Loadout.inHand.weaponId`: a swap or an equip done around the effect.
+  - **Bots and client.** Bots never cast an ability authored `canBotCast: false`: `pickReadySlot`
+    asks the `SlotReadiness` port (`canBotCast`, implemented by `CastValidator`). Weapon Swap is
+    authored so, which keeps bot Zealots on the talons (`INBOX.md` HC-Q83, A); other gadgets stay
+    open to bots. The HUD's gadget frames come from the spec's artifacts: a filled artifact slot
+    shows the artifact's name and no icon, and an empty one keeps the class's entry
+    (`buildDisplayCatalogue`, `selectHudKit`; DEC-114). The weapon panel does not change with the
+    swap (the Zealot's weapon frame is empty, DEC-114). The owner answered `INBOX.md` HC-Q80 to
+    HC-Q86 in DEC-339; PR 9b builds the changed rules (HC-Q81, HC-Q82, HC-Q83, HC-Q86). The reset
+    of the weapon in hand is `INBOX.md` HC-B73.
+
+- **Magus passives (`feat/magus-passives`, 2026-11-23; DEC-330, DEC-337, DEC-338, DEC-361).** A
+  Legend's passive comes from its spec, else its class (`passiveOf`):
+  `LegendSpecDefinition.passiveId` (the specs in `content/legends/specs/`), and when that is
+  `null`, `LegendDefinition.defaultPassiveId` (`null` = no passive). The owner chose the passive by
+  sub-class for now (DEC-330 P1); the loadout's `passiveId` (§12) is not built.
+  `KnownAbilityRefsRule` checks that each id in a class's `passiveOptions`, its `defaultPassiveId`
+  and each spec `passiveId` is a `passive` ability of that class, and `PassiveInOptionsRule` checks
+  that the class default and a spec's `passiveId` are among the class's `passiveOptions`. A
+  passive ability costs no aether and has no cooldown (`loadAbilities`). Each of its steps is a
+  `buff` that puts a permanent status on the Legend at once (`checkStatusLinks`); Wrecking Run has
+  none (DEC-338 (5)). Where the code differs from §3, §6, §7 and §8:
+  - **The passive's cast (§7).** Its steps run as a cast at the caster in the `default-action`
+    slot, as a status's `onHit` steps do (`HitEffects`). A cast that says where it comes from (a
+    bar slot, a passive or a hit) is a follow-up after PRs #162 and #163 (`INBOX.md` HC-B40 (3)).
+    `StateHasher` adds the field `passive-due` only while a passive is due, so the golden replays
+    stay valid. On a Duel reset tick, a meter gain after the reset (a capture that ends on that
+    tick) is not multiplied (DEC-338).
+  - **Wrecking Run (§7).** Its passive ability has no steps (`effects: []`): its effect is the
+    Sentinel's movement numbers (DEC-307), not a status. It exists so that every id in
+    `passiveOptions` is an ability.
+  - **New stats (§8; DEC-337).** `abilityPotency` multiplies the damage of an ability's `damage`
+    steps. `abilityDuration` stretches the time of every status that an ability's step applies:
+    `buff`, `debuff`, and the `staggered` and `knockup` of a `knockback` (DEC-337 (4)); at least
+    one tick, and a status with no end stays without one. A knock-back's push keeps its travel
+    time. A status with `hasFixedDuration` is never stretched, because its time matches a step of
+    its ability (Fury's wind-up; DEC-361). `ultimateGain` multiplies each gain of the ultimate
+    meter, not a loss (§6; `UltimateCharge`), so the meter still moves only on an event
+    (DISC-44). Erudition holds all three (`content/status-effects/erudition.ts`). Basic attacks do
+    not change: a status's `onHit` steps (`HitEffects`) read 1 for both ability stats.
+  - **How a step applies a status (§3; HC-B51, built, signed off as DEC-419).**
+    `CastContext` does not carry the `StatusEffectApplier`. A step calls
+    `CastContext.applyStatus(targetId, step)`, which credits the caster and stretches the time
+    (`StatusEffectApplier.durationFor`), so no step can miss the stretch.
+  - **Modifier scaled by lost health (§8).** A `StatModifier` can have `byLostHealth: { fullAt }`:
+    no effect at full health, its full value at `fullAt` of max health or less, in a straight
+    line between. Only `damageDealt` and `damageTaken` take it, and `0 <= fullAt < 1`
+    (`loadStatusEffects`). `StatusEffects.multiplier(stat, healthFraction)` reads it;
+    `StatusModifierStep` passes each side's health. Necromancy holds both stats and its `fullAt`
+    (`content/status-effects/necromancy.ts`); a shield does not count as health (DEC-338).
+  - **`CastContext.potency` (§3).** It is the status part only. The level growth stays in
+    `scaled(field, value)` (§13). `CastFacts` carries `potency` and `stretch`: `AbilitySystem`
+    reads the caster's `abilityPotency` and `abilityDuration` on each tick that steps of the cast
+    fire, not once per cast, so the steps that fire on one tick share them.
 
 ## Related
 

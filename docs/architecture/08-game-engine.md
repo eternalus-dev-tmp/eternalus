@@ -279,6 +279,13 @@ flowchart LR
   by `HealthBarVisibility` (DEC-195), which reads `damage-applied` and `entity-removed` through
   `Simulation.on`, as §6 designs `SoundView`; `Match` injects its rule into the layer, because
   views read only snapshots.
+- Status cues: for each status an entity has, `EntityLayer` draws the cue view registered for its
+  id in the `StatusCueRegistry` (`defaultStatusCueRegistry.ts`; a new cue is one `StatusCueView`
+  and one `register` line), after every entity of its layer and before the health bars. Fury's
+  dash wind-up (DEC-283) has `WindupRingsView`: orange rings around the Legend that close in as
+  the status's time passes, read from the snapshot (`EntitySnapshot.statuses`); the look is in
+  `WindupRingsView.constants.ts`. `main.tsx` passes the registry's `statusIds` to the display
+  catalogue's boot check, which refuses a status core does not have (ADR 0023).
 - Fallen Legend bodies: `LegendBodies` (`game/`) reads `entity-removed` with the cause `died`
   through `Simulation.on` and keeps where each Legend last stood, from the latest snapshot; the
   view draws those bodies greyed out for the rest of the match (DEC-295). Presentation only: core
@@ -348,7 +355,8 @@ rounds each interval to the clock's step (see "One 60 Hz frame") before it picks
 compares whole clock steps (integers), so floating-point noise cannot move a reading over an edge.
 One injected isolation flag, which the composition root reads from `crossOriginIsolated`, picks
 the step and the first edge (DEC-368).
-GC-free hot paths come from pooling (projectiles, particles, events), pre-allocated typed arrays
+GC-free hot paths come from pooling (particles; projectiles only if the soak test shows pauses
+from them, DEC-309; event payloads only once profiling shows GC pauses, DEC-94), pre-allocated typed arrays
 (spatial hash, flow fields, snapshot buffers) and scratch vectors in steering
 ([research §6](../research/game-architecture-and-performance-research.md#6-object-pooling-and-gc-avoidance)).
 Profile before optimising; struct-of-arrays layouts are adopted only where a measure shows a hot
@@ -428,7 +436,7 @@ HUD and character select (`feat/hud-and-character-select`, 2026-10-26; DEC-50):
   the match factory that only `main.tsx` binds, and `MatchHost` owns the window, document and
   canvas listeners, the devices and the ordered teardown.
 - The tick has `PlayerCommands` read the intent source (`input.read`) and enqueue `move`, `stop`
-  or `attack-target`, steps the simulation, swaps the snapshots and lets `MatchBridge`
+  or `attack-aim` (DEC-319), steps the simulation, swaps the snapshots and lets `MatchBridge`
   publish; there is no `devices.poll()` or `inputMapper.map` step and no `PerfMonitor` yet.
 - The minimap is drawn into the main canvas, clipped to the HUD's ring
   ([06](06-map-and-minimap.md) §10), not into a separate `'minimap'` layer.

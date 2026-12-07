@@ -17,12 +17,16 @@ export const MAP_OBJECT_HEALTH = {
   terrain: null,
   stronghold: 10000,
   cathedral: null,
-  // Unused: a lane tower's own map object (its keep) is always its body, and
-  // shares its one health pool (DEC-185 B; DEC-217 (13): only towers share a pool, the palace and
-  // gates keep their own health).
+  // Unused: a lane tower's own map object (its keep) is always its body, and shares its one
+  // health pool (DEC-185 B; DEC-217 (13)). The palace (its floor, `stronghold` above) and the gates
+  // keep their own health; a hit on the palace floor never takes the Stronghold's (DEC-344 (4)).
+  // The Stronghold's outer walls and throne (`MapObject.partOf`) share the Stronghold's pool, so
+  // their `wall` and `furniture` health is unused (DEC-386 (1)).
   'spawner-tower': 3000,
   'buff-tower': 2500,
-  turret: 600,
+  // The pylon's own health: the turret is mounted on it and has its own (DEC-388).
+  // DEC-396 (HC-Q120 (1) B): the same as a wall segment.
+  turret: 2000,
   gate: 3000,
 } as const satisfies Record<MapObjectKind, number | null>;
 

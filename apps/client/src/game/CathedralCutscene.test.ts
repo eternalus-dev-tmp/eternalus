@@ -57,6 +57,9 @@ const GEM: EntitySnapshot = {
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
+  swing: null,
   aura: null,
   gem: null,
 };
@@ -72,6 +75,7 @@ const snapshotAt = (tick: number, isDuel = false): Snapshot => ({
     humanLegendId: null,
     ...(isDuel ? { duel: { kills: { light: 0, dark: 0 }, killTarget: 5 } } : {}),
   },
+  player: null,
   entities: tick < ERUPTION ? [GEM] : [],
   hordes: [],
   teams: {

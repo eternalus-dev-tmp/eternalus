@@ -10,6 +10,7 @@ import type { EntityView } from './EntityView.types';
 import { createDefaultViewRegistry } from './defaultViewRegistry';
 import { LegendView } from './LegendView';
 import { MobView } from './MobView';
+import { ProjectileView } from './ProjectileView';
 import { StructureView } from './StructureView';
 import { ViewRegistry } from './ViewRegistry';
 
@@ -26,8 +27,11 @@ const entity = (kind: string, family: string): EntitySnapshot => ({
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 });
 
 describe('createDefaultViewRegistry', () => {
@@ -43,6 +47,7 @@ describe('createDefaultViewRegistry', () => {
     expect(registry.viewFor(entity('pillar', 'obstacle'))).toBeInstanceOf(DefaultEntityView);
     expect(registry.viewFor(entity('pillar', 'obstacle'))).not.toBeInstanceOf(MobView);
     expect(registry.viewFor(entity('capture-point', 'zone'))).toBeInstanceOf(CapturePointView);
+    expect(registry.viewFor(entity('arrow', 'projectile'))).toBeInstanceOf(ProjectileView);
     expect(registry.viewFor(entity('cathedral-gem', 'structure'))).toBeInstanceOf(CathedralGemView);
   });
 
@@ -60,6 +65,7 @@ describe('createDefaultViewRegistry', () => {
       entity: jumping,
       position: { x: 0, y: 0 },
       facing: { x: 1, y: 0 },
+      tick: 0,
       height: 1.5,
       isFocused: false,
       frameTick: 0,
@@ -75,10 +81,8 @@ describe('createDefaultViewRegistry', () => {
   it('passes unknown kinds to the reporter it is given', () => {
     const unknown: string[] = [];
 
-    createDefaultViewRegistry((kind) => unknown.push(kind)).viewFor(
-      entity('projectile', 'projectile'),
-    );
+    createDefaultViewRegistry((kind) => unknown.push(kind)).viewFor(entity('banner', 'decoration'));
 
-    expect(unknown).toEqual(['projectile']);
+    expect(unknown).toEqual(['banner']);
   });
 });

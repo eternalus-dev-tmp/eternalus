@@ -30,7 +30,7 @@ function setUp(canvas = new FakeViewportCanvas()) {
     gameConfig: CONFIG,
     legendSpriteWidths: SHIPPED_SPRITE_WIDTHS,
     bus: new TypedEventBus<BridgeEventMap>(),
-    settings: { bindings: null, current: null },
+    settings: { bindings: null, castMode: null, current: null },
     prefersReducedMotion: () => {
       motion.reads += 1;
       return false;

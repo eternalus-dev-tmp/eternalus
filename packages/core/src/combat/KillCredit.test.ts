@@ -47,7 +47,7 @@ const setUp = (
 ) => {
   const state = new GameState(createDefaultGameConfig(), 1);
   const scoring = loadScoring(state.config.tickRate);
-  const score = new Scoring(state, createDefaultScoringRules(scoring));
+  const score = new Scoring(state, createDefaultScoringRules(scoring, state.events));
   const damage = new DamagePipeline(
     steps,
     new KillCredit(scoring.assistWindowTicks, CATHEDRAL_GEM.statusIds, lastLegendHitIds),

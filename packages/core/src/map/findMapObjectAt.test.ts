@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findMapObjectAt } from './findMapObjectAt';
-import type { MapObject } from '../content/maps/mapObjects.types';
+import type { MapObject, MapObjectSnapshot } from '../content/maps/mapObjects.types';
 
 describe('findMapObjectAt', () => {
   it('selects a living object by exact shape and excludes destroyed and indestructible objects', () => {
@@ -19,15 +19,17 @@ describe('findMapObjectAt', () => {
         ],
       },
     ];
-    const state = {
+    const state: MapObjectSnapshot = {
       id: 'house',
       entityId: 'entity-1',
       health: { current: 100, max: 100 },
-      isDestroyed: false,
+      condition: 'standing',
     };
     expect(findMapObjectAt(objects, [state], { x: 2, y: 2 })).toBe('entity-1');
     expect(findMapObjectAt(objects, [state], { x: 0, y: 0 })).toBeNull();
-    expect(findMapObjectAt(objects, [{ ...state, isDestroyed: true }], { x: 2, y: 2 })).toBeNull();
+    expect(
+      findMapObjectAt(objects, [{ ...state, condition: 'destroyed' }], { x: 2, y: 2 }),
+    ).toBeNull();
     // An indestructible object has neither an entity nor a pool.
     expect(
       findMapObjectAt(objects, [{ ...state, entityId: null, health: null }], { x: 2, y: 2 }),
@@ -49,7 +51,12 @@ describe('findMapObjectAt', () => {
         ],
       ],
     };
-    const state = { id: wall.id, entityId: 'tower-entity', health: null, isDestroyed: false };
+    const state: MapObjectSnapshot = {
+      id: wall.id,
+      entityId: 'tower-entity',
+      health: null,
+      condition: 'standing',
+    };
     expect(findMapObjectAt([wall], [state], { x: 5, y: 0.5 })).toBe('tower-entity');
   });
 });

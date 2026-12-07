@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { loadAbilities } from '../../content/abilities/loadAbilities';
 
 import { Health } from '../../components/Health';
 import { WinObjective } from '../../components/WinObjective';
@@ -8,6 +9,7 @@ import { RUINED_FORT_WALL_DEFINITION } from '../../content/maps/mapObjectDefinit
 import { loadDefaultContent } from '../../content/loadDefaultContent';
 import { loadScoring } from '../../content/match/loadScoring';
 import { loadLevelCurves } from '../../content/progression/loadLevelCurves';
+import { ULTIMATE_CHARGE } from '../../content/progression/ultimateCharge';
 import { XP_SOURCES } from '../../content/progression/xpSources';
 import { loadWeapons } from '../../content/weapons/loadWeapons';
 import { DefaultInvariantRunner } from '../../diagnostics/DefaultInvariantRunner';
@@ -48,27 +50,34 @@ const playOut = (prepare: (state: GameState) => void = () => undefined) => {
     logger,
     scoring: loadScoring(CONFIG.tickRate),
   });
-  const pipeline = new DefaultSystemPipeline({
-    assistWindowTicks: ASSIST_WINDOW_TICKS,
-    invariants: new DefaultInvariantRunner({
-      debug: TEST_DEBUG_CONFIG,
-      logger,
-      curves: CURVES,
-      phaseOrder: MATCH_PHASES,
-      terminalPhases: TERMINAL_MATCH_PHASES,
-    }),
-    state,
-    progression: { units: UNITS, curves: CURVES, xpSources: XP_SOURCES },
-    director,
-    ruinWall: RUINED_FORT_WALL_DEFINITION,
-  });
-  director.start(state);
   const factory = new EntityFactory(
     createDefaultEntityRegistry(),
     UNITS,
     undefined,
     loadWeapons(CONFIG.tickRate),
   );
+  const pipeline = new DefaultSystemPipeline({
+    assistWindowTicks: ASSIST_WINDOW_TICKS,
+    invariants: new DefaultInvariantRunner({
+      debug: TEST_DEBUG_CONFIG,
+      logger,
+      abilities: loadAbilities(30),
+      curves: CURVES,
+      phaseOrder: MATCH_PHASES,
+      terminalPhases: TERMINAL_MATCH_PHASES,
+    }),
+    state,
+    factory,
+    progression: {
+      units: UNITS,
+      curves: CURVES,
+      xpSources: XP_SOURCES,
+      ultimateCharge: ULTIMATE_CHARGE,
+    },
+    director,
+    ruinWall: RUINED_FORT_WALL_DEFINITION,
+  });
+  director.start(state);
   const warrior = factory.create('warrior', 'warrior', { position: { x: 0, y: 0 }, team: 'light' });
   const objective = factory.create('light-mob', 'training-dummy', {
     position: { x: 1, y: 0 },
@@ -146,6 +155,7 @@ describe('losing the last win objective (scenario)', () => {
       events.emit('structure-destroyed', {
         entityId: 'entity-99',
         kind: 'spawner-tower',
+        definitionId: 'spawner-tower',
         team: 'dark',
         lane: null,
       });

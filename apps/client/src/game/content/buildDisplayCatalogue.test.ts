@@ -1,4 +1,4 @@
-import { loadDisplayContent } from '@eternalus/core';
+import { createDefaultGameConfig, loadDisplayContent } from '@eternalus/core';
 import { describe, expect, it } from 'vitest';
 
 import type { EffectsRenderer, LegendClassCard } from '../../bridge/catalogue.types';
@@ -9,7 +9,7 @@ import { CLASS_PRESENTATION } from './classPresentation';
 import { HUD_PRESENTATION } from './hudPresentation';
 import { CATALOGUE_PRESENTATION } from './screenPresentation';
 
-const CONTENT = loadDisplayContent();
+const CONTENT = loadDisplayContent(createDefaultGameConfig().tickRate);
 const KNOWN = new Set(ASSET_MANIFEST.assets.map((entry) => entry.id));
 const NONE: DisplayOverrides = { effectsRenderer: null, uiEnhancements: null };
 
@@ -18,6 +18,7 @@ function build(
     readonly content?: Partial<typeof CONTENT>;
     readonly presentation?: Partial<CataloguePresentation>;
     readonly known?: ReadonlySet<string>;
+    readonly drawn?: readonly string[];
     readonly renderer?: EffectsRenderer | null;
   } = {},
 ) {
@@ -25,6 +26,7 @@ function build(
     content: { ...CONTENT, ...change.content },
     presentation: { ...CATALOGUE_PRESENTATION, ...change.presentation },
     knownAssetIds: change.known ?? KNOWN,
+    drawnStatusIds: change.drawn ?? [],
     overrides: change.renderer === undefined ? NONE : { ...NONE, effectsRenderer: change.renderer },
   });
 }
@@ -67,6 +69,73 @@ const without = (id: string): ReadonlySet<string> => new Set([...KNOWN].filter((
 const omit = <T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([candidate]) => candidate !== key));
 
+describe('buildDisplayCatalogue kits', () => {
+  const oracleOf = (cards: readonly LegendClassCard[]) =>
+    classCard(cards, 'magus').specs.find((spec) => spec.specId === 'oracle');
+
+  it("gives a Legend with no kit of its own its class's default kit, from content (DEC-199)", () => {
+    const rows = oracleOf(build().legendClasses)?.details.map((row) => row.kit);
+    expect(rows?.map((kit) => [kit?.slot, kit?.displayName])).toEqual([
+      ['ability-4', 'Death Ray'],
+      ['ability-1', 'Shockwave'],
+      ['ability-2', 'Sanctuary'],
+      ['ability-3', 'Imbue'],
+    ]);
+    expect(rows?.[1]).toMatchObject({ cost: { kind: 'aether', amount: 50 }, cooldownSeconds: 14 });
+  });
+
+  it("uses a Legend's own kit instead, with no change outside content", () => {
+    const specs = CONTENT.specs.map((spec) =>
+      spec.id === 'oracle'
+        ? {
+            ...spec,
+            kit: { abilities: ['imbue', 'sanctuary', 'shockwave'], ultimate: 'death-ray' } as const,
+          }
+        : spec,
+    );
+    const names = oracleOf(build({ content: { specs } }).legendClasses)?.details.map(
+      (row) => row.displayName,
+    );
+    expect(names).toEqual(['Death Ray', 'Imbue', 'Sanctuary', 'Shockwave']);
+  });
+
+  it('marks an ability not built yet, and shows the ultimate as charge-based', () => {
+    const [ultimate, slam] = oracleOf(build().legendClasses)?.details.map((row) => row.kit) ?? [];
+    expect(ultimate).toMatchObject({
+      isAvailable: false,
+      cost: { kind: 'charge' },
+      cooldownSeconds: null,
+    });
+    expect(slam).toMatchObject({ abilityId: 'shockwave', isAvailable: true });
+  });
+
+  it('carries every ability for the match overlay', () => {
+    expect(build().abilities).toBe(CONTENT.abilities);
+  });
+});
+
+describe('buildDisplayCatalogue gadgets (DEC-303)', () => {
+  const specOf = (specId: string) =>
+    build()
+      .legendClasses.flatMap((card) => card.specs)
+      .find((spec) => spec.specId === specId);
+
+  it("names the Zealot's gadget-1 after its artifact", () => {
+    expect(specOf('assassin')?.gadgets).toEqual([{ slot: 'gadget-1', displayName: 'Weapon Swap' }]);
+  });
+
+  it('gives a spec with no artifacts no gadgets', () => {
+    expect(specOf('oracle')?.gadgets).toEqual([]);
+  });
+
+  it('throws naming an artifact that is not an ability', () => {
+    const specs = CONTENT.specs.map((spec) =>
+      spec.id === 'assassin' ? { ...spec, artifacts: ['no-such', null] as const } : spec,
+    );
+    expect(() => build({ content: { specs } })).toThrow(/assassin.*no-such/);
+  });
+});
+
 describe('buildDisplayCatalogue', () => {
   it('joins core detail names with presentation icons in slot order', () => {
     const magusPresentation = CLASS_PRESENTATION.magus;
@@ -105,18 +174,16 @@ describe('buildDisplayCatalogue', () => {
     ]);
     expect(magus.layoutOverrides.alternate?.details?.[2]?.displayName).toBe('Arcane Intellect');
     expect(magus.layoutOverrides.alternate?.description).toMatch(/^The masters of Aether/);
-    // The Legend whose detail rows core names; presentation gives them icons. Ultimate on top,
-    // then abilities 1 to 3, no Aetheric Recall (DEC-65); Unison Ward is ability 1 (DEC-103).
-    const detailed = CONTENT.specs.find((spec) => spec.detailNames.ultimate !== null);
-    expect(magus.specs.find((spec) => spec.specId === detailed?.id)?.details).toEqual([
-      {
-        slot: 'ultimate',
-        displayName: 'Severed Accord',
-        iconAssetId: 'oracle-detail-severed-accord',
-      },
-      { slot: 'ability-1', displayName: 'Unison Ward', iconAssetId: 'oracle-detail-unison-ward' },
-      { slot: 'ability-2', displayName: null, iconAssetId: null },
-      { slot: 'ability-3', displayName: null, iconAssetId: null },
+    // A Legend's rows are its kit's (DEC-199), under the presentation's icons: the Oracle has no
+    // kit of its own, so these are the Magus kit, not its old "Severed Accord" / "Unison Ward".
+    const oracle = magus.specs.find((spec) => spec.specId === 'oracle');
+    expect(
+      oracle?.details.map(({ slot, displayName, iconAssetId }) => [slot, displayName, iconAssetId]),
+    ).toEqual([
+      ['ultimate', 'Death Ray', 'oracle-detail-severed-accord'],
+      ['ability-1', 'Shockwave', 'oracle-detail-unison-ward'],
+      ['ability-2', 'Sanctuary', null],
+      ['ability-3', 'Imbue', null],
     ]);
     expect(classCard(build().legendClasses, 'warrior').details).toEqual([
       { slot: 'signature', displayName: null, iconAssetId: null },
@@ -223,6 +290,17 @@ describe('buildDisplayCatalogue', () => {
       'asset "warrior-weapon-battle-axe"',
     );
     expect(() => build({ known: without('selection-backdrop') })).toThrow('"selection-backdrop"');
+  });
+
+  it('throws naming the first status the canvas draws that core does not have', () => {
+    const statuses = CONTENT.statuses.filter((status) => status.id !== 'fury-windup');
+    expect(() => build({ content: { statuses }, drawn: ['fury-windup'] })).toThrow(
+      'status "fury-windup" is not in the core status effects',
+    );
+    expect(() => build({ drawn: ['fury-windup', 'no-such-status', 'other'] })).toThrow(
+      'status "no-such-status" is not in the core status effects',
+    );
+    expect(() => build({ drawn: ['fury-windup'] })).not.toThrow();
   });
 
   it('lists core classes in order with their specs in core order, then the locked classes', () => {
@@ -384,6 +462,7 @@ describe('buildDisplayCatalogue', () => {
         content: CONTENT,
         presentation: { ...CATALOGUE_PRESENTATION, uiEnhancements: presentation },
         knownAssetIds: KNOWN,
+        drawnStatusIds: [],
         overrides: { ...NONE, uiEnhancements: override },
       }).uiEnhancements;
 

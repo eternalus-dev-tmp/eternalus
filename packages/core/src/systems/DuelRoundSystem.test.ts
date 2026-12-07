@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { DamagePipeline } from '../combat/DamagePipeline';
+import { StatusEffectApplier } from '../combat/StatusEffectApplier';
+import { Abilities } from '../components/Abilities';
 import { damageStepsWithoutLaneProgress } from '../combat/__fixtures__/damageSteps';
 import { Combat } from '../components/Combat';
 import { Health } from '../components/Health';
 import { Jump } from '../components/Jump';
 import { LastEnemyHit } from '../components/LastEnemyHit';
+import { Movement } from '../components/Movement';
 import { StatusEffects } from '../components/StatusEffects';
 import { loadStatusEffects } from '../content/status-effects/loadStatusEffects';
 import { Transform } from '../components/Transform';
@@ -14,6 +17,7 @@ import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { NullLogger } from '../diagnostics/NullLogger';
 import { Entity } from '../entities/Entity';
 import { KillCountCondition } from '../match/conditions/KillCountCondition';
+import type { GameEventMap } from '../state/GameEvents.types';
 import { GameState } from '../state/GameState';
 import type { PlayableTeam } from '../teams/teams.types';
 import { DuelRoundSystem } from './DuelRoundSystem';
@@ -34,7 +38,8 @@ const setUp = (killTarget = 10) => {
   const state = new GameState(createDefaultGameConfig(), 1);
   state.match.startDuel(killTarget);
   const damage = new DamagePipeline(damageStepsWithoutLaneProgress());
-  const system = new DuelRoundSystem(STARTS);
+  const applier = new StatusEffectApplier(loadStatusEffects(30, 2));
+  const system = new DuelRoundSystem(STARTS, applier);
   let next = 0;
   const add = (team: PlayableTeam | 'neutral', isSeat: boolean): Entity => {
     next += 1;
@@ -56,7 +61,7 @@ const setUp = (killTarget = 10) => {
   const run = (): void => {
     system.update({ state, logger: new NullLogger() });
   };
-  return { state, add, hit, run };
+  return { state, applier, add, hit, run };
 };
 
 describe('DuelRoundSystem', () => {
@@ -120,7 +125,9 @@ describe('DuelRoundSystem', () => {
     const { add, hit, run } = setUp();
     const light = add('light', true);
     const dark = add('dark', true);
-    light.addComponent(new Combat({ strategy: 'melee', damage: 1, reach: 1, interval: 1 }));
+    light.addComponent(
+      new Combat({ basic: { strategy: 'melee', damage: 1, reach: 1, interval: 1 } }),
+    );
     light.getComponent(Combat).setTarget(dark.id);
     hit(dark, light);
 
@@ -141,6 +148,96 @@ describe('DuelRoundSystem', () => {
     run();
 
     expect(statuses.active).toHaveLength(0);
+  });
+
+  it('ends each status through the applier: one status-expired each, and Fury takes its dash with it', () => {
+    const { state, applier, add, hit, run } = setUp();
+    const light = add('light', true);
+    const dark = add('dark', true);
+    light.addComponent(new StatusEffects());
+    const bar = new Abilities({
+      abilities: ['blade-runner', 'veil', 'hamstring'],
+      ultimate: 'fury',
+    });
+    light.addComponent(bar);
+    applier.apply(state, light.id, 'fury', light.id);
+    applier.apply(state, light.id, 'bleed', dark.id);
+    const expired: GameEventMap['status-expired'][] = [];
+    state.events.on('status-expired', (payload) => expired.push(payload));
+    hit(dark, light);
+
+    run();
+
+    expect(bar.slot('granted')?.abilityId).toBeNull();
+    expect(expired).toEqual([
+      { entityId: light.id, statusId: 'fury', sourceId: light.id },
+      { entityId: light.id, statusId: 'bleed', sourceId: dark.id },
+    ]);
+  });
+
+  it('ends the dash or knock-back of a reset Legend, so it does not slide off its start point', () => {
+    const { add, hit, run } = setUp();
+    const light = add('light', true);
+    const dark = add('dark', true);
+    const movement = new Movement({ maxSpeed: 1, acceleration: 1, mass: 1 });
+    movement.push({ x: 6, y: 0 }, 3);
+    light.addComponent(movement);
+    hit(dark, light);
+
+    run();
+
+    expect(movement.isForced).toBe(false);
+  });
+
+  it('drops the steps still to come of a reset Legend’s casts (Fury’s dash after its wind-up)', () => {
+    const { add, hit, run } = setUp();
+    const light = add('light', true);
+    const dark = add('dark', true);
+    const bar = new Abilities({
+      abilities: ['blade-runner', 'veil', 'hamstring'],
+      ultimate: 'fury',
+    });
+    bar.keepCast({
+      abilityId: 'fury-dash',
+      slot: 'granted',
+      aim: { point: { x: 100, y: 99 }, targetId: null },
+      origin: { x: 99, y: 99 },
+      casterLevel: 1,
+      tick: 0,
+      nextStep: 1,
+    });
+    light.addComponent(bar);
+    hit(dark, light);
+
+    run();
+
+    expect(bar.castsInProgress).toEqual([]);
+  });
+
+  it("readies both Legends' abilities but their ultimates (FR-117, DEC-411 (1))", () => {
+    const { add, hit, run } = setUp();
+    const light = add('light', true);
+    const dark = add('dark', true);
+    const bars = [light, dark].map((legend) => {
+      const bar = new Abilities({
+        abilities: ['blade-runner', 'veil', 'hamstring'],
+        ultimate: 'fury',
+      });
+      for (const runtime of bar.slots) runtime.cooldownUntilTick = 900;
+      legend.addComponent(bar);
+      return bar;
+    });
+    hit(dark, light);
+
+    run();
+
+    const cooldowns = bars.map((bar) =>
+      (['ability-1', 'ability-4'] as const).map((slot) => bar.slot(slot)?.cooldownUntilTick),
+    );
+    expect(cooldowns).toEqual([
+      [0, 900], // light survived: its other abilities are ready too (DEC-411 (1))
+      [0, 900], // dark fell: its other abilities are ready (FR-117), the ultimate keeps its cooldown
+    ]);
   });
 
   it("forgets a reset Legend's last enemy hit, so it earns no gem kill in the next round (DEC-346)", () => {

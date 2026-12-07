@@ -14,6 +14,7 @@ import { LaneFlowFields } from '../map/LaneFlowFields';
 import { SpaceIndex } from '../physics/SpaceIndex';
 import { GameState } from '../state/GameState';
 import { matchWorldOf } from '../state/__fixtures__/matchWorld';
+import { ReachQuery } from '../state/ReachQuery';
 import { PathingSystem } from './PathingSystem';
 import { FORMATIONS, logger, STRATEGIES } from './__fixtures__/pathingSystemSetup';
 
@@ -63,7 +64,7 @@ const courtMatch = () => {
       space.add(entity.id, x, y);
     });
     space.commit();
-    new PathingSystem(STRATEGIES, FORMATIONS, HORDE_STEERING.slotArrivalRadius, {
+    new PathingSystem(STRATEGIES, FORMATIONS, HORDE_STEERING.slotArrivalRadius, new ReachQuery(), {
       flowFields,
       forts: [WALLED_COURT.box, PALACE],
     }).update({ state, logger });
@@ -136,7 +137,7 @@ describe('PathingSystem in a fort court (DEC-217 (15))', () => {
     expect(paths.exitWaypoint({ x: 23, y: 20 }, way)).toBe(true);
     expect(way.x).toBeLessThan(23);
 
-    new PathingSystem(STRATEGIES, FORMATIONS, HORDE_STEERING.slotArrivalRadius, {
+    new PathingSystem(STRATEGIES, FORMATIONS, HORDE_STEERING.slotArrivalRadius, new ReachQuery(), {
       flowFields,
       forts: [WALLED_COURT.box],
     }).update({ state, logger });

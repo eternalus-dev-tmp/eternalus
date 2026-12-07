@@ -14,6 +14,7 @@ import { RecordingRenderer } from '../engine/render/RecordingRenderer';
 import type { DrawContext } from '../engine/render/Canvas2dRenderer.types';
 import type { ScreenRect, WorldPoint } from '../engine/render/Renderer.types';
 import { createDefaultViewRegistry } from './defaultViewRegistry';
+import { StatusCueRegistry } from './StatusCueRegistry';
 import { EntityLayer } from './EntityLayer';
 import { MINI_MAP_MOB_GLYPH } from './entityViews.constants';
 import { MapView } from './MapView';
@@ -361,8 +362,11 @@ describe('MiniMapView unit markers (DEC-187)', () => {
       aether: null,
       area: null,
       capture: null,
+      statuses: null,
+      projectile: null,
       aura: null,
       gem: null,
+      swing: null,
     };
     const counters = { unitsRequested: 0, unitsSuppressed: 0, towersLostByLane: {} };
     const snapshot: Snapshot = {
@@ -374,12 +378,14 @@ describe('MiniMapView unit markers (DEC-187)', () => {
         countdownEndTick: 0,
         humanLegendId: null,
       },
+      player: null,
       entities: [minion],
       hordes: [],
       teams: { light: counters, dark: counters },
     };
     const units = new EntityLayer(
       createDefaultViewRegistry(),
+      new StatusCueRegistry(),
       () => false,
       () => null,
     );

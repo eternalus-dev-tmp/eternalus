@@ -16,8 +16,11 @@ const entity = (id: string, x: number, isGem: boolean): EntitySnapshot => ({
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: isGem ? { holder: 'neutral', glowTicksLeft: 0, glowHits: 0, ticksSinceHit: null } : null,
+  swing: null,
 });
 
 describe('findGemAt', () => {

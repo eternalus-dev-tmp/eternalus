@@ -6,10 +6,12 @@ import { Health } from '../components/Health';
 import { LastLegendHits } from '../components/LastLegendHits';
 import { createDefaultGameConfig } from '../config/defaultGameConfig';
 import { MATCH_PHASES, TERMINAL_MATCH_PHASES } from '../config/matchPhases';
+import { loadAbilities } from '../content/abilities/loadAbilities';
 import { loadDefaultContent } from '../content/loadDefaultContent';
 import { RUINED_FORT_WALL_DEFINITION } from '../content/maps/mapObjectDefinitions';
 import { loadScoring } from '../content/match/loadScoring';
 import { loadLevelCurves } from '../content/progression/loadLevelCurves';
+import { ULTIMATE_CHARGE } from '../content/progression/ultimateCharge';
 import { XP_SOURCES } from '../content/progression/xpSources';
 import { STRUCTURE_DEFINITIONS } from '../content/structures/structureCatalogue';
 import { loadWeapons } from '../content/weapons/loadWeapons';
@@ -34,12 +36,20 @@ const setUp = (assistWindowTicks = loadScoring(config.tickRate).assistWindowTick
     invariants: new DefaultInvariantRunner({
       debug: TEST_DEBUG_CONFIG,
       logger,
+      abilities: loadAbilities(config.tickRate),
       curves: loadLevelCurves(),
       phaseOrder: MATCH_PHASES,
       terminalPhases: TERMINAL_MATCH_PHASES,
     }),
     state,
-    progression: { units: UNITS, curves: loadLevelCurves(), xpSources: XP_SOURCES },
+    // Warriors fire no shot and nothing spawns here, so this factory builds nothing.
+    factory: new EntityFactory(createDefaultEntityRegistry(), UNITS),
+    progression: {
+      units: UNITS,
+      curves: loadLevelCurves(),
+      xpSources: XP_SOURCES,
+      ultimateCharge: ULTIMATE_CHARGE,
+    },
     director: { update: () => undefined },
     ruinWall: RUINED_FORT_WALL_DEFINITION,
     assistWindowTicks,

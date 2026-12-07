@@ -19,8 +19,11 @@ const dummy = (team: EntitySnapshot['team']): EntitySnapshot => ({
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 });
 
 const AT = { x: 10, y: 20 };
@@ -36,6 +39,7 @@ describe('DefaultEntityView', () => {
         entity: dummy('dark'),
         position: AT,
         facing: EAST,
+        tick: 0,
         isFocused: false,
         frameTick: 0,
         time: 0,
@@ -56,6 +60,7 @@ describe('DefaultEntityView', () => {
         entity: dummy('light'),
         position: AT,
         facing: EAST,
+        tick: 0,
         isFocused: true,
         frameTick: 0,
         time: 0,
@@ -76,6 +81,7 @@ describe('DefaultEntityView', () => {
         entity: dummy('neutral'),
         position: AT,
         facing: EAST,
+        tick: 0,
         isFocused: false,
         frameTick: 0,
         time: 0,
@@ -83,7 +89,15 @@ describe('DefaultEntityView', () => {
       renderer,
     );
     view.draw(
-      { entity: dummy(null), position: AT, facing: EAST, isFocused: false, frameTick: 0, time: 0 },
+      {
+        entity: dummy(null),
+        position: AT,
+        facing: EAST,
+        tick: 0,
+        isFocused: false,
+        frameTick: 0,
+        time: 0,
+      },
       renderer,
     );
 
@@ -101,6 +115,7 @@ describe('DefaultEntityView', () => {
         entity: dummy('dark'),
         position: AT,
         facing: EAST,
+        tick: 0,
         isFocused: false,
         frameTick: 0,
         time: 0,

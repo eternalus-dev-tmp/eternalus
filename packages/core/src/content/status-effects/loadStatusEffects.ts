@@ -1,12 +1,23 @@
 import { TickRate } from '../../utils/TickRate';
 import { ContentCatalogue } from '../ContentCatalogue';
 import { ContentValidationError } from '../ContentValidationError';
+import { stepInTicks, timeProblems } from '../timesInTicks';
 import { STATUS_EFFECTS } from './statusEffectCatalogue';
-import type { AuthoredStatusEffect, StatusEffectDefinition } from './statusEffects.types';
+import type {
+  AuthoredStatusEffect,
+  StatusEffectDefinition,
+  StatusStat,
+} from './statusEffects.types';
 
 const KEBAB_ID = /^[a-z]+(-[a-z]+)*$/;
 
 const isPositive = (value: number): boolean => value > 0 && Number.isFinite(value);
+
+/**
+ * The stats whose reader passes the holder's health to `StatusEffects.multiplier`
+ * (`StatusModifierStep`), so the only ones a `byLostHealth` modifier may scale.
+ */
+const HEALTH_SCALED_STATS: ReadonlySet<StatusStat> = new Set(['damageDealt', 'damageTaken']);
 
 /** What is wrong with `status` before (times) and after (caps) loading, or nothing. */
 const problemsOf = (authored: AuthoredStatusEffect, status: StatusEffectDefinition): string[] => {
@@ -32,7 +43,17 @@ const problemsOf = (authored: AuthoredStatusEffect, status: StatusEffectDefiniti
   if (status.modifiers.some(({ value }) => !isPositive(value))) {
     problems.push('modifier values must be positive');
   }
+  for (const { stat, byLostHealth } of status.modifiers) {
+    if (byLostHealth === undefined) continue;
+    if (!HEALTH_SCALED_STATS.has(stat)) {
+      problems.push(`byLostHealth on "${stat}" has no reader that knows the health`);
+    }
+    if (!(byLostHealth.fullAt >= 0 && byLostHealth.fullAt < 1)) {
+      problems.push('byLostHealth fullAt must be at least 0 and below 1');
+    }
+  }
   if (status.periodic?.effects.length === 0) problems.push('periodic needs at least one effect');
+  problems.push(...timeProblems(authored.onHit ?? [], 'onHit'));
   return problems.map((problem) => `Status "${status.id}": ${problem}.`);
 };
 
@@ -41,7 +62,7 @@ const load = (
   rate: TickRate,
   structuresPerLane: number,
 ): StatusEffectDefinition => {
-  const { durationSeconds, maxStacks, periodic, ...rest } = status;
+  const { durationSeconds, maxStacks, periodic, onHit, ...rest } = status;
   return {
     ...rest,
     durationTicks: durationSeconds === null ? null : rate.toTicks(durationSeconds),
@@ -50,12 +71,15 @@ const load = (
       everyTicks: rate.toTicks(periodic.everySeconds),
       effects: periodic.effects,
     },
+    ...(onHit === undefined ? {} : { onHit: onHit.map((step) => stepInTicks(step, rate)) }),
   };
 };
 
 /**
- * Loads the status effects: times from seconds to ticks (architecture 03 §11, as
- * `loadDefaultContent` does for units), config-derived caps resolved, then validated once.
+ * Loads the status effects: times from seconds to ticks (architecture 03 §8, DEC-241, as
+ * `loadDefaultContent` does for units; an `onHit` step's as `loadAbilities` converts them),
+ * config-derived caps resolved, then validated once. An `onHit` step's other fields and a `grants`
+ * id are checked against the ability registry at boot (`abilities/checkStatusLinks`).
  *
  * @param tickRate - Ticks per second (`GameConfig.tickRate`).
  * @param structuresPerLane - `map.spawnTowersPerLane + map.buffTowersPerLane`.

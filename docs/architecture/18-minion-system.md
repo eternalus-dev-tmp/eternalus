@@ -4,7 +4,7 @@ description: The owning design for lane hordes, tower guards, camp mobs, checkpo
 audience: [humans, agents]
 status: draft
 owner: SamarjitBhogal
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, minions, hordes, guards, camps, spawning, ai, core]
 paths:
   [
@@ -476,10 +476,16 @@ called by `PathingSystem` (10 §9). `PathingSystem` reads the mob's `Combat.targ
   which `PathingSystem` steers it to (DEC-193, DEC-217 (14); the numbers, with the cap on A\*
   plans a tick, are `STUCK_DETECTION` in `content/ai/stuckDetection.ts`). A detour planned
   before the map changed (a wall opened or closed since: `PathQuery.version`, 06 §6) is planned
-  again at once (owner, DEC-392). A chase of a target
+  again at once (owner, DEC-392). When the search finds no way because the grid shut the chaser in
+  a small pocket (it closes every cell a shape touches, so a narrow strip can close at both ends),
+  the stuck rule searches again from the nearest open cell outside the pocket, within the snap
+  distance, and that cell is the waypoint (`PathQuery.detourWaypoint`, owner, DEC-436); other
+  path searches do not. A target that stands in such a pocket is not covered: the chaser outside
+  finds no way, because on the match map its search runs out of budget first (the open ground
+  there is larger than the search budget, `map.pathMaxSearchArea`). A chase of a target
   with an outline (a map object, or a structure with a `Footprint`: a lane tower's fort, the
   Stronghold's palace, a gate, 07 §13) aims at the nearest point of its outline, the point attack
-  reach is measured to (`EntityStore.aimPointOf`); a mob that stands inside the outline is in reach
+  reach is measured to (`ReachQuery.aimPointOf`); a mob that stands inside the outline is in reach
   already, so it holds there, as every chase stops at reach (DEC-234); it faces the building's
   centre (DEC-220 (1)). A unit with a body shape (a big boss) reaches from its drawn body, so its
   chase holds once the target is in that reach (DEC-421). The blocked
@@ -515,7 +521,9 @@ escaped its leash (DEC-144 F).
 - **acquire** (at cadence, in every state): candidates from `Perception.unitsWithin(pos, radius,
 { hostileTo: team, neutralAttackersOf: id })` plus the horde's next objective (§6.2). A unit counts when it is within
   `acquisitionRadius`, or within `callForHelpRadius` while it attacks a horde-mate ("call for
-  help"), and when it lies inside a leash anchored where the mob stands. A neutral camp mob is a
+  help"; it attacks its locked target and each other body its last attack hit, for one attack
+  interval, or the slowed cooldown when that is longer, so at least through the tick its next attack
+  may land; a player's aimed hits count, DEC-322 (2), DEC-333 (1)), and when it lies inside a leash anchored where the mob stands. A neutral camp mob is a
   candidate only while it attacks the mob itself, so a mob fights back but does not farm a camp
   (DEC-166). Candidates rank by the
   aggro priority list, then distance, then id. The list and its numbers are the
@@ -526,7 +534,11 @@ escaped its leash (DEC-144 F).
   (DEC-160). From then on the attack is `CombatSystem`'s job (05)
   and the chase is the movement strategy's (§5.2).
   - While the target is inside `leashRadius` of the anchor, the mob fights it with no time limit,
-    a Legend too, and switches only to a strictly higher priority. The lane minion's leash, and
+    a Legend too. It does not switch for a call for help or for a better-ranked enemy: a busy
+    mob finishes its own fight, and only mobs that are not fighting come to help (DEC-326 (2)).
+    The lane objective is not a fight: a minion that attacks its next structure still switches to
+    an enemy the priority list ranks higher: hitting a building is not a fight (DEC-344 (1)).
+    Guards and camp mobs share this rule (§7, DEC-144 (C)). The lane minion's leash, and
     with it its `callForHelpRadius`, is `LEASH` in `content/ai/aggro/laneMinion.ts`, grown by
     15 percent on the owner's word (DEC-193).
   - When the target leaves the leash, the mob takes the best other enemy in reach at once. With
@@ -587,7 +599,8 @@ and melee guards at the `Stronghold`, per the game doc) are Mobs owned by their 
   and takes the next enemy inside it. When its target leaves the circle it stops at once and
   walks back to its post, so an enemy that follows is fought nearer
   the structure, under its fire once towers shoot. A stuck guard (§5.2) takes an A\* waypoint
-  only when it lies inside the circle; otherwise it chases straight (DEC-193).
+  only when it lies inside the circle; otherwise it chases straight (DEC-193). A way out of a
+  pocket the grid shut it in (§5.2, DEC-436) is such a waypoint and obeys the same circle.
 - A guard has no rest after a leash break either, and the guards of one structure defend each
   other: an enemy that attacks any of them, anywhere in the circle, is in reach of all of them
   (DEC-144). `GuardController` supplies this as its `LeashRules` (who is a mate, how far help

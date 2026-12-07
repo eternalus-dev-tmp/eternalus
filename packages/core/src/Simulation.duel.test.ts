@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { unitsWithWarriorKit } from './abilities/__fixtures__/casterState';
+import { stepPastCountdown } from './abilities/__fixtures__/stepPastCountdown';
 import { DamagePipeline } from './combat/DamagePipeline';
 import { damageStepsWithoutLaneProgress } from './combat/__fixtures__/damageSteps';
 import { Health } from './components/Health';
@@ -16,10 +18,12 @@ import { MapObjectBuilder } from './map/MapObjectBuilder';
 import { MapPresentationBuilder } from './map/MapPresentationBuilder';
 import { Simulation } from './Simulation';
 import type { DuelOptions, RosterSlot } from './Simulation.types';
+import type { DefinitionSource } from './entities/EntityFactory.types';
 import type { GameState } from './state/GameState';
 import type { Snapshot } from './state/Snapshot.types';
 import type { PlayableTeam } from './teams/teams.types';
 import { TickRate } from './utils/TickRate';
+import type { Vec2 } from './utils/geometry.types';
 
 const ROSTER: readonly RosterSlot[] = (['light', 'dark'] as const).map((team) => ({
   pilot: 'human',
@@ -60,28 +64,51 @@ const legendOf = (sim: Simulation, snapshot: Snapshot, team: PlayableTeam) => {
 /** How far either side of the gem the walker below steps south to go round it (DEC-346). */
 const ROUND_THE_GEM = 15;
 
+/** One step from `from` towards `to`; near the gem (DEC-346) it goes south, to slide round it. */
+const towards = (from: Vec2, to: Vec2): Vec2 => ({
+  x: Math.sign(to.x - from.x),
+  y: Math.abs(from.x - (cathedral?.x ?? 0)) < ROUND_THE_GEM ? 1 : Math.sign(to.y - from.y),
+});
+
 /**
  * Steps until `done` holds (at most `limit` ticks), the light Legend walking at the dark one and
  * hitting it. The gem between the start points blocks movement (DEC-346), so near it the walker
- * also steps south and slides round it.
+ * also steps south and slides round it. One snapshot per tick: a whole-map snapshot is the test's
+ * largest cost.
  */
 const fightUntil = (sim: Simulation, done: (snapshot: Snapshot) => boolean, limit = 6000) => {
   let snapshot = sim.snapshot();
   for (let i = 0; i < limit && !done(snapshot); i += 1) {
     const { id: light, legend: from } = legendOf(sim, snapshot, 'light');
     const { id: dark, legend: to } = legendOf(sim, snapshot, 'dark');
-    const at = { x: from.transform?.x ?? 0, y: from.transform?.y ?? 0 };
-    const isByTheGem = Math.abs(at.x - (cathedral?.x ?? 0)) < ROUND_THE_GEM;
-    const direction = {
-      x: Math.sign((to.transform?.x ?? 0) - at.x),
-      y: isByTheGem ? 1 : Math.sign((to.transform?.y ?? 0) - at.y),
-    };
+    const direction = towards(from.transform ?? { x: 0, y: 0 }, to.transform ?? { x: 0, y: 0 });
     sim.enqueueCommand({ type: 'move', actorId: light, direction });
     sim.enqueueCommand({ type: 'attack-target', actorId: light, targetId: dark });
     sim.step();
     snapshot = sim.snapshot();
   }
   return snapshot;
+};
+
+/**
+ * Steps both Legends at each other, without attacking, until they are `distance` apart or less.
+ * Near the gem (DEC-346) each one also steps south, as in `fightUntil`, and slides round it.
+ */
+const walkUpTo = (sim: Simulation, distance: number, limit = 6000) => {
+  const light = sim.humanLegendIdOf('light') ?? '';
+  const dark = sim.humanLegendIdOf('dark') ?? '';
+  for (let i = 0; i < limit; i += 1) {
+    const snapshot = sim.snapshot();
+    const from = legendOf(sim, snapshot, 'light').legend.transform ?? { x: 0, y: 0 };
+    const to = legendOf(sim, snapshot, 'dark').legend.transform ?? { x: 0, y: 0 };
+    if (Math.hypot(to.x - from.x, to.y - from.y) <= distance) break;
+    sim.enqueueCommand({ type: 'move', actorId: light, direction: towards(from, to) });
+    sim.enqueueCommand({ type: 'move', actorId: dark, direction: towards(to, from) });
+    sim.step();
+  }
+  sim.enqueueCommand({ type: 'stop', actorId: light });
+  sim.enqueueCommand({ type: 'stop', actorId: dark });
+  sim.step();
 };
 
 describe('Simulation: a Duel', () => {
@@ -127,6 +154,45 @@ describe('Simulation: a Duel', () => {
       expect(legend.health?.current).toBe(legend.health?.max);
       expect(legend.aether?.max).toBeGreaterThan(usual.aether?.max ?? Infinity);
     }
+  });
+
+  it('starts each Legend with its ultimate meter half full, an ordinary match with it empty (DEC-380 (1))', () => {
+    const duel = build();
+    const ordinary = new Simulation({
+      config,
+      seed: 7,
+      logger: new NullLogger(),
+      debug: TEST_DEBUG_CONFIG,
+      map,
+      mapObjects,
+      roster: ROSTER,
+    });
+    const charged: string[] = [];
+    for (const sim of [duel, ordinary]) {
+      sim.on('ultimate-charged', ({ entityId, charge, cause }) => {
+        charged.push(`${entityId} ${cause} ${String(charge)}`);
+      });
+      stepPastCountdown(sim);
+    }
+    const ultimateOf = (sim: Simulation) =>
+      sim.snapshot().player?.slots.find(({ slot }) => slot === 'ability-4')?.charge;
+
+    expect(ultimateOf(duel)).toBe(0.5); // the owner's "starts half-charged"
+    expect(ultimateOf(ordinary)).toBe(0);
+    expect(charged).toEqual(
+      (['light', 'dark'] as const).map((team) => `${duel.humanLegendIdOf(team) ?? ''} start 0.5`),
+    );
+  });
+
+  it('starts every other ability ready when the Duel starts: no cooldown before a cast (DEC-380 (1))', () => {
+    const sim = build();
+    stepPastCountdown(sim);
+
+    const others = sim
+      .snapshot()
+      .player?.slots.filter(({ slot }) => ['ability-1', 'ability-2', 'ability-3'].includes(slot));
+    expect(others?.map(({ cooldownRemainingTicks }) => cooldownRemainingTicks)).toEqual([0, 0, 0]);
+    expect(others?.some(({ blockedBy }) => blockedBy === 'on-cooldown')).toBe(false);
   });
 
   it('has no duel in the snapshot of an ordinary match', () => {
@@ -354,6 +420,62 @@ describe('Simulation: a Duel', () => {
       for (let i = 0; i < 20 * config.tickRate; i += 1) sim.step();
     }).not.toThrow();
     expect(sim.snapshot().entities.filter(({ kind }) => kind === 'stronghold')).toEqual([]);
+  });
+
+  it('ends Fury at the round reset, so its dash leaves the granted slot (every invariant checked)', () => {
+    // A Vanguard against a one-health Magus: each hit is a kill. The meter starts half full
+    // (DEC-380 (1)) and a Legend kill gives 25 (DEC-272), so the first two of the four kills
+    // below fill it.
+    const shipped = unitsWithWarriorKit();
+    const content: DefinitionSource = {
+      has: (id) => shipped.has(id),
+      get: (id) => (id === 'magus' ? { ...shipped.get(id), baseHealth: 1 } : shipped.get(id)),
+    };
+    const sim = new Simulation({
+      config,
+      seed: 7,
+      logger: new NullLogger(),
+      debug: TEST_DEBUG_CONFIG,
+      map,
+      mapObjects,
+      roster: ROSTER.map((slot) =>
+        slot.team === 'dark' ? { ...slot, definitionId: 'magus' } : slot,
+      ),
+      duel: { killTarget: 10 },
+      content,
+    });
+    const vanguard = sim.humanLegendIdOf('light') ?? '';
+    const log: string[] = [];
+    sim.on('status-applied', ({ entityId, statusId }) => log.push(`${statusId} on ${entityId}`));
+    sim.on('status-expired', ({ entityId, statusId }) => log.push(`${statusId} off ${entityId}`));
+    sim.on('command-rejected', ({ reason }) => log.push(`rejected ${reason}`));
+    const kills = (snapshot: Snapshot) => snapshot.match.duel?.kills.light ?? 0;
+    const castSlot = (slot: 'ability-4' | 'granted') => {
+      sim.enqueueCommand({
+        type: 'cast-ability',
+        actorId: vanguard,
+        slot,
+        aim: { point: { x: 0, y: 0 }, targetId: null },
+      });
+      sim.step();
+    };
+
+    for (let kill = 1; kill <= 4; kill += 1) {
+      walkUpTo(sim, 3);
+      fightUntil(sim, (snapshot) => kills(snapshot) >= kill, 60);
+    }
+    walkUpTo(sim, 3);
+    castSlot('ability-4');
+    const furyOn = log.length;
+    fightUntil(sim, (snapshot) => kills(snapshot) >= 5, 60); // the reset falls inside Fury's 8 s
+    castSlot('granted');
+
+    expect(kills(sim.snapshot())).toBe(5);
+    expect(log.slice(furyOn - 1)).toEqual([
+      `fury on ${vanguard}`,
+      `fury off ${vanguard}`,
+      'rejected empty-slot',
+    ]);
   });
 
   it('refuses a Duel without a map', () => {

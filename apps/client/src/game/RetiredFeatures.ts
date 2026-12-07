@@ -5,7 +5,7 @@ import type { RetiredFeaturesSource } from './RetiredFeatures.types';
  * `EntitySnapshot.mapFeatureId`, and core removes its entity when it dies. A feature is retired
  * once it has been seen standing and is gone. It serves structures whose feature is not their
  * destroyed map object (gates, the Stronghold). A lane tower's own fort object (court, keep,
- * banner art) falls with it and is hidden by `isDestroyed` (DEC-217 (12)). This is the one place
+ * banner art) falls with it and is hidden by `WorldObjectsView.isFallen` (DEC-217 (12)). This is the one place
  * that rule lives: `Match` observes every snapshot, `MatchBridge` reads it for a tile's 0 health,
  * and `MapView.isGone` reads it for gates and the Stronghold.
  */

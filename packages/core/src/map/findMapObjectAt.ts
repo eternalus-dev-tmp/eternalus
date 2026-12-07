@@ -11,7 +11,7 @@ export const findMapObjectAt = (
   const candidates = new Map(
     states
       // A fort wall shows no pool of its own while its tower stands; its entity is the tower's.
-      .filter((state) => !state.isDestroyed && state.entityId !== null)
+      .filter((state) => state.condition !== 'destroyed' && state.entityId !== null)
       .map((state) => [state.id, state.entityId]),
   );
   let selected: string | null = null;

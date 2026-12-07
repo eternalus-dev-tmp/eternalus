@@ -47,6 +47,9 @@ const PLAIN: EntitySnapshot = {
   progression: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
+  swing: null,
   aura: null,
   gem: null,
 };
@@ -92,6 +95,7 @@ function stateOf(entity: EntitySnapshot, frameTick = 0): EntityDrawState {
     entity,
     position: { x: 10, y: 20 },
     facing: { x: 0, y: 1 },
+    tick: 0,
     isFocused: false,
     frameTick,
     time: 0,
@@ -163,6 +167,7 @@ describe('LegendSprites', () => {
         entity: HERO,
         position: { x: 10, y: 20 },
         facing: { x: 0, y: 1 },
+        tick: 0,
         isFocused: false,
         frameTick: 0,
         time: 0,
@@ -247,6 +252,7 @@ describe('LegendSprites', () => {
           entity,
           position: { x: 0, y: 0 },
           facing: { x: 0, y: 1 },
+          tick: 0,
           isFocused: false,
           frameTick: 0,
           time: 0,
@@ -287,7 +293,7 @@ describe('LegendSprites', () => {
       sheetsOf(['knight', KNIGHT_SHEET], ['oracle', ORACLE_SHEET]),
       KNIGHT_GRID,
     );
-    const state = { entity: BOT, position: { x: 30, y: 20 }, facing: { x: 0, y: 1 } };
+    const state = { entity: BOT, position: { x: 30, y: 20 }, facing: { x: 0, y: 1 }, tick: 0 };
     const bot = new RecordingRenderer();
     const disc = new RecordingRenderer();
     sprites.view?.draw({ ...state, isFocused: false, frameTick: 0, time: 0 }, bot);

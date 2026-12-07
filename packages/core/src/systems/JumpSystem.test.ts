@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { Abilities } from '../components/Abilities';
 import { Jump } from '../components/Jump';
 import { Movement } from '../components/Movement';
 import { StatusEffects } from '../components/StatusEffects';
@@ -108,6 +109,50 @@ describe('JumpSystem', () => {
     new JumpSystem(ARC).update(context);
 
     expect(jump.isAirborne).toBe(false);
+  });
+
+  it('lifts nothing while a cast is in progress, and lifts on the tick it completes (DEC-465)', () => {
+    const { context, dummy, jump } = setUp();
+    const abilities = new Abilities({
+      abilities: ['blade-runner', 'veil', 'hamstring'],
+      ultimate: 'fury',
+    });
+    dummy.addComponent(abilities);
+    abilities.keepCast({
+      abilityId: 'fury-dash',
+      slot: 'granted',
+      aim: { point: { x: 0, y: 0 }, targetId: null },
+      origin: { x: 0, y: 0 },
+      casterLevel: 1,
+      tick: 0,
+      nextStep: 1, // the dash after the wind-up still waits
+    });
+    const system = new JumpSystem(ARC);
+    jump.hold(true);
+
+    system.update(context);
+    expect(jump.isAirborne).toBe(false);
+
+    abilities.endCasts(); // its last step fired: the cast is complete
+    system.update(context);
+    expect(jump.isAirborne).toBe(true);
+  });
+
+  it('lifts nothing while a push (a dash or a knock-back) moves it, and lifts once it stops (DEC-481)', () => {
+    const { context, dummy, jump } = setUp();
+    const movement = dummy.getComponent(Movement);
+    movement.push({ x: 2, y: 0 }, 2);
+    const system = new JumpSystem(ARC);
+    jump.hold(true);
+
+    system.update(context);
+    movement.takeForcedStep();
+    system.update(context);
+    expect(jump.isAirborne).toBe(false);
+
+    movement.takeForcedStep(); // the push's last share: it stops
+    system.update(context);
+    expect(jump.isAirborne).toBe(true);
   });
 
   it.each<

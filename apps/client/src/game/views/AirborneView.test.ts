@@ -20,8 +20,11 @@ const legend = (height: number | null): EntitySnapshot => ({
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem: null,
+  swing: null,
 });
 
 /** The Legend's draw state at (4, 10); `height` is the interpolated one `EntityLayer` gives. */
@@ -29,6 +32,7 @@ const stateOf = (entity: EntitySnapshot): EntityDrawState => ({
   entity,
   position: { x: 4, y: 10 },
   facing: { x: 1, y: 0 },
+  tick: 0,
   height: entity.elevation?.height ?? 0,
   isFocused: false,
   frameTick: 0,

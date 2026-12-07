@@ -11,6 +11,7 @@ import { loadDefaultContent } from '../content/loadDefaultContent';
 import { loadStatusEffects } from '../content/status-effects/loadStatusEffects';
 import { RALLIED } from '../content/status-effects/rallied';
 import { loadStructureAuraCadence } from '../content/structures/loadStructureAuraCadence';
+import { loadTurrets } from '../content/structures/loadTurrets';
 import { STRUCTURE_DEFINITIONS } from '../content/structures/structureCatalogue';
 import { NullLogger } from '../diagnostics/NullLogger';
 import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
@@ -36,11 +37,19 @@ const setUp = (everyTicks = 1) => {
   const state = new GameState(config, 1, matchWorldOf(TWO_LANE_MAP), { space });
   const unitDefinitions = loadDefaultContent(30);
   // One factory, so ids do not repeat: units and structures answer from their own catalogue.
-  const factory = new EntityFactory(createDefaultEntityRegistry(), {
-    has: (id) => unitDefinitions.has(id) || STRUCTURE_DEFINITIONS.has(id),
-    get: (id) =>
-      unitDefinitions.has(id) ? unitDefinitions.get(id) : STRUCTURE_DEFINITIONS.get(id),
-  });
+  // The towers shoot orbs (DEC-302), so the factory carries the turret ammo.
+  const factory = new EntityFactory(
+    createDefaultEntityRegistry(),
+    {
+      has: (id) => unitDefinitions.has(id) || STRUCTURE_DEFINITIONS.has(id),
+      get: (id) =>
+        unitDefinitions.has(id) ? unitDefinitions.get(id) : STRUCTURE_DEFINITIONS.get(id),
+    },
+    undefined,
+    null,
+    null,
+    loadTurrets(30).ammo,
+  );
   const statuses = new StatusEffectApplier(loadStatusEffects(30, 2));
   const system = new StructureAuraSystem(statuses, STRUCTURE_DEFINITIONS, { everyTicks });
   const unit = (team: 'light' | 'dark' | 'neutral', x: number, y = 20): Entity => {
@@ -269,11 +278,18 @@ describe('StructureAuraSystem', () => {
   it('works without a neighbour index', () => {
     const config = createDefaultGameConfig();
     const state = new GameState(config, 1);
-    const factory = new EntityFactory(createDefaultEntityRegistry(), {
-      has: (id) => id === 'light-minion' || STRUCTURE_DEFINITIONS.has(id),
-      get: (id) =>
-        id === 'light-minion' ? loadDefaultContent(30).get(id) : STRUCTURE_DEFINITIONS.get(id),
-    });
+    const factory = new EntityFactory(
+      createDefaultEntityRegistry(),
+      {
+        has: (id) => id === 'light-minion' || STRUCTURE_DEFINITIONS.has(id),
+        get: (id) =>
+          id === 'light-minion' ? loadDefaultContent(30).get(id) : STRUCTURE_DEFINITIONS.get(id),
+      },
+      undefined,
+      null,
+      null,
+      loadTurrets(30).ammo,
+    );
     const { kind } = STRUCTURE_DEFINITIONS.get('buff-tower');
     state.entities.add(
       factory.create(kind, 'buff-tower', { team: 'light', position: { x: 0, y: 0 } }),

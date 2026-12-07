@@ -4,7 +4,7 @@ description: How the map is generated from GameConfig by a pure MapGenerator, wh
 audience: [humans, agents]
 status: draft
 owner: sholtzman
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 tags: [architecture, map, minimap, generation, world]
 paths:
   [
@@ -530,9 +530,11 @@ approved them, `INBOX.md` HC-T1), and this note gives the detail:
   click; else the click attacks the map object there. A drag does neither. A unit is there when
   the point is inside its hit disc (DEC-183 (2)), or, for a big boss with a body shape, inside
   that outline (`combatHitbox`, DEC-381, the exception to DEC-183 (2)). When units overlap, the
-  one drawn on top wins (DEC-183). The held attack button aims the same way: a unit first, else a
-  map object (`PlayerCommands`). In local matches, both inputs pick Legends and mobs by the
-  hit radius reported by their registered view. Health bars use the same display extent.
+  one drawn on top wins (DEC-183). The held attack button does not pick a target: it aims at the
+  point under the cursor (`attack-aim`, DEC-319 (6); `PlayerCommands`), and only the explorer's
+  click picks a target, a unit first, else a map object. In local matches, the explorer's click
+  picks Legends and mobs by the hit radius reported by their registered view. Health bars use the
+  same display extent.
   Movement collision and attack reach still use simulation geometry. When Duel intent moves into
   core, its targeting needs the shared drawn-size rule as well.
   A click on the building the player's Legend stands in toggles
@@ -747,12 +749,13 @@ The main view marks a standing lane tower through `StructureView`, which draws i
 on the entity layer, above the fort's court, so the two look different. The map layer's style for
 those kinds is `entity`: `MapView` draws no glyph. A fallen structure has no entity, so no marker.
 A lane tower's own fort object (its court, keep and banner art) falls with it: `StructureRuins`
-destroys that object, so its art goes through `isDestroyed` like that of any destroyed map object,
+destroys that object, so its art goes through `WorldObjectsView.isFallen` (destroyed, or a ruin,
+DEC-341; the name was `isDestroyed` before DEC-341) like that of any destroyed map object,
 and the fort's remaining wall pieces stand as its ruins (DEC-217 (12), 07 §13). `MapView` also drops
 the feature of every fallen structure, not only a tower (`isGone`), so the visuals match the logic
 (DEC-315 (5)): a fallen gate or Stronghold, whose feature is not a destroyed map object, through
 `RetiredFeatures` (a `mapFeatureId` seen standing in the snapshots and now gone); a fallen wall
-segment or turret, which has no structure entity, through its map object's `isDestroyed`. Each
+segment or turret, which has no structure entity, through its map object's `isFallen`. Each
 loses its main-view marker or footprint fill and its minimap glyph.
 
 ### 2026-11-21 — The aura field on the ground (DEC-323 (3))
@@ -774,6 +777,46 @@ units and shots, so a mountain on the wall would hide a turret in rock and narro
 its anchor point, one size step at a time, until it is clear; its art shrinks with it. A mountain
 that is still not clear at its smallest step is left out. The cliffs behind the Stronghold, not the
 mountains, close the back of the base (DEC-158).
+
+### 2026-11-23 — A structure's body that outlives its structure (DEC-341)
+
+A structure's body that outlives its structure (a lane tower's fort, a wall turret's pylon) is a
+ruin: its snapshot's `condition` is `ruin` (DEC-389), it still blocks, and its cells stay closed.
+The client draws one ruin per footprint polygon, so a ruined fort keeps the shape of its walls. A
+destroyed object draws one ruin over its whole box. The pylon stays as a ruin (DEC-341 (2)), with
+its own health and bar (DEC-388). Until the tower-ruins work (#98) lands, every wall of a fallen
+tower's fort blocks (DEC-217 (12)). #98 lets a fort's keep and the struck wall fall; its merge
+note is in DEC-341 (2) and DEC-388.
+
+### 2026-11-23 — Implementation status (branch `feat/shots-over-lava`, DEC-345)
+
+A map object can carry two flags that say what its footprint does to a shot (`MapObjectFlags` in
+`content/maps/mapObjects.types.ts`): `canShotsCross` (a shot flies over it; a unit or a dash still
+collides with it) and `canLightShots` (a shot that flies over it, outside its passages, catches
+fire). The map builder sets them: `MapLandscapeBuilder` gives lakes `canShotsCross` and lava rivers
+both, through `MapDecorationBuilder.beginObject`. `MapObjectBuilder` copies them to the
+`MapObject`, and `staticCollisionIndexOf` to each collision shape. Every other object has neither,
+so it stops a shot. Collision reads the flags (10 §7); the map does not.
+
+### 2026-11-26 — Camp fires carry the shot flags (branch `feat/shots-over-lava`, DEC-386, HC-Q105)
+
+`MapSceneryBuilder` now sets both flags, `canShotsCross` and `canLightShots`, on each camp fire
+object (`<camp>-fire`), through `MapDecorationBuilder.beginObject`. So the note above ("Every other
+object has neither") no longer holds for camp fires. The fire's body follows the shot rule in the
+2026-11-26 correction note in 10 §7. The map still decides nothing about shots: it only sets the
+flags. The palace kitchen hearths (`MapPalaceRoomsBuilder`) carry no flag (`INBOX.md` HC-Q116).
+2026-11-27: DEC-409 (2) keeps this: each hearth's stone block holds its fire, so the stone stops a
+shot before the fire can light it.
+
+### 2026-11-27 — Camp fires return on the new camp art (ranged-attacks fold, DEC-428, HC-Q139)
+
+The new camp art builders (`MapCampBuilder`, `NeutralCampBuilder`) build no fire and give every
+piece they build the `camp` object kind. `MapSceneryBuilder.campFire` builds the fire as its own
+`furniture` object (`<feature>-camp-fire`, the same id as before) at the centre of every camp. Its
+sizes live in `CAMP_FIRE_SIZES` and its shot flags, by camp kind, in `CAMP_FIRE_TRAITS` (both
+`content/maps/campScenery.ts`). A forest camp's fire keeps both flags (DEC-409 (1)). At a corner
+camp the stone altar stands at that centre, so the fire sits on the altar: the altar stops arrows,
+and the fire has no `canLightShots`, so it lights no arrow (DEC-428).
 
 ## Related
 

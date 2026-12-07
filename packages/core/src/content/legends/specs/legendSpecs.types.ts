@@ -1,3 +1,5 @@
+import type { AbilityKit } from '../../abilities/AbilityDefinition.types';
+
 /**
  * The three role-rating bars (Figma 58:323), each a fraction from 0 to 1; `RoleRatingRangeRule`
  * checks it.
@@ -31,9 +33,11 @@ export type LegendName = {
 };
 
 /**
- * A Legend: a named specialisation of a class (DEC-49; 17 R2). Display and setup data only (ADR
- * 0018): no stat modifiers or ability overrides until R2's gameplay lands, so picking
- * one changes nothing in the simulation.
+ * A Legend: a named specialisation of a class (DEC-49; 17 R2). Mostly display and setup data (ADR
+ * 0018); its gameplay fields are its `kit` (DEC-198), its `primaryWeaponId` (DEC-387), its
+ * `passiveId` (DEC-330 P1), its `secondaryWeaponId` and its `artifacts` (DEC-303). All are data, so
+ * a later configurable loadout (DEC-330 P1, post-MVP) can supply them; `Legend` then reads them from
+ * the loadout instead of the spec.
  *
  * @remarks The sub-class title (`displayName`) and the Legend's name (`legendName`) are two
  * different things: the title is the same on both teams, the name is per team.
@@ -65,5 +69,32 @@ export type LegendSpecDefinition = {
   readonly description: string | null;
   /** `null` while the owner has given none. */
   readonly roleRatings: RoleRatings | null;
+  /**
+   * The weapon this Legend spawns with (05 §12 `LoadoutTemplate.primaryWeaponId`; DEC-387); `null` =
+   * its class's `defaultLoadout`. `KnownSpecWeaponRule` checks that it names a weapon.
+   */
+  readonly primaryWeaponId: string | null;
   readonly detailNames: SpecDetailNames;
+  /**
+   * The abilities this Legend equips (DEC-198); `null` = its class's `defaultKit`. Every id comes
+   * from the class's `abilityPool` (`KitInPoolRule`).
+   */
+  readonly kit: AbilityKit | null;
+  /**
+   * The passive this Legend has (DEC-330 P1 names which sub-class has which), put on when it
+   * spawns (05 §7); `null` = its class's `defaultPassiveId` (`passiveOf`). An ability of slot kind
+   * `passive` from the class's `passiveOptions` (`KnownAbilityRefsRule`, `PassiveInOptionsRule`).
+   */
+  readonly passiveId: string | null;
+  /**
+   * The second weapon this Legend carries beside the weapon it spawns with (`primaryWeaponId`; 05
+   * §12 `secondaryWeaponId`), or `null` for none. Only the Zealot has one (DEC-303); a gadget with a
+   * `swap-weapon` step puts it in hand. `SecondaryWeaponRule` checks the id.
+   */
+  readonly secondaryWeaponId: string | null;
+  /**
+   * The artifacts on `gadget-1` and `gadget-2` (05 §11, §12 `artifacts`), in that order; `null` =
+   * an empty slot. Each is a `gadget` ability of the spec's class (`KnownAbilityRefsRule`).
+   */
+  readonly artifacts: readonly [string | null, string | null];
 };

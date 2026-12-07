@@ -162,14 +162,16 @@ describe('BossMoveSystem', () => {
       0,
       0,
     ]);
-    const push = onEdge.getComponent(Movement).push;
+    const push = onEdge.getComponent(Movement).pendingPush;
     expect(push.x).toBeCloseTo(SWEEP.knockback * cos(edge), 9);
     expect(push.y).toBeCloseTo(SWEEP.knockback * sin(edge), 9);
-    expect([beside, behind, tooFar].map((unit) => unit.getComponent(Movement).push)).toEqual([
-      { x: 0, y: 0 },
-      { x: 0, y: 0 },
-      { x: 0, y: 0 },
-    ]);
+    expect([beside, behind, tooFar].map((unit) => unit.getComponent(Movement).pendingPush)).toEqual(
+      [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+      ],
+    );
   });
 
   it('pushes a unit on the boss centre along the facing', () => {
@@ -179,7 +181,7 @@ describe('BossMoveSystem', () => {
     state.entities.beginBossMove(boss.id, SWEEP.id, 0);
 
     land();
-    expect(under.getComponent(Movement).push).toEqual({ x: 0, y: -SWEEP.knockback });
+    expect(under.getComponent(Movement).pendingPush).toEqual({ x: 0, y: -SWEEP.knockback });
   });
 
   it('charges along its facing: hits only the units on its path and dashes its length', () => {
@@ -207,7 +209,7 @@ describe('BossMoveSystem', () => {
       0,
       0,
     ]);
-    expect(boss.getComponent(Movement).push).toEqual({ x: CHARGE.length, y: 0 });
+    expect(boss.getComponent(Movement).pendingPush).toEqual({ x: CHARGE.length, y: 0 });
   });
 
   it("cuts the charge short at its zone's edge, and hits nothing past it", () => {
@@ -223,8 +225,8 @@ describe('BossMoveSystem', () => {
 
     land();
     expect([inside, past].map(damageOf)).toEqual([CHARGE.damage, 0]);
-    expect(boss.getComponent(Movement).push.x).toBeCloseTo(0, 9);
-    expect(boss.getComponent(Movement).push.y).toBeCloseTo(4, 9);
+    expect(boss.getComponent(Movement).pendingPush.x).toBeCloseTo(0, 9);
+    expect(boss.getComponent(Movement).pendingPush.y).toBeCloseTo(4, 9);
   });
 
   it('sweeps wider with the second sweep: a unit just inside its half circle is hit', () => {
@@ -244,7 +246,7 @@ describe('BossMoveSystem', () => {
 
     land();
     expect([flank, behind].map(damageOf)).toEqual([WIDE_SWEEP.damage, 0]);
-    expect(flank.getComponent(Movement).push).not.toEqual({ x: 0, y: 0 });
+    expect(flank.getComponent(Movement).pendingPush).not.toEqual({ x: 0, y: 0 });
   });
 
   it('beams along its facing: hits every unit on the line out to its length, and stays put', () => {
@@ -266,8 +268,8 @@ describe('BossMoveSystem', () => {
       0,
       0,
     ]);
-    expect(boss.getComponent(Movement).push).toEqual({ x: 0, y: 0 });
-    expect(near.getComponent(Movement).push).toEqual({ x: 0, y: 0 });
+    expect(boss.getComponent(Movement).pendingPush).toEqual({ x: 0, y: 0 });
+    expect(near.getComponent(Movement).pendingPush).toEqual({ x: 0, y: 0 });
   });
 
   it("cuts the beam at its zone's edge: a unit on its line outside the zone takes no hit", () => {
@@ -293,7 +295,7 @@ describe('BossMoveSystem', () => {
 
     land();
     expect(died).toEqual([]);
-    expect(fallen.getComponent(Movement).push).toEqual({ x: 0, y: 0 });
+    expect(fallen.getComponent(Movement).pendingPush).toEqual({ x: 0, y: 0 });
   });
 
   it('roars with no gameplay effect: the landing event only', () => {
@@ -304,7 +306,7 @@ describe('BossMoveSystem', () => {
     land();
     expect(executed).toEqual([{ bossId: boss.id, move: ROAR.id }]);
     expect(damageOf(near)).toBe(0);
-    expect(near.getComponent(Movement).push).toEqual({ x: 0, y: 0 });
+    expect(near.getComponent(Movement).pendingPush).toEqual({ x: 0, y: 0 });
   });
 
   it('lands nothing for a dead boss', () => {

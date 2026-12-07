@@ -6,6 +6,7 @@ import { DefaultEntityView } from './DefaultEntityView';
 import { LegendView } from './LegendView';
 import { MobView } from './MobView';
 import { MinionView } from './MinionView';
+import { ProjectileView } from './ProjectileView';
 import { StructureView } from './StructureView';
 import { ViewRegistry } from './ViewRegistry';
 
@@ -28,6 +29,7 @@ export const createDefaultViewRegistry = (
   registry.registerKind('medium-mob', new MinionView('medium'));
   registry.registerKind('heavy-mob', new MinionView('heavy'));
   registry.registerFamily('structure', new StructureView());
+  registry.registerFamily('projectile', new ProjectileView());
   registry.registerKind('capture-point', new CapturePointView());
   registry.registerKind('cathedral-gem', new CathedralGemView());
   return registry;

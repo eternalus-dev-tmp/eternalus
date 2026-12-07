@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { matchResultFixture } from '../bridge/__fixtures__/matchResultFixtures';
 import type { BridgeEventMap, RosterEntry } from '../bridge/events';
+import type { CastMode } from '../bridge/slices/settingsSlice';
 import type { PlayerHudSnapshot } from '../bridge/hud.types';
 import { TypedEventBus } from '../bridge/TypedEventBus';
 import type { LogSink } from '../data/logging/LogSink.types';
@@ -53,8 +54,15 @@ function evidenceOf(running: RunningMatch): MatchEvidence {
 function setUp(
   canvas = new FakeViewportCanvas(),
   sinks: readonly LogSink[] = [],
-  resources?: BrowserMatchDeps['resources'],
-  isDeveloperMenuEnabled = false,
+  {
+    castMode = null,
+    isDeveloperMenuEnabled = false,
+    resources,
+  }: {
+    readonly castMode?: CastMode | null;
+    readonly isDeveloperMenuEnabled?: boolean;
+    readonly resources?: BrowserMatchDeps['resources'];
+  } = {},
 ) {
   const window = new FakeBrowserTarget();
   const document = new FakeBrowserTarget();
@@ -68,7 +76,7 @@ function setUp(
     legendSpriteWidths: SHIPPED_SPRITE_WIDTHS,
     isDeveloperMenuEnabled,
     bus,
-    settings: { bindings: null, current: null },
+    settings: { bindings: null, castMode, current: null },
     prefersReducedMotion: () => {
       motion.reads += 1;
       return false;
@@ -94,6 +102,7 @@ function setUp(
     world,
     captureKinds: ['capture-point', 'cathedral'],
     roster: [PLAYER_SLOT],
+    abilities: [],
     observer,
   });
   /** Every listener on the window, the document and the canvas. */
@@ -119,7 +128,7 @@ describe('createBrowserMatch', () => {
     const startWith = (atlases: Readonly<Record<string, SpriteAtlasAsset>>) => {
       const ring = new RingBufferSink(LOG_RING_CAPACITY);
       const resources = { atlases: vi.fn(() => atlases) };
-      const { factory, viewport, request } = setUp(undefined, [ring], resources);
+      const { factory, viewport, request } = setUp(undefined, [ring], { resources });
       const matchRequest = request();
       const running = factory(
         { ...matchRequest, setup: { ...matchRequest.setup, allies: [COLOSSUS] } },
@@ -162,7 +171,7 @@ describe('createBrowserMatch', () => {
         },
       };
       const resources = { atlases: vi.fn((group: string) => byGroup[group] ?? {}) };
-      const { factory, viewport, request } = setUp(undefined, [ring], resources);
+      const { factory, viewport, request } = setUp(undefined, [ring], { resources });
       const matchRequest = request();
       const oracle: RosterEntry = {
         ...COLOSSUS,
@@ -203,7 +212,7 @@ describe('createBrowserMatch', () => {
             group === `sprite-atlas:${specId}-sprites` ? { [`${specId}-sprites`]: atlas } : {},
           ),
         };
-        const { window, factory, viewport, request } = setUp(canvas, [], resources);
+        const { window, factory, viewport, request } = setUp(canvas, [], { resources });
         const matchRequest = request();
         const running = factory(
           {
@@ -235,12 +244,9 @@ describe('createBrowserMatch', () => {
   ])(
     'passes ?dev=1 to the match: F1 opens the developer menu only when it is enabled ($isDeveloperMenuEnabled)',
     ({ isDeveloperMenuEnabled, opened }) => {
-      const { window, bus, factory, viewport, request } = setUp(
-        undefined,
-        [],
-        undefined,
+      const { window, bus, factory, viewport, request } = setUp(undefined, [], {
         isDeveloperMenuEnabled,
-      );
+      });
       const states: boolean[] = [];
       bus.on('developer-menu', ({ isOpen }) => states.push(isOpen));
       const running = factory(request(), viewport);
@@ -262,9 +268,15 @@ describe('createBrowserMatch', () => {
   it('rethrows what the simulation threw and leaves nothing behind', () => {
     const { window, factory, viewport, request, listeners } = setUp();
     const world = prepareMatchWorld(CONFIG, SEED);
+    const darkIds = new Set(world.map.features.flatMap((f) => (f.team === 'dark' ? [f.id] : [])));
     const withoutDark = {
       ...world,
       map: { ...world.map, features: world.map.features.filter((f) => f.team !== 'dark') },
+      // The dark Stronghold's outer walls and throne go with it: a body part of no structure is a
+      // map error of its own (Q104-13).
+      mapObjects: world.mapObjects.filter(
+        ({ partOf }) => partOf === undefined || !darkIds.has(partOf),
+      ),
     };
     // Core spawns the dark human slot, a Rover, at the dark Stronghold, so the map without one throws.
     expect(() => factory(request(withoutDark), viewport)).toThrow(
@@ -325,6 +337,22 @@ describe('createBrowserMatch', () => {
     expect(listeners()).toBe(0);
     expect(window.pendingFrames).toBe(0);
     expect(bus.listenerCount()).toBe(busBefore + 1);
+  });
+
+  it("starts with the settings' cast mode: aim-then-click selects an ability key instead of casting", () => {
+    const { window, bus, factory, viewport, request } = setUp(new FakeViewportCanvas(), [], {
+      castMode: 'aim-then-click',
+    });
+    const slots: (string | null)[] = [];
+    bus.on('aiming-slot', ({ slot }) => slots.push(slot));
+    const running = factory(request(), viewport);
+
+    window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Digit1', key: '1' }));
+    window.runFrame(0);
+    window.runFrame(MS_PER_SECOND / CONFIG.tickRate);
+
+    expect(slots).toEqual(['ability-1']);
+    running.destroy();
   });
 
   it('links each capture point the HUD lists to its zone in the simulation by map feature id (PR #64, DEC-231)', () => {
@@ -454,7 +482,7 @@ describe('createBrowserMatch', () => {
     const reduced = { ...initial, accessibility: { ...initial.accessibility, reduceMotion: true } };
     const readersOf = (current: typeof initial | null, isSystemReduced: boolean) =>
       matchSettingReaders({
-        settings: { bindings: null, current },
+        settings: { bindings: null, castMode: null, current },
         prefersReducedMotion: () => isSystemReduced,
       });
 

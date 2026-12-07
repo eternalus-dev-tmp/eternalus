@@ -27,6 +27,9 @@ const unit = (weight: MinionWeight, team: EntitySnapshot['team'] = 'light'): Ent
   capture: null,
   aura: null,
   gem: null,
+  statuses: null,
+  projectile: null,
+  swing: null,
 });
 const draw = (entity: EntitySnapshot, isFocused = false): RecordingRenderer => {
   const renderer = new RecordingRenderer();
@@ -37,6 +40,7 @@ const draw = (entity: EntitySnapshot, isFocused = false): RecordingRenderer => {
         facing: { x: 1, y: 0 },
         entity,
         position: { x: 30, y: 40 },
+        tick: 0,
         isFocused,
         frameTick: 0,
         time: 0,

@@ -1,3 +1,4 @@
+import type { AbilityRegistry } from '../abilities/AbilityRegistry';
 import type { ContentCatalogue } from '../content/ContentCatalogue';
 import type { ObstacleDefinition } from '../content/obstacles/obstacles.types';
 import type {
@@ -8,7 +9,10 @@ import type { InvariantRunner } from '../diagnostics/InvariantRunner';
 import type { EntityFactory } from '../entities/EntityFactory';
 import type { MatchDirector } from '../match/MatchDirector';
 import type { SpaceIndex } from '../physics/SpaceIndex';
+import type { AreaHitQuery } from '../state/AreaHitQuery';
 import type { GameState } from '../state/GameState';
+import type { ReachQuery } from '../state/ReachQuery';
+import type { SlotReadiness } from '../state/SlotReadiness.types';
 import type { ProgressionContent } from './ProgressionSystem.types';
 import type { PlayableTeam } from '../teams/teams.types';
 import type { Vec2 } from '../utils/geometry.types';
@@ -23,20 +27,35 @@ export type DefaultSystemPipelineOptions = {
    * systems that listen to its events subscribe here.
    */
   readonly state: GameState;
+  /**
+   * The match's one entity factory (its ids come from one counter): it builds the shots ranged
+   * attacks fire and, with `hordes`, the units spawned on lanes.
+   */
+  readonly factory: EntityFactory;
   /** The content kills are priced and levels applied with, injected. */
   readonly progression: ProgressionContent;
   /** The match's director, built and started by `Simulation`; it runs after `DeathSystem`. */
   readonly director: Pick<MatchDirector, 'update'>;
   /**
-   * The factory (and its definitions), neighbour index and AI the horde systems (architecture 11,
-   * 18) need; without them nothing decides, marches, steers or spawns on lanes.
+   * The match's ability registry, shared with the `cast-ability` handler; the shipped abilities
+   * (`createDefaultAbilityRegistry(loadAbilities(tickRate), tickRate)`) when omitted.
    */
+  readonly abilities?: AbilityRegistry;
+  /**
+   * The match's one cast rule over `abilities`, as the `SlotReadiness` port it is to the
+   * `cast-ability` handler, the snapshot and the bots (ADR 0026 decision 2); a new
+   * `CastValidator` over `abilities` when omitted.
+   */
+  readonly validator?: SlotReadiness;
   /** Where a Duel's Legends start and return to after each kill; omitted outside a Duel. */
   readonly duelStarts?: Readonly<Record<PlayableTeam, Vec2>>;
   /** Whether `SpawnSystem` runs (SCRUM-445); `true` when omitted, `false` in a Duel's arena. */
   readonly spawnsMobs?: boolean;
+  /**
+   * The neighbour index and AI the horde systems (architecture 11, 18) need; without them nothing
+   * decides, marches, steers or spawns on lanes.
+   */
   readonly hordes?: {
-    readonly factory: EntityFactory;
     /** The index `state.space` exposes; `null` for a match without a map. */
     readonly space: SpaceIndex | null;
     /** Runs first: the AI, which `systems/` may not import, so `Simulation` composes it. */
@@ -65,4 +84,15 @@ export type DefaultSystemPipelineOptions = {
    * `Simulation` loads once for the match.
    */
   readonly assistWindowTicks: number;
+  /**
+   * The match's one hit rule for areas, which the casts, the shots and the sweeps share;
+   * `Simulation` injects the one its bots' line of fire uses too. A new `AreaHitQuery` when
+   * omitted.
+   */
+  readonly areas?: AreaHitQuery;
+  /**
+   * The match's one aim rule, which chases, combat and stuck detection share; `Simulation`
+   * injects the one its bots use too. A new `ReachQuery` when omitted.
+   */
+  readonly reach?: ReachQuery;
 };

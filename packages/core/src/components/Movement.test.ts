@@ -11,11 +11,23 @@ describe('Movement', () => {
 
     movement.pushBy({ x: 0, y: 2 });
     movement.pushBy({ x: 0, y: 1 });
-    expect(movement.push).toEqual({ x: 0, y: 3 });
+    expect(movement.pendingPush).toEqual({ x: 0, y: 3 });
     expect({ ...movement.takeStep() }).toEqual({ x: 1, y: 3 });
-    expect(movement.push).toEqual({ x: 0, y: 0 });
+    expect(movement.pendingPush).toEqual({ x: 0, y: 0 });
     expect({ ...movement.takeStep() }).toEqual({ x: 1, y: 0 });
     expect(movement.velocity).toEqual({ x: 1, y: 0 });
+  });
+
+  it('ends the waiting push with the pushes under way on endPushes (a reset, LegendReset)', () => {
+    const movement = new Movement(STATS);
+    movement.pushBy({ x: 3, y: -4 });
+    movement.push({ x: 2, y: 0 }, 2);
+
+    movement.endPushes();
+
+    expect(movement.pendingPush).toEqual({ x: 0, y: 0 });
+    expect({ ...movement.takeForcedStep() }).toEqual({ x: 0, y: 0 });
+    expect({ ...movement.takeStep() }).toEqual({ x: 0, y: 0 });
   });
 
   it('rejects a push that is not finite', () => {
@@ -152,5 +164,220 @@ describe('Movement', () => {
     movement.advance();
     expect(movement.topSpeed).toBe(STATS.maxSpeed);
     expect(movement.speed).toBe(STATS.maxSpeed);
+  });
+
+  it('spreads a push evenly over its ticks, then stops pushing', () => {
+    const movement = new Movement(STATS);
+    movement.push({ x: 6, y: -3 }, 3);
+
+    const steps = [1, 2, 3, 4].map(() => {
+      const { x, y } = movement.takeForcedStep();
+      return { x, y };
+    });
+
+    expect(steps).toEqual([
+      { x: 2, y: -1 },
+      { x: 2, y: -1 },
+      { x: 2, y: -1 },
+      { x: 0, y: 0 },
+    ]);
+    expect(movement.isForced).toBe(false);
+  });
+
+  it('adds pushes up as vectors, each over its own ticks (DEC-208: never last one wins)', () => {
+    const movement = new Movement(STATS);
+    movement.push({ x: 4, y: 0 }, 2);
+    movement.push({ x: 0, y: 3 }, 3);
+    movement.push({ x: -4, y: 0 }, 2);
+
+    expect({ ...movement.takeForcedStep() }).toEqual({ x: 0, y: 1 });
+    expect({ ...movement.takeForcedStep() }).toEqual({ x: 0, y: 1 });
+    expect({ ...movement.takeForcedStep() }).toEqual({ x: 0, y: 1 });
+    expect(movement.isForced).toBe(false);
+  });
+
+  it('leaves velocity and heading alone, and keeps a push going through stop()', () => {
+    const movement = new Movement(STATS);
+    movement.steer({ x: 1, y: 0 });
+    movement.advance();
+    movement.push({ x: 0, y: 2 }, 2);
+    const velocity = { ...movement.velocity };
+
+    expect(movement.velocity).toEqual(velocity);
+    expect(movement.heading).toEqual({ x: 1, y: 0 });
+    movement.stop();
+    expect(movement.isForced).toBe(true);
+    expect({ ...movement.takeForcedStep() }).toEqual({ x: 0, y: 1 });
+  });
+
+  it('rejects a non-finite push or one that does not last a whole positive number of ticks', () => {
+    const movement = new Movement(STATS);
+
+    expect(() => {
+      movement.push({ x: Number.NaN, y: 0 }, 2);
+    }).toThrow(/finite/);
+    expect(() => {
+      movement.push({ x: 1, y: 0 }, 0);
+    }).toThrow(/whole number/);
+    expect(() => {
+      movement.push({ x: 1, y: 0 }, 1.5);
+    }).toThrow(/whole number/);
+    expect(movement.isForced).toBe(false);
+  });
+
+  it('caps the speed by the limit the entity sets, and has no limit until one is set', () => {
+    const movement = new Movement({ maxSpeed: 3, acceleration: 3, mass: 2 });
+    movement.steer({ x: 1, y: 0 });
+    expect(movement.speedLimit).toBe(Number.POSITIVE_INFINITY);
+
+    movement.limitSpeed(1.5);
+    movement.advance();
+    expect(movement.speedLimit).toBe(1.5);
+    expect(movement.speed).toBe(1.5);
+    expect(movement.topSpeed).toBe(1.5);
+  });
+
+  it('slows to the limit when it is lowered, and a limit above the status cap changes nothing', () => {
+    const movement = new Movement({ maxSpeed: 3, acceleration: 3, mass: 2 });
+    movement.steer({ x: 1, y: 0 });
+    movement.advance();
+
+    movement.limitSpeed(1);
+    movement.advance();
+    expect(movement.speed).toBe(1);
+
+    movement.limitSpeed(10);
+    movement.advance(0.5);
+    expect(movement.speed).toBe(1.5);
+  });
+
+  it('rejects a negative speed limit', () => {
+    expect(() => {
+      new Movement(STATS).limitSpeed(-1);
+    }).toThrow('speed limit');
+  });
+
+  describe('with momentum (Wrecking Run, DEC-307)', () => {
+    const MOMENTUM = { walkSpeed: 1, rampDuration: 4, grip: 0.5 };
+    /** A momentum unit at top speed, heading east: walk speed in 1 tick, then 4 ticks of ramp. */
+    const atTopSpeed = (): Movement => {
+      const movement = new Movement({ ...STATS, momentum: MOMENTUM });
+      movement.steer({ x: 1, y: 0 });
+      for (let tick = 0; tick < 5; tick += 1) {
+        movement.advance();
+      }
+      return movement;
+    };
+
+    it('slides on a reverse by one tick of grip instead of flipping the velocity', () => {
+      const movement = atTopSpeed();
+      expect(movement.velocity).toEqual({ x: 3, y: 0 });
+
+      movement.steer({ x: -1, y: 0 });
+      movement.advance();
+
+      expect(movement.velocity).toEqual({ x: 2.5, y: 0 });
+      expect(movement.speed).toBe(2.5);
+    });
+
+    it('stops dead when a block takes its move head-on', () => {
+      const movement = atTopSpeed();
+
+      movement.hitBlock([{ x: -1, y: 0 }]);
+
+      expect(movement.speed).toBe(0);
+      expect(movement.velocity).toEqual({ x: 0, y: 0 });
+      expect(movement.wallNormals).toEqual([{ x: -1, y: 0 }]);
+    });
+
+    it('slides to a stop at grip when a stun takes away its drive, and keeps its heading (DEC-330, F3)', () => {
+      const movement = atTopSpeed();
+
+      movement.advance(0);
+      expect(movement.speed).toBeCloseTo(2.5, 12);
+      expect(movement.topSpeed).toBe(3);
+      for (let tick = 0; tick < 5; tick += 1) movement.advance(0);
+
+      expect(movement.speed).toBeCloseTo(0, 12);
+      expect(movement.heading).toEqual({ x: 1, y: 0 });
+    });
+
+    it('slides down to the top a slow lowers at grip, then builds up again after it', () => {
+      const movement = atTopSpeed();
+
+      movement.advance(0.5);
+      expect(movement.speed).toBe(2.5);
+      movement.advance(0.5);
+      movement.advance(0.5);
+      movement.advance(0.5);
+      expect(movement.speed).toBe(1.5);
+      expect(movement.topSpeed).toBe(1.5);
+      movement.advance();
+      expect(movement.speed).toBe(2);
+    });
+
+    it('slides down to its top at grip when enraged ends, as after a slow (DEC-330 (2))', () => {
+      const movement = atTopSpeed();
+      for (let tick = 0; tick < 3; tick += 1) movement.advance(1.5);
+      expect(movement.speed).toBe(4.5);
+
+      movement.advance();
+      expect(movement.speed).toBe(4);
+      expect(movement.topSpeed).toBe(4.5);
+      movement.advance();
+      movement.advance();
+      expect(movement.speed).toBe(3);
+      movement.advance();
+      expect(movement.speed).toBe(3);
+    });
+
+    it('stops at once and keeps its heading while the match holds every unit (the countdown)', () => {
+      const movement = atTopSpeed();
+
+      movement.hold();
+
+      expect(movement.speed).toBe(0);
+      expect(movement.velocity).toEqual({ x: 0, y: 0 });
+      expect(movement.topSpeed).toBe(0);
+      expect(movement.heading).toEqual({ x: 1, y: 0 });
+    });
+
+    it('is still cut at once by the limit it sets itself (DEC-314 (4))', () => {
+      const movement = atTopSpeed();
+
+      movement.limitSpeed(1);
+      movement.advance();
+
+      expect(movement.speed).toBe(1);
+    });
+
+    it('forgets the walls it touched when it stops, as a unit put somewhere new', () => {
+      const movement = atTopSpeed();
+      movement.hitBlock([{ x: -1, y: 0 }]);
+
+      movement.stop();
+
+      expect(movement.wallNormals).toEqual([]);
+    });
+
+    it('rejects a walk speed that is not below maxSpeed and a momentum value that is not positive', () => {
+      expect(() => new Movement({ ...STATS, momentum: { ...MOMENTUM, walkSpeed: 3 } })).toThrow(
+        /walkSpeed/,
+      );
+      expect(() => new Movement({ ...STATS, momentum: { ...MOMENTUM, grip: -1 } })).toThrow(/grip/);
+    });
+  });
+
+  it('keeps its speed on hitBlock without momentum: the heading re-points it every tick', () => {
+    const movement = new Movement(STATS);
+    movement.steer({ x: 1, y: 0 });
+    movement.advance();
+    movement.advance();
+
+    movement.hitBlock([{ x: -1, y: 0 }]);
+
+    expect(movement.speed).toBe(2);
+    expect(movement.velocity).toEqual({ x: 2, y: 0 });
+    expect(movement.wallNormals).toEqual([]);
   });
 });

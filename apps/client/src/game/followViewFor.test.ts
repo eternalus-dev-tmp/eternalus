@@ -1,4 +1,4 @@
-import { loadDisplayContent } from '@eternalus/core';
+import { createDefaultGameConfig, loadDisplayContent } from '@eternalus/core';
 import { describe, expect, it } from 'vitest';
 
 import { SHIPPED_SPRITE_WIDTHS } from './__fixtures__/spriteWidths';
@@ -8,7 +8,7 @@ import { LEGEND_VISUAL_DIAMETER } from './views/entityViews.constants';
 
 describe('followViewFor', () => {
   it("zooms the camera out by the player's own sprite width, per class (DEC-424)", () => {
-    const views = loadDisplayContent().legends.map(({ id }) => [
+    const views = loadDisplayContent(createDefaultGameConfig().tickRate).legends.map(({ id }) => [
       id,
       followViewFor(SHIPPED_SPRITE_WIDTHS[id]),
     ]);

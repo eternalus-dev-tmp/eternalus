@@ -1,3 +1,7 @@
+import type {
+  AbilityRejectReason,
+  AbilitySlot,
+} from '../content/abilities/AbilityDefinition.types';
 import type { LevelProgress } from '../components/Progression.types';
 import type { MatchPhase } from '../config/matchPhases';
 import type { PlayableTeam, Team } from '../teams/teams.types';
@@ -11,7 +15,8 @@ import type { Polygon, Rect } from '../utils/geometry.types';
 /**
  * One entity as the client sees it. A field is `null` when the entity has no component behind it
  * (no `Transform`, `Jump`, `Health`, `Progression`, `Aether`, `TeamMembership`, `ZoneArea`,
- * `Capturable`, `Aura` or `CathedralGemState`), never a made-up default.
+ * `Capturable`, `StatusEffects`, `ProjectileFlight`, `Aura` or `CathedralGemState`), never a
+ * made-up default.
  */
 export type EntitySnapshot = {
   readonly mapObjectId?: string;
@@ -62,6 +67,17 @@ export type EntitySnapshot = {
   /** A capture point's state (`Capturable`, architecture 07 §7); `null` for every other entity. */
   readonly capture: CaptureSnapshot | null;
   /**
+   * The statuses active on the entity (`StatusEffects`), oldest first; `null` for an entity that
+   * takes none (a structure). The client draws Fury's wind-up from it (DEC-283).
+   */
+  readonly statuses: readonly StatusSnapshot[] | null;
+  /**
+   * A shot in the air (`ProjectileFlight`, DEC-306): how fast it flies and how far through its
+   * ending it is, so the client can draw an arrow falling or a bolt fizzling; `null` for every
+   * other entity.
+   */
+  readonly projectile: ProjectileSnapshot | null;
+  /**
    * The entity's aura (`Aura`, DEC-315 (4)) in world units: its `radius`, measured beyond the
    * outline box (DEC-323 (3)), and that `box` (`outlineBoxOf`: the `Footprint` box, or a box of no
    * size at the centre). `null` for every entity without an aura, or without a box to measure
@@ -70,6 +86,64 @@ export type EntitySnapshot = {
   readonly aura: { readonly radius: number; readonly box: Rect } | null;
   /** The Cathedral gem's state (`CathedralGemState`, DEC-291, DEC-292); `null` for the rest. */
   readonly gem: GemSnapshot | null;
+  /**
+   * The unit's latest melee sweep (`Combat.lastSwing`, DEC-304), so the client can draw a fading
+   * wedge for a few frames; `null` when it has made none. Display only.
+   */
+  readonly swing: SwingSnapshot | null;
+};
+
+/** A melee sweep as the client sees it. */
+export type SwingSnapshot = {
+  /** The tick the swing was made. */
+  readonly atTick: number;
+  /** Unit vector the wedge points along. */
+  readonly direction: { readonly x: number; readonly y: number };
+  /** How far the wedge reaches from the attacker's centre, metres. */
+  readonly radius: number;
+  /** The wedge's angle in degrees. */
+  readonly arcDegrees: number;
+};
+
+/** A projectile's flight as the client sees it. */
+export type ProjectileSnapshot = {
+  /**
+   * How far it has flown, as a share of its `range`: 0 at its origin, 1 at its end (an ended
+   * shot). The client draws an arrow's arc along it (DEC-322 (2)).
+   */
+  readonly flownShare: number;
+  /**
+   * Whether it is an arc shot (`ProjectileFlight.isArc`, DEC-342): the client draws it coming from
+   * above, with a shadow on its mark.
+   */
+  readonly isArc: boolean;
+  /**
+   * Metres from its origin to where it stops: the definition's range, or the distance to its aim
+   * point for an arc shot (`ProjectileFlight.range`). The arc's height scales with it.
+   */
+  readonly range: number;
+  /**
+   * The radius in metres of the blast where it lands (`ProjectileLaunch.splash`, DEC-342); `null`
+   * for a shot with no blast. The client draws its burst this wide.
+   */
+  readonly blastRadius: number | null;
+  /** How far through its ending it is, 0 to 1 (`ProjectileFlight.endingShare`); `null` while it flies. */
+  readonly ending: number | null;
+  /**
+   * Whether the shot is lit: it flew over a shape flagged `canLightShots` (a lava river, a camp
+   * fire) and burns what it lands on (`ProjectileFlight.isLit`, HC-Q89, DEC-345). The client draws
+   * it in a fire colour.
+   */
+  readonly isLit: boolean;
+};
+
+/** One active status as the client sees it: its id and how far through its time it is. */
+export type StatusSnapshot = {
+  readonly id: string;
+  /** Ticks since it was first applied (a reapplication keeps counting). */
+  readonly ticksActive: number;
+  /** Ticks until it ends; `null` for a status that lasts until removed. */
+  readonly ticksLeft: number | null;
 };
 
 /** The Cathedral gem as the client sees it: whose colour it shows, and its glow. */
@@ -115,6 +189,34 @@ export type CaptureSnapshot = {
   readonly presence: Readonly<Record<Team, number>>;
 };
 
+/**
+ * One ability bar slot as the HUD shows it (architecture 05 §15 `AbilitySlotSnapshot`). An empty
+ * slot has `abilityId: null`, both cooldown fields and the cost at 0 and `blockedBy: 'empty-slot'`.
+ */
+export type AbilitySlotSnapshot = {
+  readonly slot: AbilitySlot;
+  readonly abilityId: string | null;
+  /** Ticks until the cooldown ends; 0 when it is over. */
+  readonly cooldownRemainingTicks: number;
+  /** The ability's full cooldown in ticks. */
+  readonly cooldownTicks: number;
+  /** The aether the cast costs now, after status modifiers. */
+  readonly aetherCost: number;
+  /** The ultimate's meter 0..1 on the ultimate slot; `null` on every other slot. */
+  readonly charge: number | null;
+  /** Whether a cast would be accepted now. */
+  readonly isReady: boolean;
+  /** Why it would be refused; `null` exactly when `isReady`. */
+  readonly blockedBy: AbilityRejectReason | null;
+};
+
+/** What only the human player's Legend needs (architecture 05 §15, DEC-232). */
+export type PlayerSnapshot = {
+  readonly entityId: EntityId;
+  /** In bar order: every slot, empty ones included. */
+  readonly slots: readonly AbilitySlotSnapshot[];
+};
+
 /** Where the match is in its timeline, for the HUD's phase and countdowns (plan §4.2). */
 export type MatchSnapshot = {
   readonly phase: MatchPhase;
@@ -148,6 +250,8 @@ export type Snapshot = {
   readonly mapObjects?: readonly MapObjectSnapshot[];
   readonly tick: number;
   readonly match: MatchSnapshot;
+  /** The human Legend's player-only data; `null` in sim mode or when it has no ability bar. */
+  readonly player: PlayerSnapshot | null;
   /** In the store's insertion order. */
   readonly entities: readonly EntitySnapshot[];
   /** In creation order. */

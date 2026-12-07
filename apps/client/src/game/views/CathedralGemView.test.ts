@@ -22,8 +22,11 @@ const gemEntity = (gem: GemSnapshot | null): EntitySnapshot => ({
   aether: null,
   area: null,
   capture: null,
+  statuses: null,
+  projectile: null,
   aura: null,
   gem,
+  swing: null,
 });
 
 const draw = (gem: GemSnapshot | null) => {
@@ -33,6 +36,7 @@ const draw = (gem: GemSnapshot | null) => {
       entity: gemEntity(gem),
       position: AT,
       facing: { x: 1, y: 0 },
+      tick: 0,
       isFocused: false,
       frameTick: 0,
       time: 0,
@@ -86,6 +90,7 @@ describe('CathedralGemView (DEC-291, DEC-292)', () => {
         entity: gemEntity(DARK),
         position: AT,
         facing: { x: 1, y: 0 },
+        tick: 0,
         isFocused: false,
         frameTick: 0,
         time: 0,

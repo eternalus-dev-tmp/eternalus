@@ -9,9 +9,10 @@ export type PathingWorld = {
    */
   readonly flowFields?: LaneFlowFields | null;
   /**
-   * The box of the `Footprint` of every structure that `hasFortBox` (a lane tower's fort; the
-   * Stronghold's palace box is a fort box for the chase, DEC-217 (16)), read once when the match is
-   * built, so a fort keeps its box whatever falls later and whenever the first chase comes.
+   * The box of the `Footprint` of every structure that `hasFortBox` (a lane tower's fort; the box
+   * round the Stronghold's outer walls and throne is a fort box for the chase, DEC-217 (16), DEC-386
+   * (1)), read once when the match is built, so a fort keeps its box whatever falls later and
+   * whenever the first chase comes.
    */
   readonly forts?: readonly Rect[];
 };

@@ -54,4 +54,81 @@ describe('selectHudKit', () => {
       selectHudKit(stateWith('warrior', 'juggernaut')),
     );
   });
+
+  it("names the slots after the picked Legend's kit, keeping the class's icons (DEC-199)", () => {
+    const kitRow = (slot: 'ability-1' | 'ability-4', displayName: string) => ({
+      slot: slot === 'ability-4' ? ('ultimate' as const) : slot,
+      displayName,
+      iconAssetId: null,
+      kit: {
+        slot,
+        abilityId: displayName.toLowerCase(),
+        displayName,
+        description: '',
+        cost: { kind: 'charge' as const },
+        cooldownSeconds: null,
+        isAvailable: true,
+      },
+    });
+    const classes = [
+      classCardFixture({
+        classId: 'warrior',
+        hud: {
+          ...WARRIOR_KIT,
+          slots: [
+            { slot: 'ability-1', displayName: null, iconAssetId: 'icon-1' },
+            { slot: 'ability-2', displayName: 'Old', iconAssetId: 'icon-2' },
+            { slot: 'ability-4', displayName: null, iconAssetId: 'icon-4' },
+          ],
+        },
+        specs: [
+          specCardFixture({
+            specId: 'knight',
+            details: [kitRow('ability-4', 'Fury'), kitRow('ability-1', 'Blade Runner')],
+          }),
+        ],
+      }),
+    ];
+    expect(selectHudKit(pickedClassState(classes, 'warrior', 'knight'))?.slots).toEqual([
+      { slot: 'ability-1', displayName: 'Blade Runner', iconAssetId: 'icon-1' },
+      { slot: 'ability-2', displayName: 'Old', iconAssetId: 'icon-2' },
+      { slot: 'ability-4', displayName: 'Fury', iconAssetId: 'icon-4' },
+    ]);
+  });
+
+  describe('spec gadgets (DEC-303)', () => {
+    const hud: ClassHudDisplay = {
+      ...WARRIOR_KIT,
+      slots: [
+        { slot: 'gadget-1', displayName: 'Courage', iconAssetId: 'courage' },
+        { slot: 'gadget-2', displayName: 'Other', iconAssetId: 'other' },
+      ],
+    };
+    const pick = (specs: ReturnType<typeof specCardFixture>[]) =>
+      selectHudKit(
+        pickedClassState([classCardFixture({ classId: 'warrior', hud, specs })], 'warrior', 'a'),
+      )?.slots;
+
+    it('names the slot after the artifact and clears its icon', () => {
+      expect(
+        pick([
+          specCardFixture({ specId: 'a', gadgets: [{ slot: 'gadget-1', displayName: 'Swap' }] }),
+        ]),
+      ).toEqual([
+        { slot: 'gadget-1', displayName: 'Swap', iconAssetId: null },
+        { slot: 'gadget-2', displayName: 'Other', iconAssetId: 'other' },
+      ]);
+    });
+
+    it('keeps the class entry of a slot the spec leaves empty', () => {
+      const slots = pick([
+        specCardFixture({ specId: 'a', gadgets: [{ slot: 'gadget-1', displayName: 'Swap' }] }),
+      ]);
+      expect(slots?.[1]).toEqual({ slot: 'gadget-2', displayName: 'Other', iconAssetId: 'other' });
+    });
+
+    it('changes nothing for a spec with no gadgets', () => {
+      expect(pick([specCardFixture({ specId: 'a' })])).toBe(hud.slots);
+    });
+  });
 });

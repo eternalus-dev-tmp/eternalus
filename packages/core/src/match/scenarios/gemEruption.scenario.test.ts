@@ -65,8 +65,10 @@ describe('the gem eruption (scenario, 12 §3, DEC-83)', () => {
       if (entityId === gem.id) removed.push({ tick: simulation.tick, entityId, cause });
     });
     const { carriedObjectId } = STRUCTURE_DEFINITIONS.get('cathedral');
-    const plinthDestroyed = (): boolean | undefined =>
-      simulation.snapshot().mapObjects?.find(({ id }) => id === carriedObjectId)?.isDestroyed;
+    const plinthDestroyed = (): boolean | undefined => {
+      const plinth = simulation.snapshot().mapObjects?.find(({ id }) => id === carriedObjectId);
+      return plinth === undefined ? undefined : plinth.condition === 'destroyed';
+    };
     const at = { x: gem.transform?.x ?? 0, y: gem.transform?.y ?? 0 };
     const isOpenGround = (): boolean | undefined =>
       (simulation as unknown as { readonly state: GameState }).state.world?.grid.isWalkableAt(

@@ -9,6 +9,7 @@ import { loadWeapons } from '../content/weapons/loadWeapons';
 import { createDefaultEntityRegistry } from '../entities/defaultEntityRegistry';
 import { EntityFactory } from '../entities/EntityFactory';
 import { MeleeAttackStrategy } from '../entities/strategies/MeleeAttackStrategy';
+import { AreaHitQuery } from '../state/AreaHitQuery';
 import type { HitPath } from '../state/GameEvents.types';
 import { GameState } from '../state/GameState';
 import type { Vec2 } from '../utils/geometry.types';
@@ -64,6 +65,9 @@ const shotAcross = (origin: Vec2): HitPath => ({
   origin,
   impactPoint: { x: Math.sign(origin.x) * 20.5, y: origin.y },
 });
+
+/** The factory a melee attack's context names; a one-target hit builds nothing with it. */
+const FACTORY = new EntityFactory(createDefaultEntityRegistry(), loadDefaultContent(30));
 
 describe('BodyPartBonusStep', () => {
   const step = new BodyPartBonusStep(BODY_PART_BONUS);
@@ -203,7 +207,12 @@ describe('BodyPartBonusStep', () => {
     standAt(BACK);
     expect(
       lost(() => {
-        new MeleeAttackStrategy().attack(legend, boss, melee, { state, damage: pipeline });
+        new MeleeAttackStrategy().attack(
+          legend,
+          { targetId: boss, point: null, direction: { x: -1, y: 0 } },
+          melee,
+          { state, damage: pipeline, hits: null, factory: FACTORY, areas: new AreaHitQuery() },
+        );
       }),
     ).toBeCloseTo(100 * BODY_PART_BONUS.backHit);
     expect(lost(() => pipeline.apply(state, boss, 100, { ...source, kind: 'status' }))).toBe(100);

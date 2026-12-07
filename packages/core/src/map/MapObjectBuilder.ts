@@ -28,11 +28,13 @@ export class MapObjectBuilder {
         id: art.id,
         kind: art.kind,
         ...(art.kind === 'terrain' ? { passages } : {}),
+        ...(art.canShotsCross === undefined ? {} : { canShotsCross: art.canShotsCross }),
+        ...(art.canLightShots === undefined ? {} : { canLightShots: art.canLightShots }),
+        ...(art.partOf === undefined ? {} : { partOf: art.partOf }),
         footprints: [...(previous?.footprints ?? []), piece.shape],
         isBlocking: true,
         ...(piece.buildingId === undefined ? {} : { buildingId: piece.buildingId }),
         ...(piece.visibility === 'interior' ? { isInterior: true as const } : {}),
-        ...(art.partOf === undefined ? {} : { partOf: art.partOf }),
         ...(art.fortWall === undefined ? {} : { fortWall: art.fortWall }),
       });
     }
