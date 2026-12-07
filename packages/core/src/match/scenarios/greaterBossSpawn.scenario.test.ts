@@ -156,8 +156,10 @@ describe('the Greater Boss spawns at the gem eruption (scenario, 12 §3)', () =>
     }
     // Then the Legend backs out of the zone and stays out for 90 s. The boss does not follow it
     // out. With no leash it would: it creeps out between its beams and leaves the zone in about
-    // 50 s. That time depends on TUNE numbers (boss speed, beam cooldown, telegraph): after a
-    // retune, run the no-leash break again.
+    // 50 s. That time depends on TUNE numbers (boss speed, beam cooldown, telegraph). After a
+    // retune, check that this test still fails with no leash: make `BossController.clampToZone`
+    // return the point unchanged and let `targetsOf` take units from 4 times the zone radius. The
+    // test must go red (today the `guard-within-leash` invariant fails first).
     simulation.enqueueCommand({ type: 'move', actorId: warriorId, direction: { x: -1, y: 0 } });
     for (let tick = 0; tick < 90 * config.tickRate; tick += 1) {
       step();

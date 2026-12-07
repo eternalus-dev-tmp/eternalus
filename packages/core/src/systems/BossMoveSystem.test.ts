@@ -128,7 +128,7 @@ describe('BossMoveSystem', () => {
     expect(boss.getComponent(BossMoveCast).moveId).toBeNull();
   });
 
-  it('slams from the whole drawn body, not the centre: a unit 3 m past its edge is hit (DEC-429)', () => {
+  it('slams from the body: a unit 3 m past its edge is hit, even out of the zone (DEC-429, DEC-482)', () => {
     const { state, boss, add, land } = setUp();
     // A zone of radius 4: the unit near the edge stands outside it and is still hit (DEC-482).
     postInZoneOfRadius4(state, boss.id);
@@ -156,6 +156,8 @@ describe('BossMoveSystem', () => {
 
   it('sweeps the cone in front of the boss: hits and pushes away only the units inside it', () => {
     const { state, boss, add, land, executed } = setUp();
+    // A zone of radius 4: `ahead` and `onEdge` stand outside it and are still hit (DEC-482).
+    postInZoneOfRadius4(state, boss.id);
     boss.getComponent(Transform).face({ x: 1, y: 0 });
     const edge = ((SWEEP.halfAngleDegrees - 1) * Math.PI) / 180;
     const outside = ((SWEEP.halfAngleDegrees + 1) * Math.PI) / 180;
